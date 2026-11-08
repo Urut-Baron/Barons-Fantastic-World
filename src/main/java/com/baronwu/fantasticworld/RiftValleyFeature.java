@@ -44,7 +44,7 @@ public final class RiftValleyFeature extends Feature<NoFeatureConfig> {
             int x = chunkMinX + localX;
             for (int localZ = 0; localZ < 16; localZ++) {
                 int z = chunkMinZ + localZ;
-                int naturalSurface = world.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1;
+                int naturalSurface = world.getHeight(Heightmap.Type.WORLD_SURFACE_WG, x, z) - 1;
                 RiftTerrainMath.ColumnProfile profile = RiftTerrainMath.sample(seed, x, z, naturalSurface);
                 if (!profile.isAffected()) {
                     continue;
