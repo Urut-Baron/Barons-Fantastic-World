@@ -4,11 +4,11 @@ set -euo pipefail
 cd "${0:A:h}"
 
 function build_failed() {
-  local status=$?
+  local bfw_exit_code=$?
   echo
   echo "构建失败。请把本窗口中从 FAILURE 开始的内容发给我。"
   read -r "?按回车键关闭……"
-  exit $status
+  exit $bfw_exit_code
 }
 
 trap build_failed ERR
