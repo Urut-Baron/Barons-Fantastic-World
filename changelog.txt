@@ -248,3 +248,8 @@
 ========
  - 36.0-pre-2 Introduce a new field_to_instanceof transformer to reduce some simple patches.
  - 36.0-pre-1 Update Coremods, ASM, and include standalone Nashorn to load on J15.
+0.1.0-alpha.3
+- Added the first visible rift-valley world generation feature.
+- Added verdant floors, shallow rivers, exposed rock bands and frozen crowns.
+- Terrain currently targets the vanilla 0-255 build range; expanded height remains planned.
+

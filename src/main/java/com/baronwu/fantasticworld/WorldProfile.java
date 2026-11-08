@@ -11,6 +11,10 @@ public final class WorldProfile {
     public static final int ROCK_LAYER_START = 192;
     public static final int FROZEN_LAYER_START = 416;
 
+    public static final int CURRENT_MAX_Y_EXCLUSIVE = 256;
+    public static final int CURRENT_ROCK_LAYER_START = 86;
+    public static final int CURRENT_FROZEN_LAYER_START = 174;
+
     private WorldProfile() {
     }
 }

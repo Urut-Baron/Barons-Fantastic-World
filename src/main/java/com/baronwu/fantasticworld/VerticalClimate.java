@@ -27,6 +27,16 @@ public final class VerticalClimate {
     }
 
     public static Layer sample(final int y) {
+        if (y < WorldProfile.CURRENT_MAX_Y_EXCLUSIVE) {
+            if (y >= WorldProfile.CURRENT_FROZEN_LAYER_START) {
+                return Layer.FROZEN_CROWN;
+            }
+            if (y >= WorldProfile.CURRENT_ROCK_LAYER_START) {
+                return Layer.EXPOSED_ROCK;
+            }
+            return Layer.VERDANT_DEPTHS;
+        }
+
         if (y >= WorldProfile.FROZEN_LAYER_START) {
             return Layer.FROZEN_CROWN;
         }
