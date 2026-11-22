@@ -1,0 +1,42 @@
+{
+  "type": "minecraft:cache_2d",
+  "argument": {
+    "type": "minecraft:mul",
+    "argument1": {
+      "type": "minecraft:clamp",
+      "input": {
+        "type": "minecraft:mul",
+        "argument1": 9.999999999999996,
+        "argument2": {
+          "type": "minecraft:add",
+          "argument1": "barons_fantastic_world:rift_distance",
+          "argument2": -0.18
+        }
+      },
+      "min": 0,
+      "max": 1
+    },
+    "argument2": {
+      "type": "minecraft:add",
+      "argument1": 1,
+      "argument2": {
+        "type": "minecraft:mul",
+        "argument1": -1,
+        "argument2": {
+          "type": "minecraft:clamp",
+          "input": {
+            "type": "minecraft:mul",
+            "argument1": 5.555555555555557,
+            "argument2": {
+              "type": "minecraft:add",
+              "argument1": "barons_fantastic_world:rift_distance",
+              "argument2": -0.52
+            }
+          },
+          "min": 0,
+          "max": 1
+        }
+      }
+    }
+  }
+}

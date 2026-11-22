@@ -1,52 +1,22 @@
-# Baron's Fantastic World
+# Baron’s Fantastic World · 冰冠裂谷
 
-Minecraft 1.16.5 / Forge 36.2.42 / Java 8
+Minecraft Java 1.21.1 · NeoForge 21.1.x · Java 21 · 0.2.0-alpha.1
 
-这是一个以超高断层峡谷、垂直生态层、冰川、裸露岩层和温暖谷底为核心的世界生成模组。
+把 JAR 放入对应游戏实例的 `mods` 文件夹。在创建世界的“世界”页，把“世界类型”切换为 **冰冠裂谷 / Icecrown Rift**。推荐体验种子为 `667`。世界类型决定主世界的生成方式，默认类型会生成普通地形。
 
-## 当前状态
+主世界可建造范围为 Y=-64～511。低处有河甸和冷杉林，沿岩壁上升经过裸岩、断续的浅色岩层与高台，直到雪脊和冰面。四个群系随高度和局部湿度变化，可用 F3 查看。地貌与泉眼由种子生成。
 
-`0.1.0-alpha.3` 加入了第一套真正可见的地形生成：主世界的新区块会出现周期性巨型裂谷、绿色谷底、浅水河道、裸露岩层与冰雪冠层。当前版本先在原版 0～255 高度内验证造型，突破限高会在地形形态稳定后接入。
+## 本地构建
 
-> 地形只会出现在新生成的区块。测试 alpha.3 时请新建世界，不要继续使用 alpha.2 已经探索过的存档。
+使用 Python 3 运行 `python3 build.py`（Windows 可用 `py -3 build.py`）。JAR 会出现在 `build/libs/`。本分支使用 NeoForge 的 lowcodefml 加载器，生成规则位于 `src/main/resources/data/barons_fantastic_world/worldgen/`。打包仅使用 Python 标准库。
 
-进入测试世界后可以使用：
+## 专用服务器
 
-```text
-/bfw climate
-/bfw profile 200
+使用 Minecraft 1.21.1、NeoForge 21.1.x 和 Java 21，把相同 JAR 安装到服务端和客户端。首次生成世界之前，在 `server.properties` 中设置以下值。已有服务器可以指定新的 `level-name` 保存这张地图。
+
+```properties
+level-type=barons_fantastic_world:icecrown
+level-seed=667
 ```
 
-`climate`报告玩家当前高度对应的生态层；`profile <y>`可以预览Y=-64到767范围内规划的生态层。alpha.3 在原版高度内使用 Y=86 和 Y=174 作为岩层与冰雪层的参考线，同时保留未来扩展高度的预览范围。
-
-## macOS 一键构建
-
-需要 Apple Silicon 原生版 Azul Zulu JDK 8，默认路径为：
-
-```text
-/Library/Java/JavaVirtualMachines/zulu-8.jdk/Contents/Home
-```
-
-在 Finder 中双击 `build-mac.command`，或者在终端中运行：
-
-```bash
-./build-mac.command
-```
-
-首次构建会下载 Forge、Gradle 和 Minecraft 开发依赖，所需时间取决于网络情况。成功生成的模组 JAR 位于 `build/libs/`。
-
-## 手动构建
-
-```bash
-BFW_JAVA8_HOME="/Library/Java/JavaVirtualMachines/zulu-8.jdk/Contents/Home"
-JAVA_HOME="$BFW_JAVA8_HOME" PATH="$BFW_JAVA8_HOME/bin:$PATH" ./gradlew clean build
-```
-
-## 启动开发客户端
-
-```bash
-BFW_JAVA8_HOME="/Library/Java/JavaVirtualMachines/zulu-8.jdk/Contents/Home"
-JAVA_HOME="$BFW_JAVA8_HOME" PATH="$BFW_JAVA8_HOME/bin:$PATH" ./gradlew runClient
-```
-
-开发运行目录为 `run/`，不会使用或修改正式 Minecraft 存档。
+1.16.5 Forge 版本在本仓库的 `main` 分支。
