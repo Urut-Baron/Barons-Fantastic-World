@@ -14,6 +14,18 @@
       "noise": "barons_fantastic_world:foothills",
       "xz_scale": 2,
       "y_scale": 0
+    },
+    "meander": {
+      "type": "minecraft:noise",
+      "noise": "barons_fantastic_world:rift_meander",
+      "xz_scale": 1,
+      "y_scale": 0
+    },
+    "spur": {
+      "type": "minecraft:noise",
+      "noise": "barons_fantastic_world:rift_spurs",
+      "xz_scale": 1,
+      "y_scale": 0
     }
   }
 }
