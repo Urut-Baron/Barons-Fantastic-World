@@ -15,6 +15,7 @@ public final class BaronsFantasticWorld {
         DeferredRegister<MapCodec<? extends DensityFunction>> types =
                 DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, ID);
         types.register("rift_profile", () -> RiftProfileDensity.CODEC.codec());
+        types.register("regional_rift", () -> RegionalRift.CODEC.codec());
         types.register(modBus);
     }
 }

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:cache_2d",
+  "argument": {
+    "type": "barons_fantastic_world:regional_rift",
+    "weight": false,
+    "layout": {
+      "type": "minecraft:noise",
+      "noise": "barons_fantastic_world:fault",
+      "xz_scale": 1,
+      "y_scale": 0
+    },
+    "detail": {
+      "type": "minecraft:noise",
+      "noise": "barons_fantastic_world:foothills",
+      "xz_scale": 2,
+      "y_scale": 0
+    }
+  }
+}
