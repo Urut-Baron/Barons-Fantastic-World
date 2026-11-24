@@ -5,12 +5,10 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
-import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.*;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -22,6 +20,7 @@ public final class AtlasScreen extends Screen {
     private final CreateWorldScreen parent;
     private final NoiseBasedChunkGenerator generator;
     private final RandomState random;
+    private final AtlasBiomes biomes;
     private final long seed;
     private int centerX,centerZ,scale=96,rows;
     private int[][] colors;
@@ -52,6 +51,7 @@ public final class AtlasScreen extends Screen {
         seed=ctx.options().seed();
         AtlasSettings.active=AtlasSettings.preview();
         random=RandomState.create(g.generatorSettings().value(),ctx.worldgenLoadContext().registryOrThrow(Registries.NOISE).asLookup(),seed);
+        biomes = AtlasBiomes.preview(g.getBiomeSource(), random.sampler(), ctx.worldgenLoadContext());
     }
     private void button(int x,int w,String label,Runnable action) {
         addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
@@ -75,11 +75,8 @@ public final class AtlasScreen extends Screen {
     }
     private int wx(int col){return centerX+(col-colors[0].length/2)*scale;}
     private int wz(int row){return centerZ+(row-colors.length/2)*scale;}
-    private net.minecraft.core.Holder<Biome> biome(int x,int y,int z) {
-        return generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),QuartPos.fromBlock(y),QuartPos.fromBlock(z),random.sampler());
-    }
     private int color(int x,int z) {
-        var b=biome(x,generator.getSeaLevel()+1,z);
+        var b=biomes.sample(x,generator.getSeaLevel()+1,z);
         if (b.is(BiomeTags.IS_OCEAN)) return 0xff24597d;
         if (b.is(BiomeTags.IS_RIVER)) return 0xff539abb;
         if (!climate) {
@@ -102,9 +99,9 @@ public final class AtlasScreen extends Screen {
         if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);rows=0;return true;}
         var h=LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth());
         int y=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,h,random);
-        var b=biome(x,y,z);
+        var b=biomes.sample(x,y,z);
         selectedX=x;selectedZ=z;confirm.active=y>generator.getSeaLevel();
-        detail="X "+x+"  Z "+z+"  Y≈"+y+"  "+b.unwrapKey().map(k->k.location().toString()).orElse("?")+(confirm.active?"":"  水域");
+        detail="X "+x+"  Z "+z+"  Y≈"+y+"  "+(biomes.baseline()!=null?"≈ ":"")+b.unwrapKey().map(k->k.location().toString()).orElse("?")+(confirm.active?"":"  水域");
         return true;
     }
     @Override public void render(GuiGraphics g,int mx,int my,float delta) {
@@ -120,7 +117,7 @@ public final class AtlasScreen extends Screen {
             int x=6+3*((selectedX-centerX)/scale+colors[0].length/2), y=22+3*((selectedZ-centerZ)/scale+colors.length/2);
             if(x>=6 && x<width-6 && y>=22 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
         }
-        g.drawCenteredString(font,(climate?"温度 · 蓝冷 / 橙暖":"群系 · 蓝色为水域")+"   左键选点 · 右键居中 · 每格 "+scale+" 方块",width/2,7,-1);
+        g.drawCenteredString(font,(climate?"温度 · 蓝冷 / 橙暖":biomes.baseline()!=null?"群系估算 · 蓝色为水域":"群系 · 蓝色为水域")+"   左键选点 · 右键居中 · 每格 "+scale+" 方块",width/2,7,-1);
         g.drawCenteredString(font,detail,width/2,height-38,-1);
         super.render(g,mx,my,delta);
     }
