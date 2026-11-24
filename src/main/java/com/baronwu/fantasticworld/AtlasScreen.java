@@ -17,12 +17,13 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 
 @EventBusSubscriber(modid=BaronsFantasticWorld.ID,value=Dist.CLIENT)
 public final class AtlasScreen extends Screen {
+    private static final int CELL = 2;
     private final CreateWorldScreen parent;
     private final NoiseBasedChunkGenerator generator;
     private final RandomState random;
     private final AtlasBiomes biomes;
     private final long seed;
-    private int centerX,centerZ,scale=96,rows;
+    private int centerX,centerZ,scale=64,rows;
     private int[][] colors;
     private boolean climate;
     private int selectedX,selectedZ;
@@ -67,7 +68,7 @@ public final class AtlasScreen extends Screen {
         }).bounds(x+168,height-23,77,20).build());
         confirm.active=false;
         button(x+248,53,"随机出生",()->{AtlasSpawn.pending=null;onClose();});
-        colors=new int[Math.max(1,(height-66)/3)][Math.max(1,(width-12)/3)];
+        colors=new int[Math.max(1,(height-66)/CELL)][Math.max(1,(width-12)/CELL)];
         rows=0;
     }
     private void zoom(double factor) {
@@ -93,7 +94,7 @@ public final class AtlasScreen extends Screen {
     }
     @Override public boolean mouseClicked(double mx,double my,int key) {
         if(super.mouseClicked(mx,my,key)) return true;
-        int c=(int)(mx-6)/3,r=(int)(my-22)/3;
+        int c=(int)(mx-6)/CELL,r=(int)(my-22)/CELL;
         if(mx<6 || my<22 || r>=rows || c>=colors[0].length || key!=0 && key!=1)return false;
         int x=wx(c),z=wz(r);
         if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);rows=0;return true;}
@@ -104,22 +105,21 @@ public final class AtlasScreen extends Screen {
         detail="X "+x+"  Z "+z+"  Y≈"+y+"  "+(biomes.baseline()!=null?"≈ ":"")+b.unwrapKey().map(k->k.location().toString()).orElse("?")+(confirm.active?"":"  水域");
         return true;
     }
-    @Override public void render(GuiGraphics g,int mx,int my,float delta) {
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
         g.fill(0,0,width,height,0xff152328);
         for(int r=0;r<rows;r++) {
             int[] line=colors[r];
             for(int c=0;c<line.length;) {
                 int end=c+1;while(end<line.length && line[end]==line[c])end++;
-                g.fill(6+c*3,22+r*3,6+end*3,25+r*3,line[c]);c=end;
+                g.fill(6+c*CELL,22+r*CELL,6+end*CELL,22+(r+1)*CELL,line[c]);c=end;
             }
         }
         if(!detail.isEmpty()){
-            int x=6+3*((selectedX-centerX)/scale+colors[0].length/2), y=22+3*((selectedZ-centerZ)/scale+colors.length/2);
+            int x=6+CELL*((selectedX-centerX)/scale+colors[0].length/2), y=22+CELL*((selectedZ-centerZ)/scale+colors.length/2);
             if(x>=6 && x<width-6 && y>=22 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
         }
         g.drawCenteredString(font,(climate?"温度 · 蓝冷 / 橙暖":biomes.baseline()!=null?"群系估算 · 蓝色为水域":"群系 · 蓝色为水域")+"   左键选点 · 右键居中 · 每格 "+scale+" 方块",width/2,7,-1);
         g.drawCenteredString(font,detail,width/2,height-38,-1);
-        super.render(g,mx,my,delta);
     }
     @Override public void onClose(){minecraft.setScreen(parent);}
 }
