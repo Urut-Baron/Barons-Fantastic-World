@@ -12,10 +12,19 @@ public final class BaronsFantasticWorld {
     public static final String ID = "barons_fantastic_world";
 
     public BaronsFantasticWorld(IEventBus modBus) {
+        AtlasSettings.preview();
         DeferredRegister<MapCodec<? extends DensityFunction>> types =
                 DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, ID);
         types.register("rift_profile", () -> RiftProfileDensity.CODEC.codec());
         types.register("regional_rift", () -> RegionalRift.CODEC.codec());
+        types.register("atlas_field", () -> AtlasField.CODEC.codec());
         types.register(modBus);
+        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        bus.addListener((net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) -> AtlasSettings.start(event.getServer()));
+        bus.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {
+            AtlasSettings.active = AtlasSettings.DEFAULT;
+            AtlasSpawn.pending = null;
+        });
+        bus.addListener(AtlasSpawn::place);
     }
 }

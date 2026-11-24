@@ -1,0 +1,61 @@
+package com.baronwu.fantasticworld;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.util.Properties;
+import net.neoforged.fml.loading.FMLPaths;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.storage.LevelResource;
+
+record AtlasSettings(double biomeSize, double continentSize, double islandFrequency, int poleDistance, boolean enabled) {
+    private static final String FILE = "barons-fantastic-world.properties";
+    static final AtlasSettings DEFAULT = new AtlasSettings(1, 1, 1, 16000, true);
+    static volatile AtlasSettings active = DEFAULT;
+
+    static AtlasSettings preview() {
+        return readOrCreate(FMLPaths.CONFIGDIR.get().resolve(FILE), DEFAULT);
+    }
+
+    static void start(MinecraftServer server) {
+        Path world = server.getWorldPath(LevelResource.ROOT).normalize();
+        AtlasSettings defaults = preview();
+        if (server.getWorldData().overworldData().isInitialized())
+            defaults = new AtlasSettings(1, 1, 0, 16000, false);
+        active = readOrCreate(world.resolve("serverconfig").resolve(FILE), defaults);
+    }
+
+    private static AtlasSettings readOrCreate(Path path, AtlasSettings defaults) {
+        try {
+            Properties p = new Properties();
+            if (!Files.exists(path)) {
+                Files.createDirectories(path.getParent());
+                p.setProperty("biomeSize", Double.toString(defaults.biomeSize));
+                p.setProperty("continentSize", Double.toString(defaults.continentSize));
+                p.setProperty("islandFrequency", Double.toString(defaults.islandFrequency));
+                p.setProperty("equatorToPoleBlocks", Integer.toString(defaults.poleDistance));
+                p.setProperty("enabled", Boolean.toString(defaults.enabled));
+                Path tmp = Files.createTempFile(path.getParent(), "bfw-", ".tmp");
+                try {
+                    try (var out = Files.newOutputStream(tmp)) {
+                        p.store(out,"biomeSize/continentSize: 0.25..8; islandFrequency: 0..4; equatorToPoleBlocks: 1000..1000000");
+                    }
+                    Files.move(tmp, path);
+                } finally { Files.deleteIfExists(tmp); }
+            }
+            try (var in = Files.newInputStream(path)) { p.load(in); }
+            return new AtlasSettings(number(p,"biomeSize",defaults.biomeSize,.25,8),
+                    number(p,"continentSize",defaults.continentSize,.25,8),
+                    number(p,"islandFrequency",defaults.islandFrequency,0,4),
+                    (int)number(p,"equatorToPoleBlocks",defaults.poleDistance,1000,1000000),
+                    Boolean.parseBoolean(p.getProperty("enabled",Boolean.toString(defaults.enabled))));
+        } catch (IOException | IllegalArgumentException ex) {
+            throw new IllegalStateException("Cannot read atlas settings: " + path, ex);
+        }
+    }
+
+    private static double number(Properties p,String key,double fallback,double min,double max) {
+        double v = Double.parseDouble(p.getProperty(key,Double.toString(fallback)).trim());
+        if (!Double.isFinite(v) || v<min || v>max) throw new IllegalArgumentException(key+" outside "+min+".."+max);
+        return v;
+    }
+}
