@@ -1,0 +1,117 @@
+{
+  "type": "minecraft:cache_2d",
+  "argument": {
+    "type": "minecraft:add",
+    "argument1": {
+      "type": "minecraft:add",
+      "argument1": {
+        "type": "barons_fantastic_world:rift_profile",
+        "distance": "barons_fantastic_world:rift_distance"
+      },
+      "argument2": {
+        "type": "minecraft:mul",
+        "argument1": {
+          "type": "minecraft:clamp",
+          "input": {
+            "type": "minecraft:mul",
+            "argument1": 2.9411764705882355,
+            "argument2": {
+              "type": "minecraft:add",
+              "argument1": "barons_fantastic_world:rift_distance",
+              "argument2": -0.4
+            }
+          },
+          "min": 0,
+          "max": 1
+        },
+        "argument2": {
+          "type": "minecraft:add",
+          "argument1": {
+            "type": "minecraft:mul",
+            "argument1": 1.28,
+            "argument2": {
+              "type": "minecraft:mul",
+              "argument1": {
+                "type": "minecraft:clamp",
+                "input": {
+                  "type": "minecraft:add",
+                  "argument1": 1,
+                  "argument2": {
+                    "type": "minecraft:mul",
+                    "argument1": -1.65,
+                    "argument2": {
+                      "type": "minecraft:abs",
+                      "argument": {
+                        "type": "minecraft:noise",
+                        "noise": "barons_fantastic_world:summit_spine",
+                        "xz_scale": 1,
+                        "y_scale": 0
+                      }
+                    }
+                  }
+                },
+                "min": 0,
+                "max": 1
+              },
+              "argument2": {
+                "type": "minecraft:clamp",
+                "input": {
+                  "type": "minecraft:add",
+                  "argument1": 1,
+                  "argument2": {
+                    "type": "minecraft:mul",
+                    "argument1": -1.65,
+                    "argument2": {
+                      "type": "minecraft:abs",
+                      "argument": {
+                        "type": "minecraft:noise",
+                        "noise": "barons_fantastic_world:summit_spine",
+                        "xz_scale": 1,
+                        "y_scale": 0
+                      }
+                    }
+                  }
+                },
+                "min": 0,
+                "max": 1
+              }
+            }
+          },
+          "argument2": {
+            "type": "minecraft:mul",
+            "argument1": 0.38,
+            "argument2": {
+              "type": "minecraft:noise",
+              "noise": "barons_fantastic_world:massif",
+              "xz_scale": 1,
+              "y_scale": 0
+            }
+          }
+        }
+      }
+    },
+    "argument2": {
+      "type": "minecraft:add",
+      "argument1": {
+        "type": "minecraft:mul",
+        "argument1": 0.22,
+        "argument2": {
+          "type": "minecraft:noise",
+          "noise": "barons_fantastic_world:foothills",
+          "xz_scale": 1,
+          "y_scale": 0
+        }
+      },
+      "argument2": {
+        "type": "minecraft:mul",
+        "argument1": 0.055,
+        "argument2": {
+          "type": "minecraft:noise",
+          "noise": "barons_fantastic_world:scree",
+          "xz_scale": 1,
+          "y_scale": 0
+        }
+      }
+    }
+  }
+}

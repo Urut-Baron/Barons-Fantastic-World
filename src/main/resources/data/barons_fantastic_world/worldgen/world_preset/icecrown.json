@@ -1,0 +1,109 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "barons_fantastic_world:icecrown",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "barons_fantastic_world:icecrown",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "biomes": [
+            {
+              "biome": "barons_fantastic_world:greenwater",
+              "parameters": {
+                "temperature": 0,
+                "humidity": [
+                  -1.5,
+                  0.06
+                ],
+                "continentalness": 0,
+                "erosion": 0,
+                "depth": [
+                  -1.5,
+                  -0.28
+                ],
+                "weirdness": 0,
+                "offset": 0
+              }
+            },
+            {
+              "biome": "barons_fantastic_world:fir_gallery",
+              "parameters": {
+                "temperature": 0,
+                "humidity": [
+                  0.06,
+                  1.5
+                ],
+                "continentalness": 0,
+                "erosion": 0,
+                "depth": [
+                  -1.5,
+                  -0.28
+                ],
+                "weirdness": 0,
+                "offset": 0
+              }
+            },
+            {
+              "biome": "barons_fantastic_world:rift_schist",
+              "parameters": {
+                "temperature": 0,
+                "humidity": [
+                  -1.5,
+                  1.5
+                ],
+                "continentalness": 0,
+                "erosion": 0,
+                "depth": [
+                  -0.28,
+                  0.33
+                ],
+                "weirdness": 0,
+                "offset": 0
+              }
+            },
+            {
+              "biome": "barons_fantastic_world:ice_crown",
+              "parameters": {
+                "temperature": 0,
+                "humidity": [
+                  -1.5,
+                  1.5
+                ],
+                "continentalness": 0,
+                "erosion": 0,
+                "depth": [
+                  0.33,
+                  1.5
+                ],
+                "weirdness": 0,
+                "offset": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        },
+        "settings": "minecraft:end"
+      }
+    },
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        },
+        "settings": "minecraft:nether"
+      }
+    }
+  }
+}

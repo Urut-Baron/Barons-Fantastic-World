@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:cache_2d",
+  "argument": {
+    "type": "minecraft:abs",
+    "argument": {
+      "type": "minecraft:add",
+      "argument1": {
+        "type": "minecraft:noise",
+        "noise": "barons_fantastic_world:fault",
+        "xz_scale": 1,
+        "y_scale": 0
+      },
+      "argument2": {
+        "type": "minecraft:mul",
+        "argument1": 0.12,
+        "argument2": {
+          "type": "minecraft:noise",
+          "noise": "barons_fantastic_world:fault_bends",
+          "xz_scale": 1,
+          "y_scale": 0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:forest",
+    "minecraft:flower_forest"
+  ],
+  "features": "barons_fantastic_world:extra_forest",
+  "step": "vegetal_decoration"
+}

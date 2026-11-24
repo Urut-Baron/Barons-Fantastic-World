@@ -1,42 +1,21 @@
 package com.baronwu.fantasticworld;
 
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.event.world.BiomeLoadingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.levelgen.DensityFunction;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
-@Mod(BaronsFantasticWorld.MOD_ID)
+@Mod(BaronsFantasticWorld.ID)
 public final class BaronsFantasticWorld {
-    public static final String MOD_ID = "barons_fantastic_world";
-    public static final String MOD_NAME = "Baron's Fantastic World";
+    public static final String ID = "barons_fantastic_world";
 
-    private static final Logger LOGGER = LogManager.getLogger(MOD_NAME);
-
-    public BaronsFantasticWorld() {
-        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
-        ModWorldGeneration.register(modEventBus);
-        modEventBus.addListener(this::onCommonSetup);
-        MinecraftForge.EVENT_BUS.register(this);
-    }
-
-    private void onCommonSetup(final FMLCommonSetupEvent event) {
-        event.enqueueWork(ModWorldGeneration::registerConfiguredFeatures);
-        LOGGER.info("{} alpha.3 rift terrain loaded", MOD_NAME);
-    }
-
-    @SubscribeEvent
-    public void onRegisterCommands(final RegisterCommandsEvent event) {
-        BfwCommands.register(event.getDispatcher());
-    }
-
-    @SubscribeEvent
-    public void onBiomeLoading(final BiomeLoadingEvent event) {
-        ModWorldGeneration.addRiftTerrain(event);
+    public BaronsFantasticWorld(IEventBus modBus) {
+        DeferredRegister<MapCodec<? extends DensityFunction>> types =
+                DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, ID);
+        types.register("rift_profile", () -> RiftProfileDensity.CODEC.codec());
+        types.register("regional_rift", () -> RegionalRift.CODEC.codec());
+        types.register(modBus);
     }
 }

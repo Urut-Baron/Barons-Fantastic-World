@@ -1,0 +1,74 @@
+package com.baronwu.fantasticworld;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.util.KeyDispatchDataCodec;
+import net.minecraft.world.level.levelgen.DensityFunction;
+
+/** A finite fault with a widening outlet, in a seed-oriented local coordinate system. */
+public record RegionalRift(DensityFunction layout, DensityFunction detail, DensityFunction meander, DensityFunction spur, boolean weight) implements DensityFunction {
+    public static final KeyDispatchDataCodec<RegionalRift> CODEC = KeyDispatchDataCodec.of(
+            RecordCodecBuilder.mapCodec(instance -> instance.group(
+                    DensityFunction.HOLDER_HELPER_CODEC.fieldOf("layout").forGetter(RegionalRift::layout),
+                    DensityFunction.HOLDER_HELPER_CODEC.fieldOf("detail").forGetter(RegionalRift::detail),
+                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("meander", net.minecraft.world.level.levelgen.DensityFunctions.zero()).forGetter(RegionalRift::meander),
+                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("spur", net.minecraft.world.level.levelgen.DensityFunctions.zero()).forGetter(RegionalRift::spur),
+                    Codec.BOOL.fieldOf("weight").forGetter(RegionalRift::weight)
+            ).apply(instance, RegionalRift::new)));
+
+    private static double smooth(double start, double end, double value) {
+        double t = Math.clamp((value - start) / (end - start), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    @Override public double compute(FunctionContext point) {
+        int x = point.blockX(), z = point.blockZ();
+        int cx = Math.floorDiv(x + 1024, 2048) * 2048;
+        int cz = Math.floorDiv(z + 1024, 2048) * 2048;
+        int dx = x - cx, dz = z - cz;
+        if (dx * dx + dz * dz > 1000 * 1000) return 0;
+        double seed = layout.compute(new SinglePointContext(cx, 0, cz));
+        double angle = seed * 9;
+        double along = dx * Math.cos(angle) + dz * Math.sin(angle);
+        double lateral = dz * Math.cos(angle) - dx * Math.sin(angle);
+        double progress = smooth(-500, 500, along);
+        double extent = Math.hypot(along / 885, lateral / 730);
+        if (weight) return 1 - smooth(.76, 1, extent);
+        double rock = detail.compute(point);
+        double spurNoise = spur.compute(point);
+        double regionalBend = meander.compute(point);
+        double across = lateral - (104 * regionalBend + 18 * rock);
+        double width = 24 + 138 * progress * progress + 12 * spurNoise;
+        double bank = Math.abs(across) - width;
+        double variant = layout.compute(new SinglePointContext(cx + 373, 0, cz - 219));
+        double slopeVariant = layout.compute(new SinglePointContext(cx - 199, 0, cz + 431));
+        double outletFloor = variant > 0 ? 139 : 70;
+        double floor = 66 + (outletFloor - 66) * progress + rock * 6;
+        double head = 1 - smooth(20, 625, along);
+        double shoulder = smooth(2, 345, bank);
+        double roughness = smooth(0, 55, bank);
+        if (across >= 0) {
+            double crossRise = slopeVariant < .15 ? 102 : 41;
+            double longRise = slopeVariant > -.15 ? 97 : 35;
+            return floor + head * (shoulder * (crossRise + (1 - progress) * longRise)
+                    + roughness * (10 * rock + 4 * spurNoise));
+        }
+        // A broad buttress reaches the crest from the outlet. Deeper inside the
+        // canyon, independent noise fields break the face into scarps and spurs.
+        double approach = smooth(-205, 340, along + 68 * regionalBend);
+        double bluff = smooth(-5, 67 + 90 * approach, bank);
+        double broadBack = smooth(14, 395 + 40 * regionalBend, bank);
+        double summit = 200 + 42 * regionalBend + 20 * rock;
+        return floor + head * (bluff * (118 - 90 * approach) + broadBack * summit
+                + roughness * (16 * rock + 7 * spurNoise));
+
+    }
+
+    @Override public void fillArray(double[] values, ContextProvider contexts) { contexts.fillAllDirectly(values, this); }
+    @Override public DensityFunction mapAll(Visitor visitor) {
+        return visitor.apply(new RegionalRift(layout.mapAll(visitor), detail.mapAll(visitor), meander.mapAll(visitor), spur.mapAll(visitor), weight));
+    }
+    @Override public double minValue() { return weight ? 0 : -128; }
+    @Override public double maxValue() { return weight ? 1 : 1024; }
+    @Override public KeyDispatchDataCodec<RegionalRift> codec() { return CODEC; }
+}
