@@ -1,31 +1,43 @@
 {
   "type": "minecraft:cache_2d",
   "argument": {
-    "type": "barons_fantastic_world:regional_rift",
-    "weight": false,
-    "layout": {
-      "type": "minecraft:noise",
-      "noise": "barons_fantastic_world:fault",
-      "xz_scale": 1,
-      "y_scale": 0
-    },
-    "detail": {
-      "type": "minecraft:noise",
-      "noise": "barons_fantastic_world:foothills",
-      "xz_scale": 2,
-      "y_scale": 0
-    },
-    "meander": {
-      "type": "minecraft:noise",
-      "noise": "barons_fantastic_world:rift_meander",
-      "xz_scale": 1,
-      "y_scale": 0
-    },
-    "spur": {
-      "type": "minecraft:noise",
-      "noise": "barons_fantastic_world:rift_spurs",
-      "xz_scale": 1,
-      "y_scale": 0
+    "type": "minecraft:add",
+    "argument1": 62,
+    "argument2": {
+      "type": "minecraft:mul",
+      "argument1": "barons_fantastic_world:rift_weight",
+      "argument2": {
+        "type": "minecraft:add",
+        "argument1": -62,
+        "argument2": {
+          "type": "barons_fantastic_world:regional_rift",
+          "weight": false,
+          "layout": {
+            "type": "minecraft:noise",
+            "noise": "barons_fantastic_world:fault",
+            "xz_scale": 1,
+            "y_scale": 0
+          },
+          "detail": {
+            "type": "minecraft:noise",
+            "noise": "barons_fantastic_world:foothills",
+            "xz_scale": 2,
+            "y_scale": 0
+          },
+          "meander": {
+            "type": "minecraft:noise",
+            "noise": "barons_fantastic_world:rift_meander",
+            "xz_scale": 1,
+            "y_scale": 0
+          },
+          "spur": {
+            "type": "minecraft:noise",
+            "noise": "barons_fantastic_world:rift_spurs",
+            "xz_scale": 1,
+            "y_scale": 0
+          }
+        }
+      }
     }
   }
 }
