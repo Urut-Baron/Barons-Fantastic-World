@@ -23,6 +23,13 @@ public record RegionalRift(DensityFunction layout, DensityFunction detail, Densi
 
     @Override public double compute(FunctionContext point) {
         int x = point.blockX(), z = point.blockZ();
+        boolean regional = AtlasSettings.active.enabled() && AtlasSettings.active.regionalContinents();
+        if (regional) {
+            // Warp the fault field continuously, including across placement-cell boundaries.
+            int px = Math.floorDiv(x, 4), pz = Math.floorDiv(z, 4);
+            x += (int)(1450 * layout.compute(new SinglePointContext(px + 6723, 0, pz)));
+            z += (int)(1450 * layout.compute(new SinglePointContext(px, 0, pz - 8291)));
+        }
         int cx = Math.floorDiv(x + 1024, 2048) * 2048;
         int cz = Math.floorDiv(z + 1024, 2048) * 2048;
         int dx = x - cx, dz = z - cz;
@@ -33,6 +40,12 @@ public record RegionalRift(DensityFunction layout, DensityFunction detail, Densi
         double lateral = dz * Math.cos(angle) - dx * Math.sin(angle);
         double progress = smooth(-500, 500, along);
         double extent = Math.hypot(along / 885, lateral / 730);
+        if (weight && regional) {
+            double prominence = layout.compute(new SinglePointContext(cx - 837, 0, cz + 1249));
+            double edge = extent + .13 * meander.compute(point);
+            return smooth(-.40, .20, prominence) * (1 - smooth(.44, .98, edge))
+                    * (1 - smooth(850, 1000, Math.hypot(dx, dz)));
+        }
         if (weight) return 1 - smooth(.76, 1, extent);
         double rock = detail.compute(point);
         double spurNoise = spur.compute(point);

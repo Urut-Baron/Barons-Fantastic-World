@@ -7,7 +7,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.tags.BiomeTags;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.levelgen.*;
 import net.neoforged.api.distmarker.Dist;
@@ -17,15 +21,28 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 
 @EventBusSubscriber(modid=BaronsFantasticWorld.ID,value=Dist.CLIENT)
 public final class AtlasScreen extends Screen {
-    private static final int CELL = 2;
+    private static final int CELL = 1;
     private final CreateWorldScreen parent;
     private final NoiseBasedChunkGenerator generator;
     private final RandomState random;
     private final AtlasBiomes biomes;
     private final long seed;
-    private int centerX,centerZ,scale=64,rows;
-    private int[][] colors;
-    private boolean climate;
+    private final AtlasRelief relief;
+    private int centerX, centerZ, scale=32, row, column, stride;
+    private Grid grid;
+    private int paintedRows;
+    private ExecutorService sampler;
+    private Future<?> sampling;
+
+    private static final class Grid {
+        final int[][] heights;
+        volatile int readyRows;
+        volatile boolean failed;
+        Grid(int width,int height) { heights=new int[height][width]; }
+    }
+    private DynamicTexture texture;
+    private ResourceLocation textureId;
+    private AtlasRelief.Layer layer = AtlasRelief.Layer.TERRAIN;
     private int selectedX,selectedZ;
     private String detail="";
     private Button confirm;
@@ -52,6 +69,7 @@ public final class AtlasScreen extends Screen {
         seed=ctx.options().seed();
         AtlasSettings.active=AtlasSettings.preview();
         random=RandomState.create(g.generatorSettings().value(),ctx.worldgenLoadContext().registryOrThrow(Registries.NOISE).asLookup(),seed);
+        relief = new AtlasRelief(random, g.getMinY(), g.getGenDepth(), g.getSeaLevel());
         biomes = AtlasBiomes.preview(g.getBiomeSource(), random.sampler(), ctx.worldgenLoadContext());
     }
     private void button(int x,int w,String label,Runnable action) {
@@ -59,45 +77,100 @@ public final class AtlasScreen extends Screen {
     }
     @Override protected void init() {
         int x=width/2-150;
-        button(x,42,"图层",()->{climate=!climate;rows=0;});
+        button(x,42,"图层",()->{layer=AtlasRelief.Layer.values()[(layer.ordinal()+1)%AtlasRelief.Layer.values().length]; restart(false);});
         button(x+45,28,"−",()->zoom(2)); button(x+75,28,"+",()->zoom(.5));
-        button(x+106,59,"回到中心",()->{centerX=centerZ=0;rows=0;});
+        button(x+106,59,"回到中心",()->{centerX=centerZ=0;restart(true);});
         confirm=addRenderableWidget(Button.builder(Component.literal("选这里出生"),b->{
             AtlasSpawn.pending=new AtlasSpawn.Choice(parent.getUiState().getTargetFolder(),seed,selectedX,selectedZ);
             onClose();
         }).bounds(x+168,height-23,77,20).build());
         confirm.active=false;
         button(x+248,53,"随机出生",()->{AtlasSpawn.pending=null;onClose();});
-        colors=new int[Math.max(1,(height-66)/CELL)][Math.max(1,(width-12)/CELL)];
-        rows=0;
+        releaseTexture();
+        if(sampler==null || sampler.isShutdown()) sampler=Executors.newSingleThreadExecutor(job->{
+            Thread thread=new Thread(job,"BFW atlas terrain");
+            thread.setDaemon(true);
+            return thread;
+        });
+        texture=new DynamicTexture(Math.max(1,(width-12)/CELL),Math.max(1,(height-66)/CELL),true);
+        texture.setFilter(false,false);
+        textureId=minecraft.getTextureManager().register("bfw_atlas",texture);
+        restart(true);
+    }
+    private void releaseTexture() {
+        if(textureId!=null) minecraft.getTextureManager().release(textureId);
+        textureId=null;
+        texture=null;
+    }
+    @Override public void removed() {
+        if(sampling!=null) sampling.cancel(true);
+        if(sampler!=null) sampler.shutdownNow();
+        releaseTexture();
+    }
+
+    private void restart(boolean moved) {
+        if(moved) {
+            if(sampling!=null) sampling.cancel(true);
+            Grid target=new Grid(texture.getPixels().getWidth(),texture.getPixels().getHeight());
+            grid=target;
+            int originX=wx(0),originZ=wz(0),step=scale;
+            sampling=sampler.submit(()->sampleGrid(target,originX,originZ,step));
+        }
+        paintedRows=0;
+        texture.getPixels().fillRect(0,0,grid.heights[0].length,grid.heights.length,0xff282315);
+        texture.upload();
+        stride=8; row=column=0;
     }
     private void zoom(double factor) {
-        scale=(int)Math.clamp(scale*factor,3,1536);rows=0;
+        scale=(int)Math.clamp(scale*factor,2,768);restart(true);
     }
-    private int wx(int col){return centerX+(col-colors[0].length/2)*scale;}
-    private int wz(int row){return centerZ+(row-colors.length/2)*scale;}
-    private int color(int x,int z) {
-        var b=biomes.sample(x,generator.getSeaLevel()+1,z);
-        if (b.is(BiomeTags.IS_OCEAN)) return 0xff24597d;
-        if (b.is(BiomeTags.IS_RIVER)) return 0xff539abb;
-        if (!climate) {
-            int hash=b.unwrapKey().map(k->k.location().toString().hashCode()).orElse(0);
-            return 0xff000000 | java.awt.Color.HSBtoRGB((hash&65535)/65535f,.46f,.74f);
+    private int wx(int col){return centerX+(col-grid.heights[0].length/2)*scale;}
+    private int wz(int r){return centerZ+(r-grid.heights.length/2)*scale;}
+    private void sampleGrid(Grid target,int originX,int originZ,int step) {
+        int[][] values=target.heights;
+        try {
+            for(int spacing=8;spacing>0;spacing/=2) {
+                for(int r=0;r<values.length;r+=spacing) {
+                    for(int c=0;c<values[r].length;c+=spacing) {
+                        if(Thread.currentThread().isInterrupted()) return;
+                        if(spacing<8 && r%(spacing*2)==0 && c%(spacing*2)==0) continue;
+                        values[r][c]=relief.height(originX+c*step,originZ+r*step);
+                    }
+                    target.readyRows++;
+                }
+            }
+        } catch(RuntimeException e) {
+            com.mojang.logging.LogUtils.getLogger().error("Could not sample the spawn atlas",e);
+            target.failed=true;
         }
-        double t=random.sampler().temperature().compute(new DensityFunction.SinglePointContext(x,generator.getSeaLevel()+1,z));
-        return t<-.55?0xffcbeaf2:t<-.15?0xff79adb3:t<.25?0xff77a472:t<.65?0xffc1b46d:0xffce8955;
+    }
+    private boolean rowReady() {
+        int ahead = scale>32 && row+stride<grid.heights.length ? 1 : 0;
+        return paintedRows+ahead<grid.readyRows;
     }
     @Override public void tick() {
-        for(int work=0;rows<colors.length && work<6;work++,rows++){
-            for(int c=0;c<colors[rows].length;c++) colors[rows][c]=color(wx(c),wz(rows));
-        }
+        if(stride==0 || texture==null || !rowReady()) return;
+        long until=System.nanoTime()+7_000_000;
+        int cols=grid.heights[0].length;
+        do {
+            int h=AtlasRelief.mapHeight(grid.heights,column,row,stride,scale);
+            int west=AtlasRelief.mapHeight(grid.heights,Math.max(0,column-stride),row,stride,scale);
+            int north=AtlasRelief.mapHeight(grid.heights,column,Math.max(0,row-stride),stride,scale);
+            int argb=relief.color(wx(column),wz(row),h,west,north,scale*stride,layer,biomes);
+            int abgr=Integer.reverseBytes(argb)>>>8 | 0xff000000;
+            texture.getPixels().fillRect(column,row,Math.min(stride,cols-column),Math.min(stride,grid.heights.length-row),abgr);
+            column+=stride;
+            if(column>=cols){column=0;row+=stride;paintedRows++;}
+            if(row>=grid.heights.length){row=0;stride/=2;}
+        } while(stride>0 && rowReady() && System.nanoTime()<until);
+        texture.upload();
     }
     @Override public boolean mouseClicked(double mx,double my,int key) {
         if(super.mouseClicked(mx,my,key)) return true;
         int c=(int)(mx-6)/CELL,r=(int)(my-22)/CELL;
-        if(mx<6 || my<22 || r>=rows || c>=colors[0].length || key!=0 && key!=1)return false;
+        if(mx<6 || my<22 || r>=grid.heights.length || c>=grid.heights[0].length || key!=0 && key!=1)return false;
         int x=wx(c),z=wz(r);
-        if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);rows=0;return true;}
+        if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);restart(true);return true;}
         var h=LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth());
         int y=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,h,random);
         var b=biomes.sample(x,y,z);
@@ -107,18 +180,18 @@ public final class AtlasScreen extends Screen {
     }
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
         g.fill(0,0,width,height,0xff152328);
-        for(int r=0;r<rows;r++) {
-            int[] line=colors[r];
-            for(int c=0;c<line.length;) {
-                int end=c+1;while(end<line.length && line[end]==line[c])end++;
-                g.fill(6+c*CELL,22+r*CELL,6+end*CELL,22+(r+1)*CELL,line[c]);c=end;
-            }
-        }
+        if(textureId!=null) g.blit(textureId,6,22,0f,0f,grid.heights[0].length,grid.heights.length,grid.heights[0].length,grid.heights.length);
         if(!detail.isEmpty()){
-            int x=6+CELL*((selectedX-centerX)/scale+colors[0].length/2), y=22+CELL*((selectedZ-centerZ)/scale+colors.length/2);
+            int x=6+CELL*((selectedX-centerX)/scale+grid.heights[0].length/2), y=22+CELL*((selectedZ-centerZ)/scale+grid.heights.length/2);
             if(x>=6 && x<width-6 && y>=22 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
         }
-        g.drawCenteredString(font,(climate?"温度 · 蓝冷 / 橙暖":biomes.baseline()!=null?"群系估算 · 蓝色为水域":"群系 · 蓝色为水域")+"   左键选点 · 右键居中 · 每格 "+scale+" 方块",width/2,7,-1);
+        String legend=switch(layer){
+            case TERRAIN -> "地形估算 · 深蓝海盆 / 青色浅海 / 褐色高地";
+            case TEMPERATURE -> "地表温度 · 蓝冷 / 橙暖";
+            case BIOMES -> biomes.baseline()!=null?"群系估算 · 植被色":"群系 · 植被色";
+        };
+        g.drawCenteredString(font,legend+"   每格 "+scale+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
+        if(detail.isEmpty()) g.drawCenteredString(font,"左键查看地表 · 右键移到此处",width/2,height-38,-1);
         g.drawCenteredString(font,detail,width/2,height-38,-1);
     }
     @Override public void onClose(){minecraft.setScreen(parent);}

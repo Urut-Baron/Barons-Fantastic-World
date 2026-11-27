@@ -7,24 +7,24 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
-record AtlasSettings(double biomeSize, double continentSize, double islandFrequency, int poleDistance, boolean enabled) {
+record AtlasSettings(double biomeSize, double continentSize, double islandFrequency, int poleDistance, boolean enabled, boolean regionalContinents) {
     private static final String FILE = "barons-fantastic-world.properties";
-    static final AtlasSettings DEFAULT = new AtlasSettings(1, 1, 1, 16000, true);
+    static final AtlasSettings DEFAULT = new AtlasSettings(1, 1, 1, 16000, true, true);
     static volatile AtlasSettings active = DEFAULT;
 
     static AtlasSettings preview() {
-        return readOrCreate(FMLPaths.CONFIGDIR.get().resolve(FILE), DEFAULT);
+        return readOrCreate(FMLPaths.CONFIGDIR.get().resolve(FILE), DEFAULT, false);
     }
 
     static void start(MinecraftServer server) {
         Path world = server.getWorldPath(LevelResource.ROOT).normalize();
         AtlasSettings defaults = preview();
         if (server.getWorldData().overworldData().isInitialized())
-            defaults = new AtlasSettings(1, 1, 0, 16000, false);
-        active = readOrCreate(world.resolve("serverconfig").resolve(FILE), defaults);
+            defaults = new AtlasSettings(1, 1, 0, 16000, false, false);
+        active = readOrCreate(world.resolve("serverconfig").resolve(FILE), defaults, true);
     }
 
-    private static AtlasSettings readOrCreate(Path path, AtlasSettings defaults) {
+    private static AtlasSettings readOrCreate(Path path, AtlasSettings defaults, boolean world) {
         try {
             Properties p = new Properties();
             if (!Files.exists(path)) {
@@ -33,6 +33,7 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
                 p.setProperty("continentSize", Double.toString(defaults.continentSize));
                 p.setProperty("islandFrequency", Double.toString(defaults.islandFrequency));
                 p.setProperty("equatorToPoleBlocks", Integer.toString(defaults.poleDistance));
+                p.setProperty("regionalContinents", Boolean.toString(defaults.regionalContinents));
                 p.setProperty("enabled", Boolean.toString(defaults.enabled));
                 Path tmp = Files.createTempFile(path.getParent(), "bfw-", ".tmp");
                 try {
@@ -47,7 +48,8 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
                     number(p,"continentSize",defaults.continentSize,.25,8),
                     number(p,"islandFrequency",defaults.islandFrequency,0,4),
                     (int)number(p,"equatorToPoleBlocks",defaults.poleDistance,1000,1000000),
-                    Boolean.parseBoolean(p.getProperty("enabled",Boolean.toString(defaults.enabled))));
+                    Boolean.parseBoolean(p.getProperty("enabled",Boolean.toString(defaults.enabled))),
+                    Boolean.parseBoolean(p.getProperty("regionalContinents", world ? "false" : "true")));
         } catch (IOException | IllegalArgumentException ex) {
             throw new IllegalStateException("Cannot read atlas settings: " + path, ex);
         }
