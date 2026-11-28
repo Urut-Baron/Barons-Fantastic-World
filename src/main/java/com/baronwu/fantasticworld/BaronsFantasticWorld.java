@@ -18,13 +18,15 @@ public final class BaronsFantasticWorld {
         types.register("rift_profile", () -> RiftProfileDensity.CODEC.codec());
         types.register("regional_rift", () -> RegionalRift.CODEC.codec());
         types.register("atlas_field", () -> AtlasField.CODEC.codec());
+        types.register("horizontal_cache", () -> HorizontalCache.CODEC.codec());
         types.register(modBus);
         var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
         bus.addListener((net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) -> AtlasSettings.start(event.getServer()));
         bus.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {
             AtlasSettings.active = AtlasSettings.DEFAULT;
-            AtlasSpawn.pending = null;
+            AtlasSpawn.clear();
         });
-        bus.addListener(AtlasSpawn::place);
+        bus.addListener(AtlasSpawn::onCreate);
+        bus.addListener(AtlasSpawn::onStarted);
     }
 }

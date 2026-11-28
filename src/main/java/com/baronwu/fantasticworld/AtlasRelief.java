@@ -84,20 +84,26 @@ final class AtlasRelief {
         return (int)Math.round(center + blend*(mean-center));
     }
 
-    int color(int x, int z, int h, int west, int north, int scale, Layer layer, AtlasBiomes biomes) {
+    int color(int x, int z, int h, int west, int north, int scale, Layer layer, AtlasBiomes biomes, int rawHeight) {
         double slope = ((west - h) * .72 + (north - h) * .54) / scale;
         double light = 1 + .24 * Math.tanh(1.9 * slope);
         int rgb;
-        if (h < sea) {
+        if (layer == Layer.BIOMES) {
+            var holder=biomes.sample(x, Math.max(sea,rawHeight+1), z);
+            var biome=holder.value();
+            if(holder.is(net.minecraft.tags.BiomeTags.IS_OCEAN)) rgb=0x417b9c;
+            else if(holder.is(net.minecraft.tags.BiomeTags.IS_RIVER)) rgb=0x559eae;
+            else if(holder.is(net.minecraft.world.level.biome.Biomes.DESERT)) rgb=0xd9b874;
+            else if(holder.is(net.minecraft.tags.BiomeTags.IS_FOREST) || holder.is(net.minecraft.tags.BiomeTags.IS_JUNGLE))
+                rgb=mix(0x376e55,biome.getFoliageColor(),.30);
+            else rgb=mix(biome.getGrassColor(x,z),biome.getFoliageColor(),.25);
+        } else if (h < sea) {
             double depth = sea - h;
             rgb = depth < 9 ? mix(0x75b8b3, 0x448a9a, depth / 9)
                     : mix(0x448a9a, 0x244f70, (depth - 9) / 20);
         } else if (layer == Layer.TEMPERATURE) {
             double t = temperature.compute(new DensityFunction.SinglePointContext(x, h + 1, z));
             rgb = t < 0 ? mix(0x96bba3, 0x6798be, -t) : mix(0x96bba3, 0xd7894e, t);
-        } else if (layer == Layer.BIOMES) {
-            var biome = biomes.sample(x, h + 1, z).value();
-            rgb = mix(biome.getGrassColor(x, z), biome.getFoliageColor(), .25);
         } else {
             int above = h - sea;
             rgb = above < 52 ? mix(0x9ab58a, 0x678969, above / 52.0)

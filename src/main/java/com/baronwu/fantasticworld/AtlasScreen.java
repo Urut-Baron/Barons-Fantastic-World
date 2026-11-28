@@ -46,6 +46,16 @@ public final class AtlasScreen extends Screen {
     private int selectedX,selectedZ;
     private String detail="";
     private Button confirm;
+    private int hoverX=Integer.MIN_VALUE, hoverY, hoverZ;
+    private String hoverName="";
+
+    private String biomeName(int x,int y,int z) {
+        return biomes.sample(x,y,z).unwrapKey().map(key->{
+            var id=key.location();
+            String name=Component.translatableWithFallback(id.toLanguageKey("biome"),id.toString()).getString();
+            return name.equals(id.toString()) ? name : name+" ("+id+")";
+        }).orElse("?");
+    }
     private static java.lang.ref.WeakReference<CreateWorldScreen> owner=new java.lang.ref.WeakReference<>(null);
 
     @SubscribeEvent public static void attach(ScreenEvent.Init.Post event) {
@@ -70,7 +80,7 @@ public final class AtlasScreen extends Screen {
         AtlasSettings.active=AtlasSettings.preview();
         random=RandomState.create(g.generatorSettings().value(),ctx.worldgenLoadContext().registryOrThrow(Registries.NOISE).asLookup(),seed);
         relief = new AtlasRelief(random, g.getMinY(), g.getGenDepth(), g.getSeaLevel());
-        biomes = AtlasBiomes.preview(g.getBiomeSource(), random.sampler(), ctx.worldgenLoadContext());
+        biomes = AtlasBiomes.preview(g.getBiomeSource(), random.sampler(), ctx.worldgenLoadContext(),seed);
     }
     private void button(int x,int w,String label,Runnable action) {
         addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
@@ -156,7 +166,7 @@ public final class AtlasScreen extends Screen {
             int h=AtlasRelief.mapHeight(grid.heights,column,row,stride,scale);
             int west=AtlasRelief.mapHeight(grid.heights,Math.max(0,column-stride),row,stride,scale);
             int north=AtlasRelief.mapHeight(grid.heights,column,Math.max(0,row-stride),stride,scale);
-            int argb=relief.color(wx(column),wz(row),h,west,north,scale*stride,layer,biomes);
+            int argb=relief.color(wx(column),wz(row),h,west,north,scale*stride,layer,biomes,grid.heights[row][column]);
             int abgr=Integer.reverseBytes(argb)>>>8 | 0xff000000;
             texture.getPixels().fillRect(column,row,Math.min(stride,cols-column),Math.min(stride,grid.heights.length-row),abgr);
             column+=stride;
@@ -173,9 +183,9 @@ public final class AtlasScreen extends Screen {
         if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);restart(true);return true;}
         var h=LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth());
         int y=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,h,random);
-        var b=biomes.sample(x,y,z);
+        int sampleY=Math.max(generator.getSeaLevel(),y);
         selectedX=x;selectedZ=z;confirm.active=y>generator.getSeaLevel();
-        detail="X "+x+"  Z "+z+"  Y≈"+y+"  "+(biomes.baseline()!=null?"≈ ":"")+b.unwrapKey().map(k->k.location().toString()).orElse("?")+(confirm.active?"":"  水域");
+        detail="已选 X "+x+"  Z "+z+"  Y≈"+y+"  "+(biomes.estimated()?"≈ ":"")+biomeName(x,sampleY,z)+(confirm.active?"":"  水域");
         return true;
     }
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
@@ -188,11 +198,21 @@ public final class AtlasScreen extends Screen {
         String legend=switch(layer){
             case TERRAIN -> "地形估算 · 深蓝海盆 / 青色浅海 / 褐色高地";
             case TEMPERATURE -> "地表温度 · 蓝冷 / 橙暖";
-            case BIOMES -> biomes.baseline()!=null?"群系估算 · 植被色":"群系 · 植被色";
+            case BIOMES -> biomes.estimated()?"群系估算 · 移动指针看名称":"群系 · 移动指针看名称";
         };
         g.drawCenteredString(font,legend+"   每格 "+scale+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
-        if(detail.isEmpty()) g.drawCenteredString(font,"左键查看地表 · 右键移到此处",width/2,height-38,-1);
-        g.drawCenteredString(font,detail,width/2,height-38,-1);
+        String footer=detail.isEmpty()?"左键查看地表 · 右键移到此处":detail;
+        int c=mx-6,r=my-22;
+        if(layer==AtlasRelief.Layer.BIOMES && stride==0 && c>=0 && r>=0
+                && c<grid.heights[0].length && r<grid.heights.length) {
+            int x=wx(c),z=wz(r),y=Math.max(generator.getSeaLevel(),grid.heights[r][c]+1);
+            if(x!=hoverX || y!=hoverY || z!=hoverZ){
+                hoverName=biomeName(x,y,z);
+                hoverX=x;hoverY=y;hoverZ=z;
+            }
+            footer="指针 X "+x+" Z "+z+"  "+(biomes.estimated()?"≈ ":"")+hoverName;
+        }
+        g.drawCenteredString(font,footer,width/2,height-38,-1);
     }
     @Override public void onClose(){minecraft.setScreen(parent);}
 }
