@@ -147,9 +147,9 @@
                           "argument1": {
                             "type": "minecraft:y_clamped_gradient",
                             "from_value": 1.0,
-                            "from_y": 240,
+                            "from_y": 980,
                             "to_value": 0.0,
-                            "to_y": 256
+                            "to_y": 1015
                           },
                           "argument2": {
                             "type": "minecraft:add",
@@ -299,9 +299,9 @@
                               "argument1": {
                                 "type": "minecraft:y_clamped_gradient",
                                 "from_value": 1.0,
-                                "from_y": 240,
+                                "from_y": 980,
                                 "to_value": 0.0,
-                                "to_y": 256
+                                "to_y": 1015
                               },
                               "argument2": {
                                 "type": "minecraft:add",
@@ -471,9 +471,9 @@
                 "argument1": {
                   "type": "minecraft:y_clamped_gradient",
                   "from_value": 1.0,
-                  "from_y": 240,
+                  "from_y": 980,
                   "to_value": 0.0,
-                  "to_y": 256
+                  "to_y": 1015
                 },
                 "argument2": {
                   "type": "minecraft:add",
@@ -544,9 +544,9 @@
                     "argument1": {
                       "type": "minecraft:y_clamped_gradient",
                       "from_value": 1.0,
-                      "from_y": 240,
+                      "from_y": 980,
                       "to_value": 0.0,
-                      "to_y": 256
+                      "to_y": 1015
                     },
                     "argument2": {
                       "type": "minecraft:add",
@@ -872,7 +872,7 @@
         "if_true": {
           "type": "minecraft:y_above",
           "anchor": {
-            "absolute": 180
+            "absolute": 500
           },
           "surface_depth_multiplier": 0,
           "add_stone_depth": false
@@ -899,7 +899,7 @@
         "if_true": {
           "type": "minecraft:y_above",
           "anchor": {
-            "absolute": 210
+            "absolute": 900
           },
           "surface_depth_multiplier": 0,
           "add_stone_depth": false
@@ -926,7 +926,7 @@
         "if_true": {
           "type": "minecraft:y_above",
           "anchor": {
-            "absolute": 150
+            "absolute": 300
           },
           "surface_depth_multiplier": 0,
           "add_stone_depth": false
