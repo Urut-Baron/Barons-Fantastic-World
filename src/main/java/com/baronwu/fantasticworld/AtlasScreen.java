@@ -60,7 +60,7 @@ public final class AtlasScreen extends Screen {
 
     @SubscribeEvent public static void attach(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof CreateWorldScreen screen)) return;
-        if (owner.get()!=screen) { AtlasSpawn.pending=null; owner=new java.lang.ref.WeakReference<>(screen); }
+        if (owner.get()!=screen) { AtlasSpawn.pending=null; AtlasSettings.choice=null; owner=new java.lang.ref.WeakReference<>(screen); }
         var ui=screen.getUiState();
         var open = Button.builder(Component.literal("出生地图"),b->{
             if (ui.getSettings().selectedDimensions().overworld() instanceof NoiseBasedChunkGenerator g) {
@@ -77,7 +77,7 @@ public final class AtlasScreen extends Screen {
         this.parent=parent; generator=g;
         var ctx=parent.getUiState().getSettings();
         seed=ctx.options().seed();
-        AtlasSettings.active=AtlasSettings.preview();
+        AtlasSettings.active=AtlasSettings.forSeed(seed);
         random=RandomState.create(g.generatorSettings().value(),ctx.worldgenLoadContext().registryOrThrow(Registries.NOISE).asLookup(),seed);
         relief = new AtlasRelief(random, g.getMinY(), g.getGenDepth(), g.getSeaLevel());
         biomes = AtlasBiomes.preview(g.getBiomeSource(), random.sampler(), ctx.worldgenLoadContext(),seed);
@@ -86,6 +86,25 @@ public final class AtlasScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
     }
     @Override protected void init() {
+        var weight=new net.minecraft.client.gui.components.AbstractSliderButton(width/2-94,21,188,18,
+                Component.empty(),(Math.log(AtlasSettings.active.coldWeight())/Math.log(2)+2)/4) {
+            { updateMessage(); }
+            private double weight() { return Math.pow(2,Math.rint(value*16)/4-2); }
+            protected void updateMessage() {
+                setMessage(Component.literal(String.format(java.util.Locale.ROOT,"寒冷群系权重  %.2f×",weight())));
+            }
+            protected void applyValue() {
+                double w=weight();
+                if(grid==null || w==AtlasSettings.active.coldWeight()) return;
+                AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,w);
+                AtlasSettings.active=AtlasSettings.active.withColdWeight(w);
+                layer=AtlasRelief.Layer.TEMPERATURE;
+                hoverX=Integer.MIN_VALUE; detail=""; confirm.active=false;
+                restart(false);
+            }
+        };
+        weight.active=AtlasSettings.active.enabled();
+        addRenderableWidget(weight);
         int x=width/2-150;
         button(x,42,"图层",()->{layer=AtlasRelief.Layer.values()[(layer.ordinal()+1)%AtlasRelief.Layer.values().length]; restart(false);});
         button(x+45,28,"−",()->zoom(2)); button(x+75,28,"+",()->zoom(.5));
@@ -102,7 +121,7 @@ public final class AtlasScreen extends Screen {
             thread.setDaemon(true);
             return thread;
         });
-        texture=new DynamicTexture(Math.max(1,(width-12)/CELL),Math.max(1,(height-66)/CELL),true);
+        texture=new DynamicTexture(Math.max(1,(width-12)/CELL),Math.max(1,(height-88)/CELL),true);
         texture.setFilter(false,false);
         textureId=minecraft.getTextureManager().register("bfw_atlas",texture);
         restart(true);
@@ -177,8 +196,8 @@ public final class AtlasScreen extends Screen {
     }
     @Override public boolean mouseClicked(double mx,double my,int key) {
         if(super.mouseClicked(mx,my,key)) return true;
-        int c=(int)(mx-6)/CELL,r=(int)(my-22)/CELL;
-        if(mx<6 || my<22 || r>=grid.heights.length || c>=grid.heights[0].length || key!=0 && key!=1)return false;
+        int c=(int)(mx-6)/CELL,r=(int)(my-44)/CELL;
+        if(mx<6 || my<44 || r>=grid.heights.length || c>=grid.heights[0].length || key!=0 && key!=1)return false;
         int x=wx(c),z=wz(r);
         if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);restart(true);return true;}
         var h=LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth());
@@ -190,10 +209,10 @@ public final class AtlasScreen extends Screen {
     }
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
         g.fill(0,0,width,height,0xff152328);
-        if(textureId!=null) g.blit(textureId,6,22,0f,0f,grid.heights[0].length,grid.heights.length,grid.heights[0].length,grid.heights.length);
+        if(textureId!=null) g.blit(textureId,6,44,0f,0f,grid.heights[0].length,grid.heights.length,grid.heights[0].length,grid.heights.length);
         if(!detail.isEmpty()){
-            int x=6+CELL*((selectedX-centerX)/scale+grid.heights[0].length/2), y=22+CELL*((selectedZ-centerZ)/scale+grid.heights.length/2);
-            if(x>=6 && x<width-6 && y>=22 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
+            int x=6+CELL*((selectedX-centerX)/scale+grid.heights[0].length/2), y=44+CELL*((selectedZ-centerZ)/scale+grid.heights.length/2);
+            if(x>=6 && x<width-6 && y>=44 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
         }
         String legend=switch(layer){
             case TERRAIN -> "地形估算 · 深蓝海盆 / 青色浅海 / 褐色高地";
@@ -202,7 +221,7 @@ public final class AtlasScreen extends Screen {
         };
         g.drawCenteredString(font,legend+"   每格 "+scale+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
         String footer=detail.isEmpty()?"左键查看地表 · 右键移到此处":detail;
-        int c=mx-6,r=my-22;
+        int c=mx-6,r=my-44;
         if(layer==AtlasRelief.Layer.BIOMES && stride==0 && c>=0 && r>=0
                 && c<grid.heights[0].length && r<grid.heights.length) {
             int x=wx(c),z=wz(r),y=Math.max(generator.getSeaLevel(),grid.heights[r][c]+1);

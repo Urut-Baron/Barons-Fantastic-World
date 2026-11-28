@@ -25,3 +25,4 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 | islandFrequency | 1 | 0–4 | 控制海洋中新生岛群的频度；0 关闭额外岛群，天然岛屿仍可出现 |
 | equatorToPoleBlocks | 16000 | 1000–1000000 | 从赤道到寒极的南北距离，地形随种子继续变化 |
 | regionalContinents | true | true / false | 新世界使用区域大陆、沿岸岛群和不规则裂谷分布。已有世界沿用创建时的算法 |
+| coldBiomeWeight | 1 | 0.25–4 | 寒冷群系相对权重。出生地图滑块可为本次新世界覆盖默认值，调节时自动预览温度。权重影响气候选取，山体高度由地形决定。 |

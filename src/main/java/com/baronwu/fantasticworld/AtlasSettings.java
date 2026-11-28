@@ -7,10 +7,23 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
-record AtlasSettings(double biomeSize, double continentSize, double islandFrequency, int poleDistance, boolean enabled, boolean regionalContinents) {
+record AtlasSettings(double biomeSize, double continentSize, double islandFrequency, int poleDistance, boolean enabled, boolean regionalContinents, double coldWeight) {
     private static final String FILE = "barons-fantastic-world.properties";
-    static final AtlasSettings DEFAULT = new AtlasSettings(1, 1, 1, 16000, true, true);
+    static final AtlasSettings DEFAULT = new AtlasSettings(1, 1, 1, 16000, true, true, 1);
     static volatile AtlasSettings active = DEFAULT;
+
+    record ClimateChoice(long seed, double weight) {}
+    static volatile ClimateChoice choice;
+
+    AtlasSettings withColdWeight(double weight) {
+        return new AtlasSettings(biomeSize,continentSize,islandFrequency,poleDistance,enabled,regionalContinents,weight);
+    }
+
+    static AtlasSettings forSeed(long seed) {
+        AtlasSettings settings=preview();
+        ClimateChoice current=choice;
+        return current!=null && current.seed()==seed ? settings.withColdWeight(current.weight()) : settings;
+    }
 
     static AtlasSettings preview() {
         return readOrCreate(FMLPaths.CONFIGDIR.get().resolve(FILE), DEFAULT, false);
@@ -18,9 +31,10 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
 
     static void start(MinecraftServer server) {
         Path world = server.getWorldPath(LevelResource.ROOT).normalize();
-        AtlasSettings defaults = preview();
+        AtlasSettings defaults = server.isDedicatedServer() ? preview() : forSeed(server.getWorldData().worldGenOptions().seed());
+        choice=null;
         if (server.getWorldData().overworldData().isInitialized())
-            defaults = new AtlasSettings(1, 1, 0, 16000, false, false);
+            defaults = new AtlasSettings(1, 1, 0, 16000, false, false, 1);
         active = readOrCreate(world.resolve("serverconfig").resolve(FILE), defaults, true);
     }
 
@@ -34,6 +48,7 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
                 p.setProperty("islandFrequency", Double.toString(defaults.islandFrequency));
                 p.setProperty("equatorToPoleBlocks", Integer.toString(defaults.poleDistance));
                 p.setProperty("regionalContinents", Boolean.toString(defaults.regionalContinents));
+                p.setProperty("coldBiomeWeight", Double.toString(defaults.coldWeight));
                 p.setProperty("enabled", Boolean.toString(defaults.enabled));
                 Path tmp = Files.createTempFile(path.getParent(), "bfw-", ".tmp");
                 try {
@@ -49,7 +64,8 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
                     number(p,"islandFrequency",defaults.islandFrequency,0,4),
                     (int)number(p,"equatorToPoleBlocks",defaults.poleDistance,1000,1000000),
                     Boolean.parseBoolean(p.getProperty("enabled",Boolean.toString(defaults.enabled))),
-                    Boolean.parseBoolean(p.getProperty("regionalContinents", world ? "false" : "true")));
+                    Boolean.parseBoolean(p.getProperty("regionalContinents", world ? "false" : "true")),
+                    number(p,"coldBiomeWeight",1,.25,4));
         } catch (IOException | IllegalArgumentException ex) {
             throw new IllegalStateException("Cannot read atlas settings: " + path, ex);
         }

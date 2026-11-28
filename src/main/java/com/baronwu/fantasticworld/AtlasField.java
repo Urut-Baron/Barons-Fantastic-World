@@ -61,7 +61,7 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
         }
         if (channel == 1) {
             double latitude = Math.cos(Math.PI*p.blockZ()/s.poleDistance());
-            return Math.clamp(.46*value+.81*latitude-Math.max(0,p.blockY()-110)*.0028,-1.65,1.4);
+            return Math.clamp(.46*value+.81*latitude-Math.max(0,p.blockY()-110)*.0028 - .55 * (Math.log(s.coldWeight()) / Math.log(2)), -1.65,1.4);
         }
         return value;
     }
