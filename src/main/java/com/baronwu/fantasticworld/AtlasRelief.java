@@ -84,9 +84,34 @@ final class AtlasRelief {
         return (int)Math.round(center + blend*(mean-center));
     }
 
+    // 地形色带：按"高于海平面多少格"分档，每档一个固定颜色。
+    // 为什么不用连续渐变：渐变下 5 格与 20 格的高差看起来几乎一样，这正是旧版"看不出地形变化"的原因。
+    // 分档后，两处高度差落在不同档位时颜色必然不同，人眼可以直接比较。参考 ReTerraForged 的 HYPSOMETRIC 视图。
+    private static int terrainBand(int above) {
+        if (above <= 6)   return 0xcfc39a; // 沙岸
+        if (above <= 30)  return 0x8fae7a; // 低地绿
+        if (above <= 60)  return 0x6f9464; // 平原绿
+        if (above <= 95)  return 0x567d55; // 丘陵深绿
+        if (above <= 130) return 0x8d9660; // 高地黄绿
+        if (above <= 165) return 0xb09a6a; // 台地棕
+        if (above <= 200) return 0x8f8579; // 岩壁灰褐
+        if (above <= 240) return 0xb9b6ae; // 高山灰
+        return 0xf2f4f2;                  // 雪白
+    }
+
+    // 水体按深度分档：浅海青 → 深海蓝 → 海盆近黑，海岸线因此更容易辨认。
+    private static int waterBand(int depth) {
+        if (depth <= 8)  return 0x6fb3b8;
+        if (depth <= 20) return 0x3f7f97;
+        if (depth <= 40) return 0x2a5675;
+        return 0x1c3a52;
+    }
+
     int color(int x, int z, int h, int west, int north, int scale, Layer layer, AtlasBiomes biomes, int rawHeight) {
+        // 坡面光照：西、北两个方向的邻接高度差合成一个大致的"西北向光"，用 tanh 压住极端值。
+        // 系数从 0.24 提到 0.42，让山脊和谷地在缩略图上也能看出立体感；但上限仍是 ±42%，不会过曝。
         double slope = ((west - h) * .72 + (north - h) * .54) / scale;
-        double light = 1 + .24 * Math.tanh(1.9 * slope);
+        double light = 1 + .42 * Math.tanh(2.1 * slope);
         int rgb;
         if (layer == Layer.BIOMES) {
             var holder=biomes.sample(x, Math.max(sea,rawHeight+1), z);
@@ -98,17 +123,13 @@ final class AtlasRelief {
                 rgb=mix(0x376e55,biome.getFoliageColor(),.30);
             else rgb=mix(biome.getGrassColor(x,z),biome.getFoliageColor(),.25);
         } else if (h < sea) {
-            double depth = sea - h;
-            rgb = depth < 9 ? mix(0x75b8b3, 0x448a9a, depth / 9)
-                    : mix(0x448a9a, 0x244f70, (depth - 9) / 20);
+            rgb = waterBand(sea - h);
         } else if (layer == Layer.TEMPERATURE) {
+            // 温度层保留渐变：它表达的是连续量，分档反而会掩盖过渡带的位置。
             double t = temperature.compute(new DensityFunction.SinglePointContext(x, h + 1, z));
             rgb = t < 0 ? mix(0x96bba3, 0x6798be, -t) : mix(0x96bba3, 0xd7894e, t);
         } else {
-            int above = h - sea;
-            rgb = above < 52 ? mix(0x9ab58a, 0x678969, above / 52.0)
-                    : above < 145 ? mix(0x678969, 0xb3a58b, (above - 52) / 93.0)
-                    : mix(0xb3a58b, 0xe9e6db, (above - 145) / 190.0);
+            rgb = terrainBand(h - sea);
         }
         return 0xff000000 | (tone(rgb >> 16, light) << 16) | (tone(rgb >> 8, light) << 8) | tone(rgb, light);
     }

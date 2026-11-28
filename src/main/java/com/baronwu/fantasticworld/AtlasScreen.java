@@ -215,7 +215,7 @@ public final class AtlasScreen extends Screen {
             if(x>=6 && x<width-6 && y>=44 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
         }
         String legend=switch(layer){
-            case TERRAIN -> "地形估算 · 深蓝海盆 / 青色浅海 / 褐色高地";
+            case TERRAIN -> "地形 · 分层高程：青浅海 / 深蓝海盆 / 绿低地 / 棕台地 / 灰岩壁 / 白雪线";
             case TEMPERATURE -> "地表温度 · 蓝冷 / 橙暖";
             case BIOMES -> biomes.estimated()?"群系估算 · 移动指针看名称":"群系 · 移动指针看名称";
         };
