@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:add",
+  "argument1": {
+    "type": "minecraft:add",
+    "argument1": {
+      "type": "minecraft:y_clamped_gradient",
+      "from_y": -64,
+      "to_y": 63,
+      "from_value": 1.5,
+      "to_value": 0.5078125
+    },
+    "argument2": {
+      "type": "minecraft:y_clamped_gradient",
+      "from_y": 63,
+      "to_y": 705,
+      "from_value": 0.0,
+      "to_value": -1.9921875
+    }
+  },
+  "argument2": "minecraft:overworld/offset"
+}
