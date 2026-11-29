@@ -45,6 +45,10 @@ final class AtlasExport {
                     heights[py * size + px] = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
                 }
             }
+            int[] sorted = heights.clone();
+            java.util.Arrays.sort(sorted);
+            LOG.info("BFW heights: min {} p50 {} p90 {} max {}",
+                    sorted[0], sorted[sorted.length / 2], sorted[sorted.length * 9 / 10], sorted[sorted.length - 1]);
             BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
             for (int py = 0; py < size; py++) {
                 for (int px = 0; px < size; px++) {
