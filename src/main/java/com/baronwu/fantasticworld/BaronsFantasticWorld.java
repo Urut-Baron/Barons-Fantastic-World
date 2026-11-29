@@ -27,6 +27,7 @@ public final class BaronsFantasticWorld {
             AtlasSettings.active = AtlasSettings.DEFAULT;
             AtlasSpawn.clear();
         });
+        bus.addListener(AtlasExport::renderIfRequested);
         bus.addListener(AtlasSpawn::onCreate);
         bus.addListener(AtlasSpawn::onStarted);
     }
