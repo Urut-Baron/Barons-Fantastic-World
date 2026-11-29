@@ -1,14 +1,29 @@
 {
-  "type": "minecraft:clamp",
-  "input": {
-    "type": "minecraft:add",
-    "argument1": {
-      "type": "minecraft:mul",
-      "argument1": -2200.0,
-      "argument2": "minecraft:overworld/erosion"
+  "type": "barons_fantastic_world:summit_relief",
+  "envelope": {
+    "type": "minecraft:clamp",
+    "input": {
+      "type": "minecraft:add",
+      "argument1": {
+        "type": "minecraft:mul",
+        "argument1": -2200,
+        "argument2": "minecraft:overworld/erosion"
+      },
+      "argument2": -120
     },
-    "argument2": -120.0
+    "min": 0,
+    "max": 900
   },
-  "min": 0.0,
-  "max": 900.0
+  "ridge": {
+    "type": "minecraft:noise",
+    "noise": "barons_fantastic_world:summit_ridge",
+    "xz_scale": 1,
+    "y_scale": 0
+  },
+  "saddle": {
+    "type": "minecraft:noise",
+    "noise": "barons_fantastic_world:summit_saddle",
+    "xz_scale": 1,
+    "y_scale": 0
+  }
 }

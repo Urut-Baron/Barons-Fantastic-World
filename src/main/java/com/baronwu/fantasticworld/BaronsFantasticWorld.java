@@ -20,6 +20,7 @@ public final class BaronsFantasticWorld {
         types.register("atlas_field", () -> AtlasField.CODEC.codec());
         types.register("horizontal_cache", () -> HorizontalCache.CODEC.codec());
         types.register("column_lift", () -> ColumnLift.CODEC.codec());
+        types.register("summit_relief", () -> SummitRelief.CODEC.codec());
         types.register(modBus);
         var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
         bus.addListener((net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) -> AtlasSettings.start(event.getServer()));
