@@ -24,10 +24,12 @@ public final class AtlasScreen extends Screen {
     private static final int CELL = 1;
     private final CreateWorldScreen parent;
     private final NoiseBasedChunkGenerator generator;
-    private final RandomState random;
-    private final AtlasBiomes biomes;
+    // alpha.13: 这三个不再是 final —— 拖动寒冷权重后必须整个重建，
+    // 否则噪声路由里的缓存会让预览停留在旧气候上（调回默认值也不恢复）。
+    private RandomState random;
+    private AtlasBiomes biomes;
     private final long seed;
-    private final AtlasRelief relief;
+    private AtlasRelief relief;
     private int centerX, centerZ, scale=32, row, column, stride;
     private Grid grid;
     private int paintedRows;
@@ -64,7 +66,9 @@ public final class AtlasScreen extends Screen {
         var ui=screen.getUiState();
         var open = Button.builder(Component.literal("出生地图"),b->{
             if (ui.getSettings().selectedDimensions().overworld() instanceof NoiseBasedChunkGenerator g) {
-                if (ui.getSeed().isBlank()) ui.setSeed(Long.toString(ui.getSettings().options().seed()));
+                // alpha.13: 种子留空时这里以前写入的是 0（随机世界的占位值），预览与实际世界不是同一个种子，
+                // 于是「选这里出生」的坐标对不上，出生点检查全部失败。改成当场生成一个真种子写进输入框。
+                if (ui.getSeed().isBlank()) ui.setSeed(Long.toString(new java.util.Random().nextLong()));
                 Minecraft.getInstance().setScreen(new AtlasScreen(screen,g));
             }
         }).bounds(4,4,56,18).build();
@@ -78,9 +82,16 @@ public final class AtlasScreen extends Screen {
         var ctx=parent.getUiState().getSettings();
         seed=ctx.options().seed();
         AtlasSettings.active=AtlasSettings.forSeed(seed);
-        random=RandomState.create(g.generatorSettings().value(),ctx.worldgenLoadContext().registryOrThrow(Registries.NOISE).asLookup(),seed);
-        relief = new AtlasRelief(random, g.getMinY(), g.getGenDepth(), g.getSeaLevel());
-        biomes = AtlasBiomes.preview(g.getBiomeSource(), random.sampler(), ctx.worldgenLoadContext(),seed);
+        rebuild();
+    }
+    // alpha.13: 寒冷权重进入温度函数，而温度函数被噪声路由缓存。
+    // 只重画不重建时，调回 1.00× 预览仍是上一次的雪地；所以每次改权重都换一套 RandomState。
+    private void rebuild() {
+        var ctx=parent.getUiState().getSettings();
+        random=RandomState.create(generator.generatorSettings().value(),
+                ctx.worldgenLoadContext().registryOrThrow(Registries.NOISE).asLookup(),seed);
+        relief=new AtlasRelief(random, generator.getMinY(), generator.getGenDepth(), generator.getSeaLevel());
+        biomes=AtlasBiomes.preview(generator.getBiomeSource(), random.sampler(), ctx.worldgenLoadContext(),seed);
     }
     private void button(int x,int w,String label,Runnable action) {
         addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
@@ -98,6 +109,8 @@ public final class AtlasScreen extends Screen {
                 if(grid==null || w==AtlasSettings.active.coldWeight()) return;
                 AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,w);
                 AtlasSettings.active=AtlasSettings.active.withColdWeight(w);
+                // 换权重 = 换气候函数，必须重建；只 restart 会命中旧缓存，调回 1.00× 也不还原。
+                rebuild();
                 layer=AtlasRelief.Layer.TEMPERATURE;
                 hoverX=Integer.MIN_VALUE; detail=""; confirm.active=false;
                 restart(false);

@@ -22,7 +22,9 @@ final class AtlasSpawn {
         Choice choice = pending;
         pending = null;
         starting = null;
-        if (choice != null && choice.seed() == level.getSeed() && folder(level.getServer()).equals(choice.folder()))
+        // alpha.13: 只校验存档目录。以前还要求世界种子与预览种子完全相等，
+        // 但种子框留空时创建世界会重新取随机种子，坐标其实仍然可用，比对只会让选择静默失效。
+        if (choice != null && folder(level.getServer()).equals(choice.folder()))
             starting = choice;
     }
 
@@ -35,21 +37,23 @@ final class AtlasSpawn {
         starting = null;
         if (choice == null) return;
         ServerLevel level = event.getServer().overworld();
-        if (choice.seed() != level.getSeed() || !folder(event.getServer()).equals(choice.folder())) return;
-        // Spawn preparation has finished. Load at most the selected chunk to inspect its actual surface.
-        var chunk = level.getChunk(choice.x() >> 4, choice.z() >> 4);
-        for (int radius=0; radius<16; radius++)
+        if (!folder(event.getServer()).equals(choice.folder())) return;
+        // alpha.13: 以前只扫选中点所在的那一个区块，且把范围限制在该区块内；
+        // 点在区块边界时几乎扫不到格子，结果就是"选了出生点却没有效果"。
+        // 现在按区块取列，跨区块也照常检查。
+        for (int radius=0; radius<=24; radius++)
             for (int dz=-radius; dz<=radius; dz++)
                 for (int dx=-radius; dx<=radius; dx++) {
                     if (Math.max(Math.abs(dx),Math.abs(dz)) != radius) continue;
                     int x = choice.x()+dx, z = choice.z()+dz;
-                    if ((x >> 4) != chunk.getPos().x || (z >> 4) != chunk.getPos().z) continue;
+                    var chunk = level.getChunk(x >> 4, z >> 4);
                     int y = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z) + 1;
                     var feet = new BlockPos(x,y,z);
                     if (y <= level.getMinBuildHeight() || y+1 >= level.getMaxBuildHeight()) continue;
                     var floor = chunk.getBlockState(feet.below());
                     if (!floor.isFaceSturdy(level,feet.below(),Direction.UP) || floor.is(Blocks.MAGMA_BLOCK)
-                            || floor.is(Blocks.CACTUS) || floor.is(Blocks.CAMPFIRE) || floor.is(Blocks.SOUL_CAMPFIRE)
+                            || floor.is(Blocks.CACTUS) || floor.is(Blocks.CAMPFIRE)
+                            || floor.is(Blocks.SOUL_CAMPFIRE)
                             || floor.is(Blocks.POWDER_SNOW) || floor.is(BlockTags.LEAVES)
                             || !chunk.getBlockState(feet).isAir() || !chunk.getBlockState(feet.above()).isAir()) continue;
                     level.setDefaultSpawnPos(feet,0);
