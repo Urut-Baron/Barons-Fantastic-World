@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:clamp",
+  "input": {
+    "type": "minecraft:add",
+    "argument1": {
+      "type": "minecraft:mul",
+      "argument1": -2200.0,
+      "argument2": "minecraft:overworld/erosion"
+    },
+    "argument2": -120.0
+  },
+  "min": 0.0,
+  "max": 900.0
+}
