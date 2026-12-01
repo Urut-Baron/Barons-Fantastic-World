@@ -4,6 +4,10 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.world.level.levelgen.DensityFunction;
 
+/**
+ * 供 peak_lift 按列塑造山脊与峰顶。两组噪声分别控制主脊和较细的支脊，
+ * 复用支脊采样，使峰顶也能随较小尺度的地形变化。
+ */
 public record SummitRelief(DensityFunction envelope, DensityFunction ridge, DensityFunction saddle)
         implements DensityFunction {
     public static final KeyDispatchDataCodec<SummitRelief> CODEC = KeyDispatchDataCodec.of(
@@ -23,15 +27,23 @@ public record SummitRelief(DensityFunction envelope, DensityFunction ridge, Dens
         // 山脚需要接回原坡面；将完整沟深留给山腰以上。
         double t = Math.clamp((lift - 240.0) / 260.0, 0.0, 1.0);
         double fade = t * t * (3.0 - 2.0 * t);
-        double depth = 80.0 + 70.0 * Math.clamp((lift - 500.0) / 400.0, 0.0, 1.0);
+        double upper = Math.clamp((lift - 500.0) / 400.0, 0.0, 1.0);
+        // alpha.23: 240 取目标区间的中值，将新增的沟深集中在高山。
+        double depth = 80.0 + (240.0 - 80.0) * upper;
 
         double trunk = ridged(ridge * 2.0);
         // 支脊从主脊两侧伸出，越远越低，以免另一张等高的脊网铺满山体。
         double reach = Math.max(0.0, 1.0 - Math.abs(ridge));
-        double branch = 0.82 * reach * ridged(spur * 2.4);
+        double fineCrest = ridged(spur * 2.4);
+        double branch = 0.82 * reach * fineCrest;
         double valley = 1.0 - Math.max(trunk, branch);
         // 平方让脊肩附近保有宽度，深切集中在两条脊之间。
-        return lift - fade * depth * valley * valley;
+        double cut = valley * valley;
+        // 主脊和细脊交会处留下尖顶；远离交点时，最多只削去峰肩约 29 格。
+        double shoulder = trunk * (1.0 - fineCrest);
+        double summitCut = 0.12 * upper * shoulder;
+        // 在同一深度预算内混合，沟底不会叠加第二次下切。
+        return lift - fade * depth * (cut + (1.0 - cut) * summitCut);
     }
 
     private static double ridged(double noise) {
