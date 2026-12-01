@@ -16,29 +16,47 @@ public record HorizontalCache(int slot, DensityFunction input) implements Densit
             ).apply(i, HorizontalCache::new)));
 
     private static final ThreadLocal<Tile[]> TILES = ThreadLocal.withInitial(() -> new Tile[]{new Tile(),new Tile()});
-    private static final class Tile {
+    static final class Tile {
+        private final int mask;
+        private final int side;
+        private final long[] keys;
+        private final double[] values;
+        private final boolean[] occupied;
+
+        Tile() { this(16); }
+
+        Tile(int side) {
+            this.side = side;
+            this.mask = side - 1;
+            keys = new long[side * side];
+            values = new double[keys.length];
+            occupied = new boolean[keys.length];
+        }
+
         WeakReference<DensityFunction> source = new WeakReference<>(null);
         AtlasSettings settings;
-        final long[] keys = new long[256];
-        final double[] values = new double[256];
+        double sample(DensityFunction input, FunctionContext point, boolean atZeroY) {
+            AtlasSettings settingsNow = AtlasSettings.active;
+            if (source.get() != input || settings != settingsNow) {
+                source = new WeakReference<>(input);
+                settings = settingsNow;
+                Arrays.fill(occupied, false);
+            }
+            int x = point.blockX(), z = point.blockZ();
+            int index = (x & mask) + (z & mask) * side;
+            long key = ((long)x << 32) | Integer.toUnsignedLong(z);
+            if (!occupied[index] || keys[index] != key) {
+                FunctionContext sample = atZeroY ? new SinglePointContext(x, 0, z) : point;
+                values[index] = input.compute(sample);
+                keys[index] = key;
+                occupied[index] = true;
+            }
+            return values[index];
+        }
     }
 
     @Override public double compute(FunctionContext point) {
-        Tile tile = TILES.get()[slot];
-        AtlasSettings settings = AtlasSettings.active;
-        if (tile.source.get() != input || tile.settings != settings) {
-            tile.source = new WeakReference<>(input);
-            tile.settings = settings;
-            Arrays.fill(tile.keys, Long.MIN_VALUE);
-        }
-        int x = point.blockX(), z = point.blockZ();
-        int index = (x & 15) | ((z & 15) << 4);
-        long key = ((long)x << 32) | Integer.toUnsignedLong(z);
-        if (tile.keys[index] != key) {
-            tile.values[index] = input.compute(point);
-            tile.keys[index] = key;
-        }
-        return tile.values[index];
+        return TILES.get()[slot].sample(input, point, false);
     }
 
     @Override public void fillArray(double[] values, ContextProvider provider) { provider.fillAllDirectly(values,this); }

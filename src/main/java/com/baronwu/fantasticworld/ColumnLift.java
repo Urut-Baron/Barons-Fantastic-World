@@ -1,6 +1,5 @@
 package com.baronwu.fantasticworld;
 
-import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.world.level.levelgen.DensityFunction;
@@ -12,8 +11,7 @@ import net.minecraft.world.level.levelgen.DensityFunction;
  * 地形轮廓（崖壁、洞穴、悬垂）完全保留，只是被抬高；不会像压平 depth 那样
  * 在原本应该是天空的地方留下孤立碎块。
  *
- * <p>lift 必须是二维函数（不随 y 变化），并在 JSON 侧用 cache_2d 包一层，
- * 因为同一列会被采样几十次。
+ * <p>lift 固定在 Y=0 取样，以便同一根柱子的所有高度共用抬升量。
  */
 public record ColumnLift(DensityFunction argument, DensityFunction lift) implements DensityFunction {
     public static final KeyDispatchDataCodec<ColumnLift> CODEC = KeyDispatchDataCodec.of(
@@ -22,8 +20,25 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift) impleme
                     DensityFunction.HOLDER_HELPER_CODEC.fieldOf("lift").forGetter(ColumnLift::lift)
             ).apply(instance, ColumnLift::new)));
 
+    // 32 格可以同时容纳区块内部和边界采样点；双槽避免预估密度与最终密度交替时互相驱逐。
+    private static final ThreadLocal<Columns> COLUMNS = ThreadLocal.withInitial(Columns::new);
+
+    private static final class Columns {
+        HorizontalCache.Tile current = new HorizontalCache.Tile(32);
+        HorizontalCache.Tile previous = new HorizontalCache.Tile(32);
+
+        double sample(DensityFunction source, FunctionContext point) {
+            if (current.source.get() != source) {
+                HorizontalCache.Tile swap = current;
+                current = previous;
+                previous = swap;
+            }
+            return current.sample(source, point, true);
+        }
+    }
+
     @Override public double compute(FunctionContext p) {
-        int dy = (int)Math.round(lift.compute(new SinglePointContext(p.blockX(), 0, p.blockZ())));
+        int dy = (int)Math.round(COLUMNS.get().sample(lift, p));
         if (dy == 0) return argument.compute(p);
         return argument.compute(new SinglePointContext(p.blockX(), p.blockY() - dy, p.blockZ()));
     }
