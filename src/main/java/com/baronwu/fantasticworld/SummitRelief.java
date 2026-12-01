@@ -20,14 +20,14 @@ public record SummitRelief(DensityFunction envelope, DensityFunction ridge, Dens
     }
 
     static double shape(double lift, double ridge, double saddle) {
-        // 山脚要接得上旧坡面，因此削坡深度从零平滑增加。
+        // alpha.20: 上界从 126/64 降到 60/30。上一版几乎全山都在减，主峰被削平（渲染图已确认）。
         double t = Math.clamp((lift - 240.0) / 660.0, 0.0, 1.0);
         double strength = t * t * (3.0 - 2.0 * t);
         // 两条独立的弯曲等值线相交处保留尖顶，沿主脊离开交点后逐渐降为鞍部。
         double flank = Math.abs(ridge);
         double notch = Math.abs(saddle);
-        return lift - strength * (126.0 * flank / (0.42 + flank)
-                + 64.0 * notch / (0.48 + notch));
+        return lift - strength * (60.0 * flank / (0.42 + flank)
+                + 30.0 * notch / (0.48 + notch));
     }
 
     @Override public void fillArray(double[] values, ContextProvider contexts) {

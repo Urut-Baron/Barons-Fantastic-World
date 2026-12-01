@@ -34,3 +34,22 @@
 
 - 只有高度图，悬挑、洞穴、镂空**看不到**
 - 颜色只反映高度，不反映材质
+
+## 剖面图（alpha.20）
+
+```bash
+./gradlew runServer \
+  -Dbfw.section.out=/tmp/section.png \
+  -Dbfw.section.z=1387 \
+  -Dbfw.section.x=-1536 \
+  -Dbfw.section.width=512 \
+  -Dbfw.section.step=2
+```
+
+- 画的是 `getBaseColumn` 的实心/空气，所以**悬挑、镂空、洞穴都能看见**
+- 棕色是岩石，蓝色是水，深蓝是空气
+- 青色点线是海平面
+
+和高度图可以同时开：一次启动输出两张图。
+
+已知限制：剖面不应用 surface rule，所以看不到雪/黑岩，只看形状。
