@@ -112,7 +112,7 @@
       "type": "barons_fantastic_world:strata",
       "period": 48,
       "slope_lift": "barons_fantastic_world:peak_lift",
-      "amplitude": 4,
+      "amplitude": 2,
       "min_y": 300,
       "max_y": 800,
       "argument": {
@@ -444,6 +444,14 @@
           "type": "minecraft:cache_2d",
           "argument": "barons_fantastic_world:peak_lift"
         }
+      },
+      "phase": {
+        "type": "minecraft:cache_2d",
+        "argument": "barons_fantastic_world:strata_phase"
+      },
+      "mask": {
+        "type": "minecraft:cache_2d",
+        "argument": "barons_fantastic_world:strata_mask"
       }
     },
     "fluid_level_floodedness": {

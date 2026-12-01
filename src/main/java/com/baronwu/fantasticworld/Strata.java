@@ -13,7 +13,9 @@ import net.minecraft.world.level.levelgen.DensityFunction;
  * 让同一剖面可以直接对照周期、振幅和上下界。
  */
 public record Strata(DensityFunction argument, int period, double amplitude, int minY, int maxY,
-                     Optional<DensityFunction> slopeLift)
+                     Optional<DensityFunction> slopeLift,
+                     Optional<DensityFunction> phase,
+                     Optional<DensityFunction> mask)
         implements DensityFunction {
     public static final KeyDispatchDataCodec<Strata> CODEC = KeyDispatchDataCodec.of(
             RecordCodecBuilder.mapCodec(i -> i.group(
@@ -22,7 +24,9 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
                     Codec.doubleRange(0.0, Double.MAX_VALUE).fieldOf("amplitude").forGetter(Strata::amplitude),
                     Codec.INT.fieldOf("min_y").forGetter(Strata::minY),
                     Codec.INT.fieldOf("max_y").forGetter(Strata::maxY),
-                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("slope_lift").forGetter(Strata::slopeLift)
+                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("slope_lift").forGetter(Strata::slopeLift),
+                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("phase").forGetter(Strata::phase),
+                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("mask").forGetter(Strata::mask)
             ).apply(i, Strata::new)));
 
     // alpha.24: 固定相位使整层共享槽深，常用周期只需计算一次余弦表。
@@ -45,11 +49,35 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
         return t * t * (3.0 - 2.0 * t);
     }
 
-    private double cut(int y) {
+    // alpha.26: 相位与区域掩码都按列缓存，同一列只算一次。
+    private static final ThreadLocal<HorizontalCache.Tile> PHASE = ThreadLocal.withInitial(() -> new HorizontalCache.Tile(16));
+    private static final ThreadLocal<HorizontalCache.Tile> MASK = ThreadLocal.withInitial(() -> new HorizontalCache.Tile(16));
+
+    private double grooveAt(int y, FunctionContext p) {
+        if (phase.isEmpty()) {
+            int offset = Math.floorMod(y, period);
+            return period == REGULAR_NOTCH.length ? REGULAR_NOTCH[offset] : notch(offset, period);
+        }
+        // 相位把整层上下错开最多 ±period/3，打破水平一致。
+        double shift = PHASE.get().sample(phase.get(), p, true) * period * 0.5;
+        double t = (y - shift) / period;
+        double crest = Math.max(0.0, Math.cos(2.0 * Math.PI * t));
+        double square = crest * crest;
+        return square * square * square;
+    }
+
+    private double maskAt(FunctionContext p) {
+        if (mask.isEmpty()) return 1.0;
+        return Math.clamp(MASK.get().sample(mask.get(), p, true), 0.0, 1.0);
+    }
+
+    private double cut(int y, FunctionContext p) {
         if (y <= minY || y >= maxY) return 0.0;
-        int offset = Math.floorMod(y, period);
-        double groove = period == REGULAR_NOTCH.length ? REGULAR_NOTCH[offset] : notch(offset, period);
-        return amplitude * fade((double)y - minY) * fade((double)maxY - y) * groove;
+        double groove = grooveAt(y, p);
+        if (groove == 0.0) return 0.0;
+        double m = maskAt(p);
+        if (m == 0.0) return 0.0;
+        return amplitude * fade((double)y - minY) * fade((double)maxY - y) * groove * m;
     }
 
     // alpha.25: 同列各层只需要一个坡度；固定八格基线避免单格起伏被误判为陡壁。
@@ -94,7 +122,7 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
     }
 
     private double maskedCut(FunctionContext p) {
-        double amount = cut(p.blockY());
+        double amount = cut(p.blockY(), p);
         if (amount == 0.0 || slopeLift.isEmpty()) return amount;
         return amount * SLOPES.get().sample(slopeLift.get(), p);
     }
@@ -112,7 +140,9 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
 
     @Override public DensityFunction mapAll(Visitor visitor) {
         return visitor.apply(new Strata(argument.mapAll(visitor), period, amplitude, minY, maxY,
-                slopeLift.map(lift -> lift.mapAll(visitor))));
+                slopeLift.map(lift -> lift.mapAll(visitor)),
+                phase.map(fn -> fn.mapAll(visitor)),
+                mask.map(fn -> fn.mapAll(visitor))));
     }
 
     @Override public double minValue() { return argument.minValue() - amplitude; }

@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:noise",
+  "noise": "barons_fantastic_world:strata_phase",
+  "xz_scale": 0.03,
+  "y_scale": 0
+}
