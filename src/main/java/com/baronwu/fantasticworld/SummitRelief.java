@@ -19,15 +19,24 @@ public record SummitRelief(DensityFunction envelope, DensityFunction ridge, Dens
         return shape(lift, ridge.compute(point), saddle.compute(point));
     }
 
-    static double shape(double lift, double ridge, double saddle) {
-        // alpha.20: 上界从 126/64 降到 60/30。上一版几乎全山都在减，主峰被削平（渲染图已确认）。
-        double t = Math.clamp((lift - 240.0) / 660.0, 0.0, 1.0);
-        double strength = t * t * (3.0 - 2.0 * t);
-        // 两条独立的弯曲等值线相交处保留尖顶，沿主脊离开交点后逐渐降为鞍部。
-        double flank = Math.abs(ridge);
-        double notch = Math.abs(saddle);
-        return lift - strength * (60.0 * flank / (0.42 + flank)
-                + 30.0 * notch / (0.48 + notch));
+    static double shape(double lift, double ridge, double spur) {
+        // 山脚需要接回原坡面；将完整沟深留给山腰以上。
+        double t = Math.clamp((lift - 240.0) / 260.0, 0.0, 1.0);
+        double fade = t * t * (3.0 - 2.0 * t);
+        double depth = 80.0 + 70.0 * Math.clamp((lift - 500.0) / 400.0, 0.0, 1.0);
+
+        double trunk = ridged(ridge * 2.0);
+        // 支脊从主脊两侧伸出，越远越低，以免另一张等高的脊网铺满山体。
+        double reach = Math.max(0.0, 1.0 - Math.abs(ridge));
+        double branch = 0.82 * reach * ridged(spur * 2.4);
+        double valley = 1.0 - Math.max(trunk, branch);
+        // 平方让脊肩附近保有宽度，深切集中在两条脊之间。
+        return lift - fade * depth * valley * valley;
+    }
+
+    private static double ridged(double noise) {
+        double crest = Math.max(0.0, 1.0 - Math.abs(noise));
+        return crest * crest;
     }
 
     @Override public void fillArray(double[] values, ContextProvider contexts) {
