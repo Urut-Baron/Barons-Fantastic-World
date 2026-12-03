@@ -21,7 +21,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 
 @EventBusSubscriber(modid=BaronsFantasticWorld.ID,value=Dist.CLIENT)
 public final class AtlasScreen extends Screen {
-    private static final int CELL = 1;
+    private static final int CELL = 8;
     private final CreateWorldScreen parent;
     private final NoiseBasedChunkGenerator generator;
     // alpha.13: 这三个不再是 final —— 拖动寒冷权重后必须整个重建，
@@ -30,7 +30,7 @@ public final class AtlasScreen extends Screen {
     private AtlasBiomes biomes;
     private final long seed;
     private AtlasRelief relief;
-    private int centerX, centerZ, scale=32, row, column, stride;
+    private int centerX, centerZ, scale=256, row, column, stride;
     private Grid grid;
     private int paintedRows;
     private ExecutorService sampler;
@@ -38,9 +38,10 @@ public final class AtlasScreen extends Screen {
 
     private static final class Grid {
         final int[][] heights;
+        final AtlasSurface[][] samples;
         volatile int readyRows;
         volatile boolean failed;
-        Grid(int width,int height) { heights=new int[height][width]; }
+        Grid(int width,int height) { heights=new int[height][width]; samples=new AtlasSurface[height][width]; }
     }
     private DynamicTexture texture;
     private ResourceLocation textureId;
@@ -51,8 +52,8 @@ public final class AtlasScreen extends Screen {
     private int hoverX=Integer.MIN_VALUE, hoverY, hoverZ;
     private String hoverName="";
 
-    private String biomeName(int x,int y,int z) {
-        return biomes.sample(x,y,z).unwrapKey().map(key->{
+    private String biomeName(AtlasSurface sample) {
+        return sample.biome().unwrapKey().map(key->{
             var id=key.location();
             String name=Component.translatableWithFallback(id.toLanguageKey("biome"),id.toString()).getString();
             return name.equals(id.toString()) ? name : name+" ("+id+")";
@@ -80,7 +81,7 @@ public final class AtlasScreen extends Screen {
         super(Component.literal("出生地图"));
         this.parent=parent; generator=g;
         var ctx=parent.getUiState().getSettings();
-        seed=ctx.options().seed();
+        seed=WorldOptions.parseSeed(parent.getUiState().getSeed()).orElse(ctx.options().seed());
         AtlasSettings.active=AtlasSettings.forSeed(seed);
         rebuild();
     }
@@ -113,7 +114,7 @@ public final class AtlasScreen extends Screen {
                 rebuild();
                 layer=AtlasRelief.Layer.TEMPERATURE;
                 hoverX=Integer.MIN_VALUE; detail=""; confirm.active=false;
-                restart(false);
+                restart(true);
             }
         };
         weight.active=AtlasSettings.active.enabled();
@@ -156,7 +157,9 @@ public final class AtlasScreen extends Screen {
             Grid target=new Grid(texture.getPixels().getWidth(),texture.getPixels().getHeight());
             grid=target;
             int originX=wx(0),originZ=wz(0),step=scale;
-            sampling=sampler.submit(()->sampleGrid(target,originX,originZ,step));
+            var state=random;
+            var lookup=biomes;
+            sampling=sampler.submit(()->sampleGrid(target,originX,originZ,step,state,lookup));
         }
         paintedRows=0;
         texture.getPixels().fillRect(0,0,grid.heights[0].length,grid.heights.length,0xff282315);
@@ -164,11 +167,12 @@ public final class AtlasScreen extends Screen {
         stride=8; row=column=0;
     }
     private void zoom(double factor) {
-        scale=(int)Math.clamp(scale*factor,2,768);restart(true);
+        scale=(int)Math.clamp(scale*factor,2,6144);restart(true);
     }
     private int wx(int col){return centerX+(col-grid.heights[0].length/2)*scale;}
     private int wz(int r){return centerZ+(r-grid.heights.length/2)*scale;}
-    private void sampleGrid(Grid target,int originX,int originZ,int step) {
+    private void sampleGrid(Grid target,int originX,int originZ,int step, RandomState state, AtlasBiomes lookup) {
+        var bounds=LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth());
         int[][] values=target.heights;
         try {
             for(int spacing=8;spacing>0;spacing/=2) {
@@ -176,7 +180,10 @@ public final class AtlasScreen extends Screen {
                     for(int c=0;c<values[r].length;c+=spacing) {
                         if(Thread.currentThread().isInterrupted()) return;
                         if(spacing<8 && r%(spacing*2)==0 && c%(spacing*2)==0) continue;
-                        values[r][c]=relief.height(originX+c*step,originZ+r*step);
+                        int x=originX+c*step, z=originZ+r*step;
+                        var sample=AtlasSurface.sample(generator,bounds,state,lookup,x,z);
+                        target.samples[r][c]=sample;
+                        values[r][c]=sample.floor();
                     }
                     target.readyRows++;
                 }
@@ -198,7 +205,9 @@ public final class AtlasScreen extends Screen {
             int h=AtlasRelief.mapHeight(grid.heights,column,row,stride,scale);
             int west=AtlasRelief.mapHeight(grid.heights,Math.max(0,column-stride),row,stride,scale);
             int north=AtlasRelief.mapHeight(grid.heights,column,Math.max(0,row-stride),stride,scale);
-            int argb=relief.color(wx(column),wz(row),h,west,north,scale*stride,layer,biomes,grid.heights[row][column]);
+            AtlasSurface sample=grid.samples[row][column];
+            int argb=relief.color(wx(column),wz(row),h,west,north,scale*stride,layer,sample.biome(),
+                    sample.floor(),sample.y(),sample.wet(),sample.temperature());
             int abgr=Integer.reverseBytes(argb)>>>8 | 0xff000000;
             texture.getPixels().fillRect(column,row,Math.min(stride,cols-column),Math.min(stride,grid.heights.length-row),abgr);
             column+=stride;
@@ -213,18 +222,17 @@ public final class AtlasScreen extends Screen {
         if(mx<6 || my<44 || r>=grid.heights.length || c>=grid.heights[0].length || key!=0 && key!=1)return false;
         int x=wx(c),z=wz(r);
         if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);restart(true);return true;}
-        var h=LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth());
-        int y=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,h,random);
-        int sampleY=Math.max(generator.getSeaLevel(),y);
-        selectedX=x;selectedZ=z;confirm.active=y>generator.getSeaLevel();
-        detail="已选 X "+x+"  Z "+z+"  Y≈"+y+"  "+(biomes.estimated()?"≈ ":"")+biomeName(x,sampleY,z)+(confirm.active?"":"  水域");
+        AtlasSurface sample=grid.samples[r][c];
+        if(sample==null) { detail="此处正在采样"; confirm.active=false; return true; }
+        selectedX=x;selectedZ=z;confirm.active=!sample.wet() && sample.floor()>=generator.getMinY();
+        detail="已选 X "+x+"  Z "+z+"  Y "+sample.y()+"  "+(biomes.estimated()?"≈ ":"")+biomeName(sample)+(sample.wet()?"  水域":"");
         return true;
     }
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
         g.fill(0,0,width,height,0xff152328);
-        if(textureId!=null) g.blit(textureId,6,44,0f,0f,grid.heights[0].length,grid.heights.length,grid.heights[0].length,grid.heights.length);
+        if(textureId!=null) g.blit(textureId,6,44,CELL*grid.heights[0].length,CELL*grid.heights.length,0f,0f,grid.heights[0].length,grid.heights.length,grid.heights[0].length,grid.heights.length);
         if(!detail.isEmpty()){
-            int x=6+CELL*((selectedX-centerX)/scale+grid.heights[0].length/2), y=44+CELL*((selectedZ-centerZ)/scale+grid.heights.length/2);
+            int x=6+CELL*((selectedX-centerX)/(scale)+grid.heights[0].length/2), y=44+CELL*((selectedZ-centerZ)/(scale)+grid.heights.length/2);
             if(x>=6 && x<width-6 && y>=44 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
         }
         String legend=switch(layer){
@@ -232,17 +240,17 @@ public final class AtlasScreen extends Screen {
             case TEMPERATURE -> "地表温度 · 蓝冷 / 橙暖";
             case BIOMES -> (biomes.estimated()?"群系估算":"群系")+" · "+biomes.path()+" · 移动指针看名称";
         };
-        g.drawCenteredString(font,legend+"   每格 "+scale+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
+        g.drawCenteredString(font,legend+"   每格 "+(scale)+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
         String footer=detail.isEmpty()?"左键查看地表 · 右键移到此处":detail;
-        int c=mx-6,r=my-44;
+        int c=Math.floorDiv(mx-6,CELL),r=Math.floorDiv(my-44,CELL);
         if(layer==AtlasRelief.Layer.BIOMES && stride==0 && c>=0 && r>=0
                 && c<grid.heights[0].length && r<grid.heights.length) {
-            int x=wx(c),z=wz(r),y=Math.max(generator.getSeaLevel(),grid.heights[r][c]+1);
+            int x=wx(c),z=wz(r),y=grid.samples[r][c].y();
             if(x!=hoverX || y!=hoverY || z!=hoverZ){
-                hoverName=biomeName(x,y,z);
+                hoverName=biomeName(grid.samples[r][c]);
                 hoverX=x;hoverY=y;hoverZ=z;
             }
-            footer="指针 X "+x+" Z "+z+"  "+(biomes.estimated()?"≈ ":"")+hoverName;
+            footer="指针 X "+x+" Z "+z+" Y "+y+"  "+(biomes.estimated()?"≈ ":"")+hoverName;
         }
         g.drawCenteredString(font,footer,width/2,height-38,-1);
     }

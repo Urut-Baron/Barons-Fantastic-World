@@ -137,6 +137,18 @@ final class AtlasExport {
                 sb.append(x).append(',').append(z).append(',').append(preview.path()).append(',')
                   .append(pk).append(',').append(ak).append(',').append(ak).append('\n');
             }
+            // alpha.28: 在真实区块的同一 XYZ 核对方块群系，覆盖预览的地表高度与群系边界查询。
+            sb.append("\n# block comparison: x,y,z,preview,live,baseSurfaceY,liveSurfaceY\n");
+            for (int i=0;i<8;i++) {
+                int x=-334+i*31, z=-224+i*19;
+                var sample=AtlasSurface.sample(generator,level,random,preview,x,z);
+                var pos=new net.minecraft.core.BlockPos(x,sample.y(),z);
+                level.getChunk(x >> 4,z >> 4);
+                int liveY=level.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
+                sb.append(x).append(',').append(sample.y()).append(',').append(z).append(',')
+                  .append(sample.biome().unwrapKey()).append(',').append(level.getBiome(pos).unwrapKey())
+                  .append(',').append(sample.y()).append(',').append(liveY).append('\n');
+            }
             sb.append("\n# path=").append(preview.path()).append(" total=").append(total)
               .append(" tbAgree=").append(tbAgree).append("\n");
             java.nio.file.Files.writeString(java.nio.file.Path.of(out), sb.toString());

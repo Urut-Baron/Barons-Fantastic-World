@@ -1,13 +1,15 @@
 package com.baronwu.fantasticworld;
 
 import net.minecraft.core.Holder;
-import net.minecraft.core.QuartPos;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.biome.*;
 import net.neoforged.fml.ModList;
 
-record AtlasBiomes(Lookup lookup, boolean estimated, String path) {
+record AtlasBiomes(Lookup lookup, boolean estimated, String path, BiomeManager manager) {
+    private AtlasBiomes(Lookup lookup, boolean estimated, String path, long seed) {
+        this(lookup, estimated, path, new BiomeManager(lookup::sample, BiomeManager.obfuscateSeed(seed)));
+    }
     interface Lookup { Holder<Biome> sample(int qx, int qy, int qz); }
 
     static AtlasBiomes preview(BiomeSource source, Climate.Sampler climate, RegistryAccess registries, long seed) {
@@ -17,18 +19,17 @@ record AtlasBiomes(Lookup lookup, boolean estimated, String path) {
         // 于是旧逻辑会退回普通路径、丢掉整片区域群系。
         if (source instanceof MultiNoiseBiomeSource multi && ModList.get().isLoaded("terrablender")) {
             try {
-                var params = registries.registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
-                        .getHolderOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD).value().parameters();
-                return new AtlasBiomes(RegionsPreview.create(params, climate, registries, seed), biolith, "TB");
+                var params = multi.parameters();
+                return new AtlasBiomes(RegionsPreview.create(params, climate, registries, seed), biolith, "TB", seed);
             } catch (Throwable t) {
                 com.mojang.logging.LogUtils.getLogger().warn("BFW atlas: TerraBlender region preview failed", t);
-                return new AtlasBiomes((x, y, z) -> multi.getNoiseBiome(climate.sample(x, y, z)), biolith, "TB失败");
+                return new AtlasBiomes((x, y, z) -> multi.getNoiseBiome(x,y,z,climate), true, "TB失败", seed);
             }
         }
         if (source instanceof MultiNoiseBiomeSource multi && biolith)
-            return new AtlasBiomes((x, y, z) -> multi.getNoiseBiome(climate.sample(x, y, z)), true, "普通+biolith");
-        return new AtlasBiomes((x, y, z) -> source.getNoiseBiome(x, y, z, climate), false,
-                ModList.get().isLoaded("terrablender") ? "普通" : "无TB");
+            return new AtlasBiomes((x, y, z) -> multi.getNoiseBiome(x,y,z,climate), true, "普通+biolith", seed);
+        return new AtlasBiomes((x, y, z) -> source.getNoiseBiome(x, y, z, climate), biolith,
+                ModList.get().isLoaded("terrablender") ? "普通" : "无TB", seed);
     }
 
     private static final class RegionsPreview {
@@ -43,6 +44,6 @@ record AtlasBiomes(Lookup lookup, boolean estimated, String path) {
     }
 
     Holder<Biome> sample(int x, int y, int z) {
-        return lookup.sample(QuartPos.fromBlock(x),QuartPos.fromBlock(y),QuartPos.fromBlock(z));
+        return manager.getBiome(new BlockPos(x,y,z));
     }
 }
