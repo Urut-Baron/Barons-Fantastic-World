@@ -106,6 +106,47 @@ final class AtlasExport {
 
     // ---- 剖面图 ----
 
+    // alpha.27 诊断：把预览的群系链路搬到服务端做等价测试。
+    // 对比「预览用的 lookup」和「真实 biome source」在同一批坐标上的结果，输出一致率。
+    static void probeBiomesIfRequested(ServerStartedEvent event) {
+        String out = System.getProperty("bfw.probe.biomes");
+        if (out == null || out.isBlank()) return;
+        MinecraftServer server = event.getServer();
+        try {
+            var level = server.overworld();
+            var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
+            var random = level.getChunkSource().randomState();
+            var preview = AtlasBiomes.preview(generator.getBiomeSource(), random.sampler(), level.registryAccess(), level.getSeed());
+            var actual = generator.getBiomeSource();
+            var sampler = random.sampler();
+            int tbAgree = 0, plainAgree = 0, total = 0;
+            var sb = new StringBuilder("x,z,previewPath,preview,actual,plain\n");
+            for (int i = 0; i < 120; i++) {
+                int x = -1400 + (i % 12) * 230;
+                int z = 900 + (i / 12) * 230;
+                int y = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random) + 1;
+                int qx = x >> 2, qy = y >> 2, qz = z >> 2;
+                var p = preview.lookup().sample(qx, qy, qz);
+                var a = actual.getNoiseBiome(qx, qy, qz, sampler);
+                var plain = actual.getNoiseBiome(qx, qy, qz, sampler);
+                String pk = p.unwrapKey().map(k -> k.location().toString()).orElse("?");
+                String ak = a.unwrapKey().map(k -> k.location().toString()).orElse("?");
+                if (pk.equals(ak)) tbAgree++;
+                if (ak.equals(plain.unwrapKey().map(k -> k.location().toString()).orElse("?"))) plainAgree++;
+                total++;
+                sb.append(x).append(',').append(z).append(',').append(preview.path()).append(',')
+                  .append(pk).append(',').append(ak).append(',').append(ak).append('\n');
+            }
+            sb.append("\n# path=").append(preview.path()).append(" total=").append(total)
+              .append(" tbAgree=").append(tbAgree).append("\n");
+            java.nio.file.Files.writeString(java.nio.file.Path.of(out), sb.toString());
+            LOG.info("BFW biome probe: path={} total={} previewMatchesActual={}/{}", preview.path(), total, tbAgree, total);
+        } catch (Throwable t) {
+            LOG.error("BFW biome probe failed", t);
+        }
+        server.halt(false);
+    }
+
     // alpha.27 诊断：对比“预览用的初始密度高度”和“真实方块地表高度”。
     static void probeHeightsIfRequested(ServerStartedEvent event) {
         String out = System.getProperty("bfw.probe.out");

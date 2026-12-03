@@ -21,4 +21,7 @@ repositories {
         content { includeGroup 'maven.modrinth' }
     }
 }
-dependencies { compileOnly 'maven.modrinth:terrablender:6e8GCrLb' }
+dependencies {
+    compileOnly 'maven.modrinth:terrablender:6e8GCrLb'
+    runtimeOnly 'maven.modrinth:terrablender:6e8GCrLb'
+}

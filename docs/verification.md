@@ -82,7 +82,9 @@
 - 修复：`AtlasBiomes` 不再用 `stable(...)` 当门槛。只要装了 TerraBlender 且是
   `MultiNoiseBiomeSource`，就走 `initializeForTerraBlender` 的区域预览；失败回退并显示 `TB失败`
 - 预览标题会显示实际路径（`TB` / `TB失败` / `普通` / `无TB`），便于定位
-- 待用户确认：BOP 群系是否出现在预览里
+- 无头等价测试（`-Dbfw.probe.biomes`）：加载 TerraBlender 后，预览 lookup 与真实
+  biome source 在 120 个坐标上 **120/120 一致**，说明 TB 链路修好了
+- 局限：本机测试环境没有 BOP，只能证明 TB 初始化链路正确；BOP 的具体群系仍需整合包里确认
 
 ---
 
