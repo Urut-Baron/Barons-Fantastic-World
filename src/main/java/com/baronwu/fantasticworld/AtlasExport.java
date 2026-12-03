@@ -106,6 +106,35 @@ final class AtlasExport {
 
     // ---- 剖面图 ----
 
+    // alpha.27 诊断：对比“预览用的初始密度高度”和“真实方块地表高度”。
+    static void probeHeightsIfRequested(ServerStartedEvent event) {
+        String out = System.getProperty("bfw.probe.out");
+        if (out == null || out.isBlank()) return;
+        MinecraftServer server = event.getServer();
+        try {
+            var level = server.overworld();
+            var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
+            var random = level.getChunkSource().randomState();
+            var sb = new StringBuilder("x,z,initialHeight,actualTop\n");
+            for (int i = 0; i < 24; i++) {
+                int x = -1024 + i * 53;
+                int z = 1387 + (i % 5) * 41;
+                int initial = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
+                var column = generator.getBaseColumn(x, z, level, random);
+                int actual = level.getMinBuildHeight();
+                for (int y = level.getMaxBuildHeight() - 1; y >= level.getMinBuildHeight(); y--) {
+                    if (!column.getBlock(y).isAir()) { actual = y; break; }
+                }
+                sb.append(x).append(',').append(z).append(',').append(initial).append(',').append(actual).append('\n');
+            }
+            java.nio.file.Files.writeString(java.nio.file.Path.of(out), sb.toString());
+            LOG.info("BFW probe written to {}", out);
+        } catch (Throwable t) {
+            LOG.error("BFW probe failed", t);
+        }
+        server.halt(false);
+    }
+
     private static void renderSection(ServerLevel level, NoiseBasedChunkGenerator generator,
                                       net.minecraft.world.level.levelgen.RandomState random, String out) throws Exception {
         long started = System.currentTimeMillis();

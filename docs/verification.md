@@ -74,6 +74,16 @@
 - 未验证：内陆山地的剖面是否完全没有层理（需要换坐标再切一刀）
 - 结论：随机性与“海岸变体”两项都接上了；观感仍需进游戏确认
 
+## alpha.27 — Route the preview through TerraBlender regions
+
+- 构建：通过
+- 高度一致性实测（`bfw.probe.out`，24 列）：`initialDensityWithoutJaggedness` 与真实方块地表
+  相差 **≤1 格**，因此“预览地形高度不准”不成立，问题在群系链路
+- 修复：`AtlasBiomes` 不再用 `stable(...)` 当门槛。只要装了 TerraBlender 且是
+  `MultiNoiseBiomeSource`，就走 `initializeForTerraBlender` 的区域预览；失败回退并显示 `TB失败`
+- 预览标题会显示实际路径（`TB` / `TB失败` / `普通` / `无TB`），便于定位
+- 待用户确认：BOP 群系是否出现在预览里
+
 ---
 
 ## 待办（按优先级）

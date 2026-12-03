@@ -30,6 +30,7 @@ public final class BaronsFantasticWorld {
             AtlasSpawn.clear();
         });
         bus.addListener(AtlasExport::renderIfRequested);
+        bus.addListener(AtlasExport::probeHeightsIfRequested);
         bus.addListener(AtlasSpawn::onCreate);
         bus.addListener(AtlasSpawn::onStarted);
     }
