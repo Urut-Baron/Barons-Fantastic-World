@@ -107,29 +107,29 @@ final class AtlasRelief {
         return 0x1c3a52;
     }
 
-    int color(int x, int z, int h, int west, int north, int scale, Layer layer, AtlasBiomes biomes, int rawHeight) {
+    int color(int x, int z, int h, int west, int north, int scale, Layer layer, net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> holder,
+              int floor, int surfaceY, boolean wet, double surfaceTemperature) {
         // 坡面光照：西、北两个方向的邻接高度差合成一个大致的"西北向光"，用 tanh 压住极端值。
         // 系数从 0.24 提到 0.42，让山脊和谷地在缩略图上也能看出立体感；但上限仍是 ±42%，不会过曝。
         double slope = ((west - h) * .72 + (north - h) * .54) / scale;
         double light = 1 + .42 * Math.tanh(2.1 * slope);
         int rgb;
-        if (layer == Layer.BIOMES) {
-            var holder=biomes.sample(x, Math.max(sea,rawHeight+1), z);
+        if (wet) {
+            rgb=waterBand(surfaceY-1-floor);
+        } else if (layer == Layer.BIOMES) {
             var biome=holder.value();
             if(holder.is(net.minecraft.tags.BiomeTags.IS_OCEAN)) rgb=0x417b9c;
             else if(holder.is(net.minecraft.tags.BiomeTags.IS_RIVER)) rgb=0x559eae;
             else if(holder.is(net.minecraft.world.level.biome.Biomes.DESERT)) rgb=0xd9b874;
             else if(holder.is(net.minecraft.tags.BiomeTags.IS_FOREST) || holder.is(net.minecraft.tags.BiomeTags.IS_JUNGLE))
-                rgb=mix(0x376e55,biome.getFoliageColor(),.30);
+                rgb=0x376e55;
             else rgb=mix(biome.getGrassColor(x,z),biome.getFoliageColor(),.25);
-        } else if (h < sea) {
-            rgb = waterBand(sea - h);
         } else if (layer == Layer.TEMPERATURE) {
             // 温度层保留渐变：它表达的是连续量，分档反而会掩盖过渡带的位置。
-            double t = temperature.compute(new DensityFunction.SinglePointContext(x, h + 1, z));
+            double t = surfaceTemperature;
             rgb = t < 0 ? mix(0x96bba3, 0x6798be, -t) : mix(0x96bba3, 0xd7894e, t);
         } else {
-            rgb = terrainBand(h - sea);
+            rgb = terrainBand(floor - sea);
         }
         return 0xff000000 | (tone(rgb >> 16, light) << 16) | (tone(rgb >> 8, light) << 8) | tone(rgb, light);
     }
