@@ -230,7 +230,7 @@ public final class AtlasScreen extends Screen {
         String legend=switch(layer){
             case TERRAIN -> "地形 · 分层高程：青浅海 / 深蓝海盆 / 绿低地 / 棕台地 / 灰岩壁 / 白雪线";
             case TEMPERATURE -> "地表温度 · 蓝冷 / 橙暖";
-            case BIOMES -> biomes.estimated()?"群系估算 · 移动指针看名称":"群系 · 移动指针看名称";
+            case BIOMES -> (biomes.estimated()?"群系估算":"群系")+" · "+biomes.path()+" · 移动指针看名称";
         };
         g.drawCenteredString(font,legend+"   每格 "+scale+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
         String footer=detail.isEmpty()?"左键查看地表 · 右键移到此处":detail;
