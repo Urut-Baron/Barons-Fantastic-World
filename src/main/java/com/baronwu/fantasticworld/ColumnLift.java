@@ -37,10 +37,33 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift) impleme
         }
     }
 
+    private static final int SHOULDER_Y = 864;
+    private static final int SKY_Y = 1008;
+    // 原始裂谷高度至多 1024，整列抬升至多 900；超过两者之和已经是天空。
+    private static final int SOURCE_SKY_Y = 1925;
+    private static final int[] UPPER_Y = upperSamples();
+
+    private static int[] upperSamples() {
+        int span = SKY_Y - SHOULDER_Y;
+        int[] samples = new int[span];
+        for (int rise = 0; rise < span; rise++) {
+            // 逆变换在起点斜率为 1，让旧山肩平顺接入；预计算避免逐体素做除法。
+            samples[rise] = Math.min(SOURCE_SKY_Y,
+                    SHOULDER_Y + (int)Math.round((double)span * rise / (span - rise)));
+        }
+        return samples;
+    }
+
+    static int sourceY(int y) {
+        if (y <= SHOULDER_Y) return y;
+        return y >= SKY_Y ? SOURCE_SKY_Y : UPPER_Y[y - SHOULDER_Y];
+    }
+
     @Override public double compute(FunctionContext p) {
         int dy = (int)Math.round(COLUMNS.get().sample(lift, p));
-        if (dy == 0) return argument.compute(p);
-        return argument.compute(new SinglePointContext(p.blockX(), p.blockY() - dy, p.blockZ()));
+        int sampleY = sourceY(p.blockY()) - dy;
+        if (sampleY == p.blockY()) return argument.compute(p);
+        return argument.compute(new SinglePointContext(p.blockX(), sampleY, p.blockZ()));
     }
 
     @Override public void fillArray(double[] values, ContextProvider contexts) { contexts.fillAllDirectly(values, this); }
