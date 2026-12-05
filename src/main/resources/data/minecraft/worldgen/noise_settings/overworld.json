@@ -110,6 +110,7 @@
     },
     "final_density": {
       "type": "barons_fantastic_world:strata",
+      "scales": true,
       "period": 48,
       "slope_lift": "barons_fantastic_world:peak_lift",
       "amplitude": 2,
