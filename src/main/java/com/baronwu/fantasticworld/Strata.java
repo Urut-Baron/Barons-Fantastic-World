@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.DensityFunction;
 public record Strata(DensityFunction argument, int period, double amplitude, int minY, int maxY,
                      Optional<DensityFunction> slopeLift,
                      Optional<DensityFunction> phase,
-                     Optional<DensityFunction> mask)
+                     Optional<DensityFunction> mask, boolean scales)
         implements DensityFunction {
     public static final KeyDispatchDataCodec<Strata> CODEC = KeyDispatchDataCodec.of(
             RecordCodecBuilder.mapCodec(i -> i.group(
@@ -26,7 +26,8 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
                     Codec.INT.fieldOf("max_y").forGetter(Strata::maxY),
                     DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("slope_lift").forGetter(Strata::slopeLift),
                     DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("phase").forGetter(Strata::phase),
-                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("mask").forGetter(Strata::mask)
+                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("mask").forGetter(Strata::mask),
+                    Codec.BOOL.optionalFieldOf("scales", false).forGetter(Strata::scales)
             ).apply(i, Strata::new)));
 
     // alpha.24: 固定相位使整层共享槽深，常用周期只需计算一次余弦表。
@@ -86,6 +87,7 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
     private static final class Slopes {
         private final HorizontalCache.Tile lifts = new HorizontalCache.Tile(32);
         private final long[] keys = new long[1024];
+        private final double[] uphillX = new double[1024], uphillZ = new double[1024];
         private final double[] masks = new double[1024];
         private final boolean[] present = new boolean[1024];
         private WeakReference<DensityFunction> source = new WeakReference<>(null);
@@ -104,6 +106,9 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
                 double dx = (height(lift, x + 4, z) - height(lift, x - 4, z)) / 8.0;
                 double dz = (height(lift, x, z + 4) - height(lift, x, z - 4)) / 8.0;
                 masks[index] = slopeMask(dx, dz);
+                double length = Math.hypot(dx, dz);
+                uphillX[index] = length == 0 ? 0 : dx / length;
+                uphillZ[index] = length == 0 ? 0 : dz / length;
                 keys[index] = key;
                 present[index] = true;
             }
@@ -127,14 +132,41 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
         return amount * SLOPES.get().sample(slopeLift.get(), p);
     }
 
+    // alpha.29: 同一片岩板越靠外越薄。上下范围固定，外缘不能沿崖面一直拖到底。
+    static double reach(double y, double layer, int period) {
+        double distance = Math.abs(Math.IEEEremainder(y - layer, period));
+        return 8.0 * Math.max(0.0, 1.0 - distance / 4.0);
+    }
+
+    private double sculpt(FunctionContext p, double base) {
+        if (!scales) return base - maskedCut(p);
+        int y = p.blockY();
+        if (base > 0 || slopeLift.isEmpty() || y <= minY || y >= maxY) return base;
+        double region = maskAt(p);
+        if (region <= 0) return base;
+        double layer = phase.isPresent() ? PHASE.get().sample(phase.get(), p, true) * period * 0.5 : 0;
+        double span = reach(y, layer, period) * region * fade((double)y-minY) * fade((double)maxY-y);
+        if (span < 1) return base;
+        Slopes slopes = SLOPES.get();
+        span *= slopes.sample(slopeLift.get(), p);
+        int index = (p.blockX() & 31) | ((p.blockZ() & 31) << 5);
+        // 从候选外缘向山体寻找同高度的实岩，找不到根部就保留空气。
+        int step = (int)span;
+        if (step == 0) return base;
+        int x = p.blockX() + (int)Math.round(step * slopes.uphillX[index]);
+        int z = p.blockZ() + (int)Math.round(step * slopes.uphillZ[index]);
+        double rock = argument.compute(new SinglePointContext(x, y, z));
+        return rock > 0 ? rock : base;
+    }
+
     @Override public double compute(FunctionContext p) {
-        return argument.compute(p) - maskedCut(p);
+        return sculpt(p, argument.compute(p));
     }
 
     @Override public void fillArray(double[] values, ContextProvider provider) {
         argument.fillArray(values, provider);
         for (int i = 0; i < values.length; i++) {
-            values[i] -= maskedCut(provider.forIndex(i));
+            values[i] = sculpt(provider.forIndex(i), values[i]);
         }
     }
 
@@ -142,7 +174,7 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
         return visitor.apply(new Strata(argument.mapAll(visitor), period, amplitude, minY, maxY,
                 slopeLift.map(lift -> lift.mapAll(visitor)),
                 phase.map(fn -> fn.mapAll(visitor)),
-                mask.map(fn -> fn.mapAll(visitor))));
+                mask.map(fn -> fn.mapAll(visitor)), scales));
     }
 
     @Override public double minValue() { return argument.minValue() - amplitude; }
