@@ -16,31 +16,12 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
 
     @Override public double compute(FunctionContext p) {
         var s = AtlasSettings.active;
-        if (!s.enabled()) return base.compute(p);
         if (channel == 3) {
-            double extent = base.compute(p);
-            if (extent == 0) return 0;
-            // Continentalness includes small islands and four-block climate cells.
-            // Interpolate a broader coastal mask before using it for mountain relief.
-            int x = Math.floorDiv(p.blockX(), 128) * 128;
-            int z = Math.floorDiv(p.blockZ(), 128) * 128;
-            double tx = ease((p.blockX() - x) / 128.0);
-            double tz = ease((p.blockZ() - z) / 128.0);
-            Corners cell = COAST_CELL.get();
-            if (cell.source.get() != islands || cell.settings != s || cell.x != x || cell.z != z) {
-                cell.nw = land(x,z);
-                cell.ne = land(x+128,z);
-                cell.sw = land(x,z+128);
-                cell.se = land(x+128,z+128);
-                if (cell.source.get() != islands) cell.source = new java.lang.ref.WeakReference<>(islands);
-                cell.settings = s;
-                cell.x = x;
-                cell.z = z;
-            }
-            double north = net.minecraft.util.Mth.lerp(tx, cell.nw, cell.ne);
-            double south = net.minecraft.util.Mth.lerp(tx, cell.sw, cell.se);
-            return extent * net.minecraft.util.Mth.lerp(tz, north, south);
+            // 关闭自定义大陆布局时仍需保护原版海洋；两种布局都从群系所用的大陆度取值。
+            double factor = landFraction(islands, p);
+            return factor == 0.0 ? 0.0 : factor * base.compute(p);
         }
+        if (!s.enabled()) return base.compute(p);
         double scale = channel == 0 ? s.continentSize() : s.biomeSize();
         var q = new SinglePointContext((int)Math.floor(p.blockX()/scale),p.blockY(),(int)Math.floor(p.blockZ()/scale));
         double value = base.compute(q);
@@ -65,18 +46,19 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
         }
         return value;
     }
-    // A mapped source identifies its random state. Avoid retaining an unloaded chunk on a worker.
-    private static final ThreadLocal<Corners> COAST_CELL = ThreadLocal.withInitial(Corners::new);
-    private static final class Corners {
-        java.lang.ref.WeakReference<DensityFunction> source = new java.lang.ref.WeakReference<>(null);
-        AtlasSettings settings;
-        int x, z;
-        double nw, ne, sw, se;
-    }
+    private static final ThreadLocal<HorizontalCache.Tile> COAST =
+            ThreadLocal.withInitial(() -> new HorizontalCache.Tile(32));
 
-    private double land(int x, int z) {
-        double continentalness = islands.compute(new SinglePointContext(x, 0, z));
-        return ease(Math.clamp((continentalness + .22) / .17, 0, 1));
+    private static double landFraction(DensityFunction continents, FunctionContext p) {
+        int x = p.blockX(), z = p.blockZ();
+        int cellX = x & ~3, cellZ = z & ~3;
+        HorizontalCache.Tile tile = COAST.get();
+        double local = tile.interpolate(continents, cellX, cellZ, 4, 0, 0);
+        // 在本地海洋气候格内直接归零，防止相邻陆地通过插值抬起窄海湾。
+        if (local <= -0.19) return 0.0;
+        double c = tile.interpolate(continents, cellX, cellZ, 4, x & 3, z & 3);
+        // 海岸留出潮滩，沿陆地方向平滑恢复；完全内陆时保留原有峰高。
+        return ease(Math.clamp((c + 0.16) / 0.28, 0.0, 1.0));
     }
 
     private static double ease(double t) {

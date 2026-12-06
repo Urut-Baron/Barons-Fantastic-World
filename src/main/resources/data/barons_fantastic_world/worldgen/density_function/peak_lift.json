@@ -1,70 +1,75 @@
 {
-  "type": "barons_fantastic_world:summit_relief",
-  "envelope": {
-    "type": "minecraft:clamp",
-    "input": {
-      "type": "minecraft:add",
-      "argument1": {
-        "type": "minecraft:mul",
-        "argument1": -2200,
-        "argument2": "minecraft:overworld/erosion"
+  "type": "barons_fantastic_world:atlas_field",
+  "channel": 3,
+  "islands": "minecraft:overworld/continents",
+  "base": {
+    "type": "barons_fantastic_world:summit_relief",
+    "envelope": {
+      "type": "minecraft:clamp",
+      "input": {
+        "type": "minecraft:add",
+        "argument1": {
+          "type": "minecraft:mul",
+          "argument1": -2200,
+          "argument2": "minecraft:overworld/erosion"
+        },
+        "argument2": -120
       },
-      "argument2": -120
+      "min": 0,
+      "max": 900
     },
-    "min": 0,
-    "max": 900
-  },
-  "ridge": {
-    "type": "minecraft:shifted_noise",
-    "noise": "barons_fantastic_world:summit_ridge",
-    "xz_scale": 1.6,
-    "y_scale": 0,
-    "shift_x": {
-      "type": "minecraft:mul",
-      "argument1": 108.80000000000001,
-      "argument2": {
-        "type": "minecraft:noise",
-        "noise": "barons_fantastic_world:summit_bend_x",
-        "xz_scale": 1.2,
-        "y_scale": 0
+    "ridge": {
+      "type": "minecraft:shifted_noise",
+      "noise": "barons_fantastic_world:summit_ridge",
+      "xz_scale": 1.6,
+      "y_scale": 0,
+      "shift_x": {
+        "type": "minecraft:mul",
+        "argument1": 108.80000000000001,
+        "argument2": {
+          "type": "minecraft:noise",
+          "noise": "barons_fantastic_world:summit_bend_x",
+          "xz_scale": 1.2,
+          "y_scale": 0
+        }
+      },
+      "shift_y": 0,
+      "shift_z": {
+        "type": "minecraft:mul",
+        "argument1": 108.80000000000001,
+        "argument2": {
+          "type": "minecraft:noise",
+          "noise": "barons_fantastic_world:summit_bend_z",
+          "xz_scale": 1.2,
+          "y_scale": 0
+        }
       }
     },
-    "shift_y": 0,
-    "shift_z": {
-      "type": "minecraft:mul",
-      "argument1": 108.80000000000001,
-      "argument2": {
-        "type": "minecraft:noise",
-        "noise": "barons_fantastic_world:summit_bend_z",
-        "xz_scale": 1.2,
-        "y_scale": 0
-      }
-    }
-  },
-  "saddle": {
-    "type": "minecraft:shifted_noise",
-    "noise": "barons_fantastic_world:summit_saddle",
-    "xz_scale": 3.5,
-    "y_scale": 0,
-    "shift_x": {
-      "type": "minecraft:mul",
-      "argument1": 96,
-      "argument2": {
-        "type": "minecraft:noise",
-        "noise": "barons_fantastic_world:summit_bend_x",
-        "xz_scale": 1.2,
-        "y_scale": 0
-      }
-    },
-    "shift_y": 0,
-    "shift_z": {
-      "type": "minecraft:mul",
-      "argument1": 96,
-      "argument2": {
-        "type": "minecraft:noise",
-        "noise": "barons_fantastic_world:summit_bend_z",
-        "xz_scale": 1.2,
-        "y_scale": 0
+    "saddle": {
+      "type": "minecraft:shifted_noise",
+      "noise": "barons_fantastic_world:summit_saddle",
+      "xz_scale": 3.5,
+      "y_scale": 0,
+      "shift_x": {
+        "type": "minecraft:mul",
+        "argument1": 96,
+        "argument2": {
+          "type": "minecraft:noise",
+          "noise": "barons_fantastic_world:summit_bend_x",
+          "xz_scale": 1.2,
+          "y_scale": 0
+        }
+      },
+      "shift_y": 0,
+      "shift_z": {
+        "type": "minecraft:mul",
+        "argument1": 96,
+        "argument2": {
+          "type": "minecraft:noise",
+          "noise": "barons_fantastic_world:summit_bend_z",
+          "xz_scale": 1.2,
+          "y_scale": 0
+        }
       }
     }
   }

@@ -3,6 +3,11 @@ package com.baronwu.fantasticworld;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import javax.imageio.ImageIO;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -186,6 +191,44 @@ final class AtlasExport {
             LOG.error("BFW probe failed", t);
         }
         server.halt(false);
+    }
+
+    // 用 locate 自身的三维搜索，并读取生成后的区块，才能发现“群系是海洋、脚下却是山”的回归。
+    static void probeOceansIfRequested(ServerStartedEvent event) {
+        String out = System.getProperty("bfw.probe.oceans");
+        if (out == null || out.isBlank()) return;
+        var server = event.getServer();
+        var level = server.overworld();
+        int sea = level.getSeaLevel();
+        var csv = new StringBuilder("seed,startX,startZ,target,found,x,y,z,biomeAtSea,surfaceY,seaBlock,waterOrIce\n");
+        try {
+            for (var target : java.util.List.of(Biomes.OCEAN, Biomes.DEEP_OCEAN)) {
+                for (int offset : new int[]{-2048, 0, 2048}) {
+                    var start = new BlockPos(offset, sea, -offset);
+                    var hit = level.findClosestBiome3d(b -> b.is(target), start, 6400, 32, 64);
+                    csv.append(level.getSeed()).append(',').append(offset).append(',').append(-offset)
+                            .append(',').append(target.location()).append(',');
+                    if (hit == null) {
+                        csv.append("false,,,,,,,\n");
+                        continue;
+                    }
+                    var pos = hit.getFirst();
+                    var atSea = new BlockPos(pos.getX(), sea - 1, pos.getZ());
+                    var state = level.getBlockState(atSea);
+                    int surfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) - 1;
+                    csv.append("true,").append(pos.getX()).append(',').append(pos.getY()).append(',')
+                            .append(pos.getZ()).append(',').append(level.getBiome(atSea).unwrapKey().orElseThrow().location())
+                            .append(',').append(surfaceY).append(',').append(BuiltInRegistries.BLOCK.getKey(state.getBlock()))
+                            .append(',').append(state.getFluidState().is(FluidTags.WATER) || state.is(BlockTags.ICE)).append('\n');
+                }
+            }
+            java.nio.file.Files.writeString(java.nio.file.Path.of(out), csv.toString());
+            LOG.info("BFW ocean probe written to {}", out);
+        } catch (Exception e) {
+            LOG.error("BFW ocean probe failed", e);
+        } finally {
+            server.halt(false);
+        }
     }
 
     private static void renderSection(ServerLevel level, NoiseBasedChunkGenerator generator,
