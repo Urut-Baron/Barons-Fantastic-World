@@ -17,8 +17,13 @@ public record SummitRelief(DensityFunction envelope, DensityFunction ridge, Dens
                     DensityFunction.HOLDER_HELPER_CODEC.fieldOf("saddle").forGetter(SummitRelief::saddle)
             ).apply(instance, SummitRelief::new)));
 
+    private static final ThreadLocal<HorizontalCache.Tile> ENVELOPES =
+            ThreadLocal.withInitial(() -> new HorizontalCache.Tile(32));
+
     @Override public double compute(FunctionContext point) {
-        double lift = envelope.compute(point);
+        int x = point.blockX(), z = point.blockZ();
+        // 抬升系数很大，直接沿用粗网格的常值会把微小侵蚀差放大成一道直壁。
+        double lift = ENVELOPES.get().interpolate(envelope, x & ~3, z & ~3, 4, x & 3, z & 3);
         if (lift <= 240.0) return lift;
         return shape(lift, ridge.compute(point), saddle.compute(point));
     }

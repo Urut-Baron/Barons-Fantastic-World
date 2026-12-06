@@ -21,18 +21,22 @@ public record RegionalRift(DensityFunction layout, DensityFunction detail, Densi
         return t * t * (3 - 2 * t);
     }
 
+    private static final ThreadLocal<HorizontalCache.Tile> WARP = ThreadLocal.withInitial(HorizontalCache.Tile::new);
+
     @Override public double compute(FunctionContext point) {
-        int x = point.blockX(), z = point.blockZ();
+        int blockX = point.blockX(), blockZ = point.blockZ();
+        double x = blockX, z = blockZ;
         boolean regional = AtlasSettings.active.enabled() && AtlasSettings.active.regionalContinents();
         if (regional) {
-            // Warp the fault field continuously, including across placement-cell boundaries.
-            int px = Math.floorDiv(x, 4), pz = Math.floorDiv(z, 4);
-            x += (int)(1450 * layout.compute(new SinglePointContext(px + 6723, 0, pz)));
-            z += (int)(1450 * layout.compute(new SinglePointContext(px, 0, pz - 8291)));
+            int px = Math.floorDiv(blockX, 4), pz = Math.floorDiv(blockZ, 4);
+            int subX = Math.floorMod(blockX, 4), subZ = Math.floorMod(blockZ, 4);
+            HorizontalCache.Tile tile = WARP.get();
+            x += 1450 * tile.interpolate(layout, px + 6723, pz, 1, subX, subZ);
+            z += 1450 * tile.interpolate(layout, px, pz - 8291, 1, subX, subZ);
         }
-        int cx = Math.floorDiv(x + 1024, 2048) * 2048;
-        int cz = Math.floorDiv(z + 1024, 2048) * 2048;
-        int dx = x - cx, dz = z - cz;
+        int cx = (int)Math.floor((x + 1024) / 2048) * 2048;
+        int cz = (int)Math.floor((z + 1024) / 2048) * 2048;
+        double dx = x - cx, dz = z - cz;
         if (dx * dx + dz * dz > 1000 * 1000) return 0;
         double seed = layout.compute(new SinglePointContext(cx, 0, cz));
         double angle = seed * 9;

@@ -33,20 +33,38 @@ public record HorizontalCache(int slot, DensityFunction input) implements Densit
             occupied = new boolean[keys.length];
         }
 
+        // 同一网格的角点在相邻列间复用，让坡度跨过四格边界时仍能连续变化。
+        double interpolate(DensityFunction input, int x, int z, int stride, int subX, int subZ) {
+            double near = at(input, x, z);
+            double tx = subX * 0.25;
+            if (subX != 0) near += tx * (at(input, x + stride, z) - near);
+            if (subZ == 0) return near;
+            double far = at(input, x, z + stride);
+            if (subX != 0) far += tx * (at(input, x + stride, z + stride) - far);
+            return near + subZ * 0.25 * (far - near);
+        }
+
+        private double at(DensityFunction input, int x, int z) {
+            return sample(input, x, z, null);
+        }
+
         WeakReference<DensityFunction> source = new WeakReference<>(null);
         AtlasSettings settings;
         double sample(DensityFunction input, FunctionContext point, boolean atZeroY) {
+            return sample(input, point.blockX(), point.blockZ(), atZeroY ? null : point);
+        }
+
+        private double sample(DensityFunction input, int x, int z, FunctionContext original) {
             AtlasSettings settingsNow = AtlasSettings.active;
             if (source.get() != input || settings != settingsNow) {
                 source = new WeakReference<>(input);
                 settings = settingsNow;
                 Arrays.fill(occupied, false);
             }
-            int x = point.blockX(), z = point.blockZ();
             int index = (x & mask) + (z & mask) * side;
             long key = ((long)x << 32) | Integer.toUnsignedLong(z);
             if (!occupied[index] || keys[index] != key) {
-                FunctionContext sample = atZeroY ? new SinglePointContext(x, 0, z) : point;
+                FunctionContext sample = original == null ? new SinglePointContext(x, 0, z) : original;
                 values[index] = input.compute(sample);
                 keys[index] = key;
                 occupied[index] = true;
