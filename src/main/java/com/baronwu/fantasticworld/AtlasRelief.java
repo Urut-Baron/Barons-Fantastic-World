@@ -114,7 +114,12 @@ final class AtlasRelief {
         double slope = ((west - h) * .72 + (north - h) * .54) / scale;
         double light = 1 + .42 * Math.tanh(2.1 * slope);
         int rgb;
-        if (wet) {
+        if (layer == Layer.TEMPERATURE) {
+            // 海上也要读出纬度变化；坡面阴影会使同温度的两面山坡呈现不同色值。
+            double t=surfaceTemperature;
+            rgb=t < 0 ? mix(0x96bba3,0x6798be,-t) : mix(0x96bba3,0xd7894e,t);
+            return 0xff000000 | rgb;
+        } else if (wet) {
             rgb=waterBand(surfaceY-1-floor);
         } else if (layer == Layer.BIOMES) {
             var biome=holder.value();
@@ -124,10 +129,6 @@ final class AtlasRelief {
             else if(holder.is(net.minecraft.tags.BiomeTags.IS_FOREST) || holder.is(net.minecraft.tags.BiomeTags.IS_JUNGLE))
                 rgb=0x376e55;
             else rgb=mix(biome.getGrassColor(x,z),biome.getFoliageColor(),.25);
-        } else if (layer == Layer.TEMPERATURE) {
-            // 温度层保留渐变：它表达的是连续量，分档反而会掩盖过渡带的位置。
-            double t = surfaceTemperature;
-            rgb = t < 0 ? mix(0x96bba3, 0x6798be, -t) : mix(0x96bba3, 0xd7894e, t);
         } else {
             rgb = terrainBand(floor - sea);
         }

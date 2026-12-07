@@ -24,6 +24,10 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
         if (!s.enabled()) return base.compute(p);
         double scale = channel == 0 ? s.continentSize() : s.biomeSize();
         var q = new SinglePointContext((int)Math.floor(p.blockX()/scale),p.blockY(),(int)Math.floor(p.blockZ()/scale));
+        if (channel == 0 && s.singleContinent()) {
+            return SingleContinent.land(q.blockX(),q.blockZ(),
+                    (x,z)->regional.compute(new SinglePointContext(x,0,z)),()->base.compute(q));
+        }
         double value = base.compute(q);
         if (channel == 0 && s.regionalContinents()) {
             // Broad land cores and basins survive the finer bays and peninsulas.
@@ -41,6 +45,7 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
             value += Math.min(1, (.08-value)*5) * Math.min(.98, 2.5*lift);
         }
         if (channel == 1) {
+            if (s.singleContinent()) return SingleContinent.temperature(p.blockZ(),p.blockY(),s.poleDistance(),value,s.coldWeight());
             double latitude = Math.cos(Math.PI*p.blockZ()/s.poleDistance());
             return Math.clamp(.46*value+.81*latitude-Math.max(0,p.blockY()-110)*.0028 - .55 * (Math.log(s.coldWeight()) / Math.log(2)), -1.65,1.4);
         }

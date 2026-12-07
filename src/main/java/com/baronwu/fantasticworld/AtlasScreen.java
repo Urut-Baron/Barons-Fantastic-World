@@ -272,14 +272,19 @@ public final class AtlasScreen extends Screen {
         g.drawCenteredString(font,legend+"   每格 "+(scale)+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
         String footer=detail.isEmpty()?"左键查看地表 · 右键移到此处":detail;
         int c=Math.floorDiv(mx-6,CELL),r=Math.floorDiv(my-44,CELL);
-        if(layer==AtlasRelief.Layer.BIOMES && stride==0 && c>=0 && r>=0
+        if((layer==AtlasRelief.Layer.BIOMES || layer==AtlasRelief.Layer.TEMPERATURE) && stride==0 && c>=0 && r>=0
                 && c<grid.heights[0].length && r<grid.heights.length) {
             int x=wx(c),z=wz(r),y=grid.samples[r][c].y();
             if(x!=hoverX || y!=hoverY || z!=hoverZ){
                 hoverName=biomeName(grid.samples[r][c]);
                 hoverX=x;hoverY=y;hoverZ=z;
             }
-            footer="指针 X "+x+" Z "+z+" Y "+y+"  "+(biomes.estimated()?"≈ ":"")+hoverName;
+            if(layer==AtlasRelief.Layer.TEMPERATURE) {
+                String reference=AtlasSettings.active.enabled() && AtlasSettings.active.singleContinent()
+                        ? String.format(java.util.Locale.ROOT,"  纬度基准 %+.2f",SingleContinent.latitude(z,AtlasSettings.active.poleDistance())) : "";
+                footer=String.format(java.util.Locale.ROOT,"X %d  Z %d  Y %d  地表温度 %+.2f%s",
+                        x,z,y,grid.samples[r][c].temperature(),reference);
+            } else footer="指针 X "+x+" Z "+z+" Y "+y+"  "+(biomes.estimated()?"≈ ":"")+hoverName;
         }
         g.drawCenteredString(font,footer,width/2,height-38,-1);
     }
