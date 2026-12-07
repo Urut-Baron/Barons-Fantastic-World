@@ -35,6 +35,8 @@ public final class AtlasScreen extends Screen {
     private int paintedRows;
     private ExecutorService sampler;
     private Future<?> sampling;
+    private AtlasSampleCache<AtlasSurface> cache;
+    private int drawnOriginX, drawnOriginZ, drawnScale;
 
     private static final class Grid {
         final int[][] heights;
@@ -88,6 +90,8 @@ public final class AtlasScreen extends Screen {
     // alpha.13: 寒冷权重进入温度函数，而温度函数被噪声路由缓存。
     // 只重画不重建时，调回 1.00× 预览仍是上一次的雪地；所以每次改权重都换一套 RandomState。
     private void rebuild() {
+        cache=new AtlasSampleCache<>(65536);
+        drawnScale=0;
         var ctx=parent.getUiState().getSettings();
         random=RandomState.create(generator.generatorSettings().value(),
                 ctx.worldgenLoadContext().registryOrThrow(Registries.NOISE).asLookup(),seed);
@@ -135,6 +139,7 @@ public final class AtlasScreen extends Screen {
             thread.setDaemon(true);
             return thread;
         });
+        drawnScale=0;
         texture=new DynamicTexture(Math.max(1,(width-12)/CELL),Math.max(1,(height-88)/CELL),true);
         texture.setFilter(false,false);
         textureId=minecraft.getTextureManager().register("bfw_atlas",texture);
@@ -159,20 +164,44 @@ public final class AtlasScreen extends Screen {
             int originX=wx(0),originZ=wz(0),step=scale;
             var state=random;
             var lookup=biomes;
-            sampling=sampler.submit(()->sampleGrid(target,originX,originZ,step,state,lookup));
+            var currentCache=cache;
+            reproject(target,originX,originZ,step);
+            sampling=sampler.submit(()->sampleGrid(target,originX,originZ,step,state,lookup,currentCache));
         }
         paintedRows=0;
-        texture.getPixels().fillRect(0,0,grid.heights[0].length,grid.heights.length,0xff282315);
+        if(!moved) texture.getPixels().fillRect(0,0,grid.heights[0].length,grid.heights.length,0xff282315);
         texture.upload();
         stride=8; row=column=0;
     }
+    private void reproject(Grid target,int originX,int originZ,int step) {
+        var pixels=texture.getPixels();
+        int w=target.heights[0].length,h=target.heights.length;
+        int[] old=new int[w*h];
+        if(drawnScale>0) {
+            for(int z=0;z<h;z++) for(int x=0;x<w;x++) old[z*w+x]=pixels.getPixelRGBA(x,z);
+        }
+        for(int z=0;z<h;z++) for(int x=0;x<w;x++) {
+            int color=0xff282315;
+            if(drawnScale>0) {
+                int u=Math.floorDiv(originX+x*step-drawnOriginX,drawnScale);
+                int v=Math.floorDiv(originZ+z*step-drawnOriginZ,drawnScale);
+                if(u>=0 && u<w && v>=0 && v<h) color=old[v*w+u];
+            }
+            pixels.setPixelRGBA(x,z,color);
+        }
+        drawnOriginX=originX; drawnOriginZ=originZ; drawnScale=step;
+    }
     private void zoom(double factor) {
-        scale=(int)Math.clamp(scale*factor,2,6144);restart(true);
+        int next=(int)Math.clamp(scale*factor,2,6144);
+        if(scale==next) return;
+        scale=next;
+        restart(true);
     }
     private int wx(int col){return centerX+(col-grid.heights[0].length/2)*scale;}
     private int wz(int r){return centerZ+(r-grid.heights.length/2)*scale;}
-    private void sampleGrid(Grid target,int originX,int originZ,int step, RandomState state, AtlasBiomes lookup) {
+    private void sampleGrid(Grid target,int originX,int originZ,int step, RandomState state, AtlasBiomes lookup, AtlasSampleCache<AtlasSurface> currentCache) {
         var bounds=LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth());
+        AtlasSampleCache.Sampler<AtlasSurface> source=(x,z)->AtlasSurface.sample(generator,bounds,state,lookup,x,z);
         int[][] values=target.heights;
         try {
             for(int spacing=8;spacing>0;spacing/=2) {
@@ -181,7 +210,7 @@ public final class AtlasScreen extends Screen {
                         if(Thread.currentThread().isInterrupted()) return;
                         if(spacing<8 && r%(spacing*2)==0 && c%(spacing*2)==0) continue;
                         int x=originX+c*step, z=originZ+r*step;
-                        var sample=AtlasSurface.sample(generator,bounds,state,lookup,x,z);
+                        var sample=currentCache.get(x,z,source);
                         target.samples[r][c]=sample;
                         values[r][c]=sample.floor();
                     }
