@@ -1,0 +1,104 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import java.util.*;
+import java.util.concurrent.*;
+
+final class AtlasProtocol {
+    static final int LIMIT = 48;
+    static final int OK = 0, BUSY = 1, FAILED = 2, NO_RIFT = Integer.MIN_VALUE;
+    static final ConcurrentMap<Long,CompletableFuture<Result>> replies = new ConcurrentHashMap<>();
+    private static final Set<UUID> inFlight = new HashSet<>();
+    private static ExecutorService worker;
+
+    record Query(long id, ResourceLocation dimension, int[] points) implements CustomPacketPayload {
+        static final Type<Query> TYPE = new Type<>(AtlasProtocol.id("atlas_query"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Query> CODEC = StreamCodec.of(
+            (b,q) -> { b.writeLong(q.id); b.writeResourceLocation(q.dimension); b.writeVarIntArray(q.points); },
+            b -> new Query(b.readLong(),b.readResourceLocation(),b.readVarIntArray(LIMIT*2)));
+        public Type<Query> type() { return TYPE; }
+    }
+    record Result(long id,int status,int sea,int pole,int riftX,int riftZ,int[] columns) implements CustomPacketPayload {
+        static final Type<Result> TYPE = new Type<>(AtlasProtocol.id("atlas_result"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Result> CODEC = StreamCodec.of(
+            (b,r) -> { b.writeLong(r.id); b.writeByte(r.status); b.writeInt(r.sea); b.writeInt(r.pole);
+                b.writeInt(r.riftX); b.writeInt(r.riftZ); b.writeVarIntArray(r.columns); },
+            b -> new Result(b.readLong(),b.readByte(),b.readInt(),b.readInt(),b.readInt(),b.readInt(),b.readVarIntArray(LIMIT*5)));
+        public Type<Result> type() { return TYPE; }
+        static Result status(long id,int value) { return new Result(id,value,0,0,NO_RIFT,0,new int[0]); }
+    }
+    private static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,name); }
+    static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("1").optional();
+        registrar.playToServer(Query.TYPE,Query.CODEC,AtlasProtocol::serve);
+        registrar.playToClient(Result.TYPE,Result.CODEC,(result,ctx) -> {
+            var reply = replies.get(result.id);
+            if (reply != null) reply.complete(result);
+        });
+    }
+    static void start() {
+        worker = Executors.newSingleThreadExecutor(job -> {
+            var thread = new Thread(job,"BFW world atlas");
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+    static void stop() {
+        if (worker != null) worker.shutdownNow();
+        worker = null;
+        inFlight.clear();
+    }
+    private static void serve(Query q,IPayloadContext context) {
+        var player = (ServerPlayer)context.player();
+        var level = player.serverLevel();
+        if (!q.dimension.equals(level.dimension().location()) || q.points.length == 0 || (q.points.length & 1) != 0) {
+            context.reply(Result.status(q.id,FAILED));
+            return;
+        }
+        // 玩家查看远处只需生成器样本；不给地图请求加载区块，也不下发种子。
+        for (int coordinate : q.points) if (Math.abs((long)coordinate) > 31000000) {
+            context.reply(Result.status(q.id,FAILED));
+            return;
+        }
+        var service = worker;
+        if (service == null || inFlight.size() >= 8 || !inFlight.add(player.getUUID())) {
+            context.reply(Result.status(q.id,BUSY));
+            return;
+        }
+        var source = WorldAtlasSource.open(level);
+        var registry = level.registryAccess().registryOrThrow(Registries.BIOME);
+        service.execute(() -> {
+            Result result;
+            try {
+                int[] data = new int[q.points.length/2*5];
+                for (int i=0,j=0; i<q.points.length; i+=2) {
+                    if (Thread.currentThread().isInterrupted()) return;
+                    var sample = source.sample(q.points[i],q.points[i+1]);
+                    data[j++] = sample.floor();
+                    data[j++] = sample.y();
+                    data[j++] = sample.wet() ? 1 : 0;
+                    data[j++] = registry.getId(sample.biome().value());
+                    data[j++] = Float.floatToIntBits((float)sample.temperature());
+                }
+                result = source.result(q.id,data);
+            } catch (RuntimeException e) {
+                com.mojang.logging.LogUtils.getLogger().warn("World atlas sampling failed",e);
+                result = Result.status(q.id,FAILED);
+            }
+            var reply = result;
+            var server = level.getServer();
+            server.execute(() -> {
+                if (worker != service) return;
+                inFlight.remove(player.getUUID());
+                if (server.getPlayerList().getPlayer(player.getUUID()) == player) context.reply(reply);
+            });
+        });
+    }
+}

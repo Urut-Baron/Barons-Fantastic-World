@@ -22,14 +22,15 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 @EventBusSubscriber(modid=BaronsFantasticWorld.ID,value=Dist.CLIENT)
 public final class AtlasScreen extends Screen {
     private static final int CELL = 8;
-    private final CreateWorldScreen parent;
+    private final Screen parent;
+    private final LiveAtlas live;
     private final NoiseBasedChunkGenerator generator;
     // alpha.13: 这三个不再是 final —— 拖动寒冷权重后必须整个重建，
     // 否则噪声路由里的缓存会让预览停留在旧气候上（调回默认值也不恢复）。
     private RandomState random;
     private AtlasBiomes biomes;
     private final long seed;
-    private AtlasRelief relief;
+
     private int centerX, centerZ, scale=256, row, column, stride;
     private Grid grid;
     private int paintedRows;
@@ -50,7 +51,7 @@ public final class AtlasScreen extends Screen {
     private AtlasRelief.Layer layer = AtlasRelief.Layer.TERRAIN;
     private int selectedX,selectedZ;
     private String detail="";
-    private Button confirm;
+    private Button confirm, riftButton;
     private int hoverX=Integer.MIN_VALUE, hoverY, hoverZ;
     private String hoverName="";
 
@@ -64,6 +65,15 @@ public final class AtlasScreen extends Screen {
     private static java.lang.ref.WeakReference<CreateWorldScreen> owner=new java.lang.ref.WeakReference<>(null);
 
     @SubscribeEvent public static void attach(ScreenEvent.Init.Post event) {
+        if (event.getScreen() instanceof net.minecraft.client.gui.screens.PauseScreen pause && pause.showsPauseMenu()) {
+            var mc = Minecraft.getInstance();
+            if (mc.level != null && mc.player != null && mc.getConnection() != null
+                    && (mc.getSingleplayerServer() != null || mc.getConnection().hasChannel(AtlasProtocol.Query.TYPE))) {
+                event.addListener(Button.builder(Component.literal("世界地图"), b -> mc.setScreen(new AtlasScreen(pause,mc)))
+                        .bounds(4,4,64,20).build());
+            }
+            return;
+        }
         if (!(event.getScreen() instanceof CreateWorldScreen screen)) return;
         if (owner.get()!=screen) { AtlasSpawn.pending=null; AtlasSettings.choice=null; owner=new java.lang.ref.WeakReference<>(screen); }
         var ui=screen.getUiState();
@@ -81,27 +91,36 @@ public final class AtlasScreen extends Screen {
 
     private AtlasScreen(CreateWorldScreen parent,NoiseBasedChunkGenerator g) {
         super(Component.literal("出生地图"));
-        this.parent=parent; generator=g;
-        var ctx=parent.getUiState().getSettings();
-        seed=WorldOptions.parseSeed(parent.getUiState().getSeed()).orElse(ctx.options().seed());
+        this.parent=parent; generator=g; live=null;
+        var ctx=((CreateWorldScreen)parent).getUiState().getSettings();
+        seed=WorldOptions.parseSeed(((CreateWorldScreen)parent).getUiState().getSeed()).orElse(ctx.options().seed());
         AtlasSettings.active=AtlasSettings.forSeed(seed);
         rebuild();
+    }
+    private AtlasScreen(Screen parent, Minecraft mc) {
+        super(Component.literal("世界地图"));
+        this.parent = parent;
+        live = new LiveAtlas(mc.level);
+        generator = null;
+        seed = 0;
+        centerX = mc.player.getBlockX();
+        centerZ = mc.player.getBlockZ();
+        cache = new AtlasSampleCache<>(65536);
     }
     // alpha.13: 寒冷权重进入温度函数，而温度函数被噪声路由缓存。
     // 只重画不重建时，调回 1.00× 预览仍是上一次的雪地；所以每次改权重都换一套 RandomState。
     private void rebuild() {
         cache=new AtlasSampleCache<>(65536);
         drawnScale=0;
-        var ctx=parent.getUiState().getSettings();
+        var ctx=((CreateWorldScreen)parent).getUiState().getSettings();
         random=RandomState.create(generator.generatorSettings().value(),
                 ctx.worldgenLoadContext().registryOrThrow(Registries.NOISE).asLookup(),seed);
-        relief=new AtlasRelief(random, generator.getMinY(), generator.getGenDepth(), generator.getSeaLevel());
         biomes=AtlasBiomes.preview(generator.getBiomeSource(), random.sampler(), ctx.worldgenLoadContext(),seed);
     }
-    private void button(int x,int w,String label,Runnable action) {
-        addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
+    private Button button(int x,int w,String label,Runnable action) {
+        return addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
     }
-    @Override protected void init() {
+    private void addClimateSlider() {
         var weight=new net.minecraft.client.gui.components.AbstractSliderButton(width/2-94,21,188,18,
                 Component.empty(),(Math.log(AtlasSettings.active.coldWeight())/Math.log(2)+2)/4) {
             { updateMessage(); }
@@ -123,16 +142,34 @@ public final class AtlasScreen extends Screen {
         };
         weight.active=AtlasSettings.active.enabled();
         addRenderableWidget(weight);
-        int x=width/2-150;
+    }
+    @Override protected void init() {
+        if (live == null) addClimateSlider();
+        int x = width/2 - (live == null ? 150 : 130);
         button(x,42,"图层",()->{layer=AtlasRelief.Layer.values()[(layer.ordinal()+1)%AtlasRelief.Layer.values().length]; restart(false);});
         button(x+45,28,"−",()->zoom(2)); button(x+75,28,"+",()->zoom(.5));
-        button(x+106,59,"回到中心",()->{centerX=centerZ=0;restart(true);});
-        confirm=addRenderableWidget(Button.builder(Component.literal("选这里出生"),b->{
-            AtlasSpawn.pending=new AtlasSpawn.Choice(parent.getUiState().getTargetFolder(),seed,selectedX,selectedZ);
-            onClose();
-        }).bounds(x+168,height-23,77,20).build());
-        confirm.active=false;
-        button(x+248,53,"随机出生",()->{AtlasSpawn.pending=null;onClose();});
+        if (live == null) {
+            button(x+106,59,"回到中心",()->{centerX=centerZ=0;restart(true);});
+            confirm=addRenderableWidget(Button.builder(Component.literal("选这里出生"),b->{
+                AtlasSpawn.pending=new AtlasSpawn.Choice(((CreateWorldScreen)parent).getUiState().getTargetFolder(),seed,selectedX,selectedZ);
+                onClose();
+            }).bounds(x+168,height-23,77,20).build());
+            confirm.active=false;
+            button(x+248,53,"随机出生",()->{AtlasSpawn.pending=null;onClose();});
+        } else {
+            button(x+106,60,"我的位置",()->{
+                if (minecraft.player != null) centerOn(minecraft.player.getBlockX(),minecraft.player.getBlockZ());
+            });
+            riftButton = button(x+169,49,"冰川裂谷",()->{
+                var info = live.info;
+                if (info != null && info.riftX() != AtlasProtocol.NO_RIFT) {
+                    scale=32;
+                    centerOn(info.riftX(),info.riftZ());
+                }
+            });
+            riftButton.active = live.info != null && live.info.riftX() != AtlasProtocol.NO_RIFT;
+            button(x+221,40,"返回",this::onClose);
+        }
         releaseTexture();
         if(sampler==null || sampler.isShutdown()) sampler=Executors.newSingleThreadExecutor(job->{
             Thread thread=new Thread(job,"BFW atlas terrain");
@@ -143,6 +180,11 @@ public final class AtlasScreen extends Screen {
         texture=new DynamicTexture(Math.max(1,(width-12)/CELL),Math.max(1,(height-88)/CELL),true);
         texture.setFilter(false,false);
         textureId=minecraft.getTextureManager().register("bfw_atlas",texture);
+        restart(true);
+    }
+    private void centerOn(int x, int z) {
+        centerX = x;
+        centerZ = z;
         restart(true);
     }
     private void releaseTexture() {
@@ -200,23 +242,38 @@ public final class AtlasScreen extends Screen {
     private int wx(int col){return centerX+(col-grid.heights[0].length/2)*scale;}
     private int wz(int r){return centerZ+(r-grid.heights.length/2)*scale;}
     private void sampleGrid(Grid target,int originX,int originZ,int step, RandomState state, AtlasBiomes lookup, AtlasSampleCache<AtlasSurface> currentCache) {
-        var bounds=LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth());
+        var bounds=live == null ? LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth()) : null;
         AtlasSampleCache.Sampler<AtlasSurface> source=(x,z)->AtlasSurface.sample(generator,bounds,state,lookup,x,z);
         int[][] values=target.heights;
+        int[] points = new int[AtlasProtocol.LIMIT*2];
         try {
             for(int spacing=8;spacing>0;spacing/=2) {
                 for(int r=0;r<values.length;r+=spacing) {
+                    if (live != null) {
+                        int count=0;
+                        for (int c=0; c<values[r].length; c+=spacing) {
+                            if (spacing<8 && r%(spacing*2)==0 && c%(spacing*2)==0) continue;
+                            int x=originX+c*step, z=originZ+r*step;
+                            if (currentCache.peek(x,z) != null) continue;
+                            points[count++]=x;
+                            points[count++]=z;
+                            if (count == points.length) { live.fetch(points,count,currentCache); count=0; }
+                        }
+                        if (count>0) live.fetch(points,count,currentCache);
+                    }
                     for(int c=0;c<values[r].length;c+=spacing) {
                         if(Thread.currentThread().isInterrupted()) return;
                         if(spacing<8 && r%(spacing*2)==0 && c%(spacing*2)==0) continue;
                         int x=originX+c*step, z=originZ+r*step;
-                        var sample=currentCache.get(x,z,source);
+                        var sample=live == null ? currentCache.get(x,z,source) : currentCache.peek(x,z);
                         target.samples[r][c]=sample;
                         values[r][c]=sample.floor();
                     }
                     target.readyRows++;
                 }
             }
+        } catch(InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch(RuntimeException e) {
             com.mojang.logging.LogUtils.getLogger().error("Could not sample the spawn atlas",e);
             target.failed=true;
@@ -227,6 +284,8 @@ public final class AtlasScreen extends Screen {
         return paintedRows+ahead<grid.readyRows;
     }
     @Override public void tick() {
+        if (live != null && (minecraft.level != live.level || minecraft.player == null)) { minecraft.setScreen(null); return; }
+        if (riftButton != null) riftButton.active = live.info != null && live.info.riftX() != AtlasProtocol.NO_RIFT;
         if(stride==0 || texture==null || !rowReady()) return;
         long until=System.nanoTime()+7_000_000;
         int cols=grid.heights[0].length;
@@ -235,7 +294,7 @@ public final class AtlasScreen extends Screen {
             int west=AtlasRelief.mapHeight(grid.heights,Math.max(0,column-stride),row,stride,scale);
             int north=AtlasRelief.mapHeight(grid.heights,column,Math.max(0,row-stride),stride,scale);
             AtlasSurface sample=grid.samples[row][column];
-            int argb=relief.color(wx(column),wz(row),h,west,north,scale*stride,layer,sample.biome(),
+            int argb=AtlasRelief.color(live == null ? generator.getSeaLevel() : live.info.sea(),wx(column),wz(row),h,west,north,scale*stride,layer,sample.biome(),
                     sample.floor(),sample.y(),sample.wet(),sample.temperature());
             int abgr=Integer.reverseBytes(argb)>>>8 | 0xff000000;
             texture.getPixels().fillRect(column,row,Math.min(stride,cols-column),Math.min(stride,grid.heights.length-row),abgr);
@@ -252,9 +311,9 @@ public final class AtlasScreen extends Screen {
         int x=wx(c),z=wz(r);
         if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);restart(true);return true;}
         AtlasSurface sample=grid.samples[r][c];
-        if(sample==null) { detail="此处正在采样"; confirm.active=false; return true; }
-        selectedX=x;selectedZ=z;confirm.active=!sample.wet() && sample.floor()>=generator.getMinY();
-        detail="已选 X "+x+"  Z "+z+"  Y "+sample.y()+"  "+(biomes.estimated()?"≈ ":"")+biomeName(sample)+(sample.wet()?"  水域":"");
+        if(sample==null) { detail="此处正在采样"; if(confirm!=null) confirm.active=false; return true; }
+        selectedX=x;selectedZ=z;if(confirm!=null) confirm.active=!sample.wet() && sample.floor()>=generator.getMinY();
+        detail="已选 X "+x+"  Z "+z+"  Y "+sample.y()+"  "+(live==null && biomes.estimated()?"≈ ":"")+biomeName(sample)+(sample.wet()?"  水域":"");
         return true;
     }
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
@@ -264,10 +323,20 @@ public final class AtlasScreen extends Screen {
             int x=6+CELL*((selectedX-centerX)/(scale)+grid.heights[0].length/2), y=44+CELL*((selectedZ-centerZ)/(scale)+grid.heights.length/2);
             if(x>=6 && x<width-6 && y>=44 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
         }
+        if (live != null && minecraft.player != null) {
+            int px=minecraft.player.getBlockX(), pz=minecraft.player.getBlockZ();
+            int x=6+(int)Math.floor((px-(double)wx(0))*CELL/scale)+CELL/2;
+            int z=44+(int)Math.floor((pz-(double)wz(0))*CELL/scale)+CELL/2;
+            if (x>=6 && x<6+CELL*grid.heights[0].length && z>=44 && z<44+CELL*grid.heights.length) {
+                g.fill(x-4,z-1,x+5,z+2,0xff241811); g.fill(x-1,z-4,x+2,z+5,0xff241811);
+                g.fill(x-3,z,x+4,z+1,0xffffbd3c); g.fill(x,z-3,x+1,z+4,0xffffbd3c);
+            }
+            g.drawCenteredString(font,"我的位置  X "+px+"  Z "+pz+"   "+live.level.dimension().location(),width/2,26,0xffffce70);
+        }
         String legend=switch(layer){
             case TERRAIN -> "地形 · 分层高程：青浅海 / 深蓝海盆 / 绿低地 / 棕台地 / 灰岩壁 / 白雪线";
             case TEMPERATURE -> "地表温度 · 蓝冷 / 橙暖";
-            case BIOMES -> (biomes.estimated()?"群系估算":"群系")+" · "+biomes.path()+" · 移动指针看名称";
+            case BIOMES -> (live==null && biomes.estimated()?"群系估算":"群系")+" · "+(live==null ? biomes.path() : "世界")+" · 移动指针看名称";
         };
         g.drawCenteredString(font,legend+"   每格 "+(scale)+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
         String footer=detail.isEmpty()?"左键查看地表 · 右键移到此处":detail;
@@ -280,11 +349,12 @@ public final class AtlasScreen extends Screen {
                 hoverX=x;hoverY=y;hoverZ=z;
             }
             if(layer==AtlasRelief.Layer.TEMPERATURE) {
-                String reference=AtlasSettings.active.enabled() && AtlasSettings.active.singleContinent()
-                        ? String.format(java.util.Locale.ROOT,"  纬度基准 %+.2f",SingleContinent.latitude(z,AtlasSettings.active.poleDistance())) : "";
+                int pole=live!=null ? live.info.pole() : (AtlasSettings.active.rift()==null ? 0 : AtlasSettings.active.poleDistance());
+                String reference=pole>0
+                        ? String.format(java.util.Locale.ROOT,"  纬度基准 %+.2f",SingleContinent.latitude(z,pole)) : "";
                 footer=String.format(java.util.Locale.ROOT,"X %d  Z %d  Y %d  地表温度 %+.2f%s",
                         x,z,y,grid.samples[r][c].temperature(),reference);
-            } else footer="指针 X "+x+" Z "+z+" Y "+y+"  "+(biomes.estimated()?"≈ ":"")+hoverName;
+            } else footer="指针 X "+x+" Z "+z+" Y "+y+"  "+(live==null && biomes.estimated()?"≈ ":"")+hoverName;
         }
         g.drawCenteredString(font,footer,width/2,height-38,-1);
     }

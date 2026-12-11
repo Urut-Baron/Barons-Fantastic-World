@@ -1,0 +1,66 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.biome.Biome;
+import net.neoforged.neoforge.network.PacketDistributor;
+import java.util.Arrays;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
+
+final class LiveAtlas {
+    private static final AtomicLong next = new AtomicLong();
+    final ClientLevel level;
+    private final Registry<Biome> biomes;
+    private final WorldAtlasSource local;
+    volatile AtlasProtocol.Result info;
+
+    LiveAtlas(ClientLevel level) {
+        this.level = level;
+        var integrated = Minecraft.getInstance().getSingleplayerServer();
+        var dimension = integrated == null ? null : integrated.getLevel(level.dimension());
+        local = dimension == null ? null : WorldAtlasSource.open(dimension);
+        if (local != null) info = local.result(0,new int[0]);
+        biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
+    }
+    void fetch(int[] points,int length,AtlasSampleCache<AtlasSurface> cache) throws InterruptedException {
+        // 单人暂停时仍要能打开地图，所以直接在采样线程读当前世界的生成器。
+        if (local != null) {
+            for (int i=0; i<length; i+=2) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                cache.put(points[i],points[i+1],local.sample(points[i],points[i+1]));
+            }
+            return;
+        }
+        var coordinates = Arrays.copyOf(points,length);
+        var mc = Minecraft.getInstance();
+        for (int attempt=0; attempt<30; attempt++) {
+            long id = next.incrementAndGet();
+            var pending = new CompletableFuture<AtlasProtocol.Result>();
+            AtlasProtocol.replies.put(id,pending);
+            AtlasProtocol.Result result;
+            try {
+                mc.execute(() -> {
+                    if (AtlasProtocol.replies.get(id) != pending) return;
+                    if (mc.level != level || mc.getConnection() == null) { pending.cancel(false); return; }
+                    PacketDistributor.sendToServer(new AtlasProtocol.Query(id,level.dimension().location(),coordinates));
+                });
+                result = pending.get(60,TimeUnit.SECONDS);
+            } catch (ExecutionException | TimeoutException e) {
+                throw new IllegalStateException("Atlas request failed",e);
+            } finally { AtlasProtocol.replies.remove(id); }
+            if (result.status() == AtlasProtocol.BUSY) { Thread.sleep(200); continue; }
+            int[] data = result.columns();
+            if (result.status() != AtlasProtocol.OK || data.length != length/2*5) throw new IllegalStateException("Invalid atlas reply");
+            for (int i=0,j=0; i<length; i+=2,j+=5) {
+                var biome = biomes.getHolder(data[j+3]).orElseThrow();
+                cache.put(points[i],points[i+1],new AtlasSurface(data[j],data[j+1],data[j+2]!=0,biome,Float.intBitsToFloat(data[j+4])));
+            }
+            info = result;
+            return;
+        }
+        throw new IllegalStateException("Atlas server busy");
+    }
+}

@@ -7,7 +7,7 @@ import net.minecraft.world.level.levelgen.*;
 
 /** 出生地图和服务端对照探针共用同一地表坐标，以免悬停与选点取到不同海拔的群系。 */
 record AtlasSurface(int floor, int y, boolean wet, Holder<Biome> biome, double temperature) {
-    static AtlasSurface sample(NoiseBasedChunkGenerator generator, LevelHeightAccessor bounds,
+    static AtlasSurface sample(net.minecraft.world.level.chunk.ChunkGenerator generator, LevelHeightAccessor bounds,
                                RandomState state, AtlasBiomes lookup, int x, int z) {
         var blocks=generator.getBaseColumn(x,z,bounds,state);
         int bottom=bounds.getMinBuildHeight(), top=bounds.getMaxBuildHeight()-1;

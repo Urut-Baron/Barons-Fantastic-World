@@ -13,6 +13,7 @@ public final class BaronsFantasticWorld {
 
     public BaronsFantasticWorld(IEventBus modBus) {
         AtlasSettings.preview();
+        modBus.addListener(AtlasProtocol::register);
         DeferredRegister<MapCodec<? extends DensityFunction>> types =
                 DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, ID);
         types.register("rift_profile", () -> RiftProfileDensity.CODEC.codec());
@@ -30,10 +31,14 @@ public final class BaronsFantasticWorld {
         modifiers.register("icecrown_cap", () -> IcecrownCap.Modifier.CODEC);
         modifiers.register(modBus);
         var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
-        bus.addListener((net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) -> AtlasSettings.start(event.getServer()));
+        bus.addListener((net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) -> {
+            AtlasSettings.start(event.getServer());
+            AtlasProtocol.start();
+        });
         bus.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {
             AtlasSettings.active = AtlasSettings.DEFAULT;
             AtlasSpawn.clear();
+            AtlasProtocol.stop();
         });
         bus.addListener(AtlasExport::renderIfRequested);
         bus.addListener(AtlasExport::probeHeightsIfRequested);

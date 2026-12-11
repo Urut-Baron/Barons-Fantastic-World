@@ -107,7 +107,7 @@ final class AtlasRelief {
         return 0x1c3a52;
     }
 
-    int color(int x, int z, int h, int west, int north, int scale, Layer layer, net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> holder,
+    static int color(int sea, int x, int z, int h, int west, int north, int scale, Layer layer, net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> holder,
               int floor, int surfaceY, boolean wet, double surfaceTemperature) {
         // 坡面光照：西、北两个方向的邻接高度差合成一个大致的"西北向光"，用 tanh 压住极端值。
         // 系数从 0.24 提到 0.42，让山脊和谷地在缩略图上也能看出立体感；但上限仍是 ±42%，不会过曝。
