@@ -8,7 +8,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.*;
 
 record WorldAtlasSource(ChunkGenerator generator, LevelHeightAccessor bounds, RandomState state,
-                        AtlasBiomes biomes, int pole, IcecrownRift rift) {
+                        AtlasBiomes biomes, int pole, boolean fixedPoles, IcecrownRift rift) {
     static WorldAtlasSource open(ServerLevel level) {
         var chunks = level.getChunkSource();
         var generator = chunks.getGenerator();
@@ -19,11 +19,11 @@ record WorldAtlasSource(ChunkGenerator generator, LevelHeightAccessor bounds, Ra
         var rift = level.dimension() == Level.OVERWORLD && generator instanceof NoiseBasedChunkGenerator noise
                 && noise.stable(NoiseGeneratorSettings.OVERWORLD) ? settings.rift() : null;
         return new WorldAtlasSource(generator,LevelHeightAccessor.create(level.getMinBuildHeight(),level.getHeight()),
-                state,biomes,rift == null ? 0 : settings.poleDistance(),rift);
+                state,biomes,rift == null ? 0 : settings.poleDistance(),rift != null && settings.fixedPoles(),rift);
     }
     AtlasSurface sample(int x,int z) { return AtlasSurface.sample(generator,bounds,state,biomes,x,z); }
     AtlasProtocol.Result result(long id, int[] columns) {
-        return new AtlasProtocol.Result(id, AtlasProtocol.OK, generator.getSeaLevel(), pole,
+        return new AtlasProtocol.Result(id, AtlasProtocol.OK, generator.getSeaLevel(), pole, fixedPoles,
                 rift == null ? AtlasProtocol.NO_RIFT : rift.x(), rift == null ? 0 : rift.z(), columns);
     }
 }

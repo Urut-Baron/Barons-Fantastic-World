@@ -25,18 +25,18 @@ final class AtlasProtocol {
             b -> new Query(b.readLong(),b.readResourceLocation(),b.readVarIntArray(LIMIT*2)));
         public Type<Query> type() { return TYPE; }
     }
-    record Result(long id,int status,int sea,int pole,int riftX,int riftZ,int[] columns) implements CustomPacketPayload {
+    record Result(long id,int status,int sea,int pole,boolean fixedPoles,int riftX,int riftZ,int[] columns) implements CustomPacketPayload {
         static final Type<Result> TYPE = new Type<>(AtlasProtocol.id("atlas_result"));
         static final StreamCodec<RegistryFriendlyByteBuf,Result> CODEC = StreamCodec.of(
-            (b,r) -> { b.writeLong(r.id); b.writeByte(r.status); b.writeInt(r.sea); b.writeInt(r.pole);
+            (b,r) -> { b.writeLong(r.id); b.writeByte(r.status); b.writeInt(r.sea); b.writeInt(r.pole); b.writeBoolean(r.fixedPoles);
                 b.writeInt(r.riftX); b.writeInt(r.riftZ); b.writeVarIntArray(r.columns); },
-            b -> new Result(b.readLong(),b.readByte(),b.readInt(),b.readInt(),b.readInt(),b.readInt(),b.readVarIntArray(LIMIT*5)));
+            b -> new Result(b.readLong(),b.readByte(),b.readInt(),b.readInt(),b.readBoolean(),b.readInt(),b.readInt(),b.readVarIntArray(LIMIT*5)));
         public Type<Result> type() { return TYPE; }
-        static Result status(long id,int value) { return new Result(id,value,0,0,NO_RIFT,0,new int[0]); }
+        static Result status(long id,int value) { return new Result(id,value,0,0,false,NO_RIFT,0,new int[0]); }
     }
     private static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,name); }
     static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("1").optional();
+        var registrar = event.registrar("2").optional();
         registrar.playToServer(Query.TYPE,Query.CODEC,AtlasProtocol::serve);
         registrar.playToClient(Result.TYPE,Result.CODEC,(result,ctx) -> {
             var reply = replies.get(result.id);

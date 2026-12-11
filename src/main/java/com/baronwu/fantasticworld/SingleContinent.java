@@ -29,14 +29,21 @@ final class SingleContinent {
 
     private static double smooth(double t) { return t*t*(3-2*t); }
 
-    static double latitude(int z,int poleDistance) {
-        return .88*Math.cos(Math.PI*((double)z/poleDistance));
+    static double latitude(int z, int poleDistance, boolean fixedPoles) {
+        double fraction = Math.abs((double) z) / poleDistance;
+        return .88 * Math.cos(Math.PI * (fixedPoles ? Math.min(fraction, 1) : fraction));
     }
 
-    static double temperature(int z,int y,int poleDistance,double regional,double coldWeight) {
+    static double temperature(int z,int y,int poleDistance,double regional,double coldWeight,boolean fixedPoles) {
         double local=.15*Math.clamp(regional,-1,1);
         double cooling=.0028*Math.max(0,y-110);
-        return Math.clamp(latitude(z,poleDistance)+local-cooling-.55*Math.log(coldWeight)/Math.log(2),-1.65,1.4);
+        double adjustment = -.55 * Math.log(coldWeight) / Math.log(2);
+        if (fixedPoles && adjustment > 0) {
+            // 仅在最后四分之一段纬度逐渐收回增温，让最低寒冷权重下的两极也能选到冰雪群系。
+            double remaining = 1 - Math.abs((double) z) / poleDistance;
+            adjustment *= smooth(Math.clamp(4 * remaining, 0, 1));
+        }
+        return Math.clamp(latitude(z,poleDistance,fixedPoles)+local-cooling+adjustment,-1.65,1.4);
     }
 
     private SingleContinent() {}

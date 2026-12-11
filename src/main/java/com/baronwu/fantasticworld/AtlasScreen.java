@@ -51,7 +51,7 @@ public final class AtlasScreen extends Screen {
     private AtlasRelief.Layer layer = AtlasRelief.Layer.TERRAIN;
     private int selectedX,selectedZ;
     private String detail="";
-    private Button confirm, riftButton;
+    private Button confirm, riftButton, northButton, southButton;
     private int hoverX=Integer.MIN_VALUE, hoverY, hoverZ;
     private String hoverName="";
 
@@ -143,7 +143,25 @@ public final class AtlasScreen extends Screen {
         weight.active=AtlasSettings.active.enabled();
         addRenderableWidget(weight);
     }
+    private int poleDistance() {
+        if (live != null) return live.info == null ? 0 : live.info.pole();
+        var settings = AtlasSettings.active;
+        return settings.rift() != null && generator.stable(NoiseGeneratorSettings.OVERWORLD) ? settings.poleDistance() : 0;
+    }
+    private boolean hasFixedPoles() {
+        return poleDistance() > 0 && (live == null ? AtlasSettings.active.fixedPoles() : live.info.fixedPoles());
+    }
+    private Button poleButton(int x, String label, int sign) {
+        var button = addRenderableWidget(Button.builder(Component.literal(label), b -> {
+            layer = AtlasRelief.Layer.TEMPERATURE;
+            centerOn(0, sign * poleDistance());
+        }).bounds(x,21,34,18).build());
+        button.visible = hasFixedPoles();
+        return button;
+    }
     @Override protected void init() {
+        northButton = poleButton(6,"北极",-1);
+        southButton = poleButton(width-40,"南极",1);
         if (live == null) addClimateSlider();
         int x = width/2 - (live == null ? 150 : 130);
         button(x,42,"图层",()->{layer=AtlasRelief.Layer.values()[(layer.ordinal()+1)%AtlasRelief.Layer.values().length]; restart(false);});
@@ -285,6 +303,7 @@ public final class AtlasScreen extends Screen {
     }
     @Override public void tick() {
         if (live != null && (minecraft.level != live.level || minecraft.player == null)) { minecraft.setScreen(null); return; }
+        northButton.visible = southButton.visible = hasFixedPoles();
         if (riftButton != null) riftButton.active = live.info != null && live.info.riftX() != AtlasProtocol.NO_RIFT;
         if(stride==0 || texture==null || !rowReady()) return;
         long until=System.nanoTime()+7_000_000;
@@ -319,6 +338,11 @@ public final class AtlasScreen extends Screen {
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
         g.fill(0,0,width,height,0xff152328);
         if(textureId!=null) g.blit(textureId,6,44,CELL*grid.heights[0].length,CELL*grid.heights.length,0f,0f,grid.heights[0].length,grid.heights.length,grid.heights[0].length,grid.heights.length);
+        if (textureId != null && hasFixedPoles()) {
+            int pole = poleDistance();
+            drawPole(g, -pole, "北极");
+            drawPole(g, pole, "南极");
+        }
         if(!detail.isEmpty()){
             int x=6+CELL*((selectedX-centerX)/(scale)+grid.heights[0].length/2), y=44+CELL*((selectedZ-centerZ)/(scale)+grid.heights.length/2);
             if(x>=6 && x<width-6 && y>=44 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
@@ -349,14 +373,23 @@ public final class AtlasScreen extends Screen {
                 hoverX=x;hoverY=y;hoverZ=z;
             }
             if(layer==AtlasRelief.Layer.TEMPERATURE) {
-                int pole=live!=null ? live.info.pole() : (AtlasSettings.active.rift()==null ? 0 : AtlasSettings.active.poleDistance());
+                int pole=poleDistance();
                 String reference=pole>0
-                        ? String.format(java.util.Locale.ROOT,"  纬度基准 %+.2f",SingleContinent.latitude(z,pole)) : "";
+                        ? String.format(java.util.Locale.ROOT,"  纬度基准 %+.2f",SingleContinent.latitude(z,pole,hasFixedPoles())) : "";
                 footer=String.format(java.util.Locale.ROOT,"X %d  Z %d  Y %d  地表温度 %+.2f%s",
                         x,z,y,grid.samples[r][c].temperature(),reference);
             } else footer="指针 X "+x+" Z "+z+" Y "+y+"  "+(live==null && biomes.estimated()?"≈ ":"")+hoverName;
         }
         g.drawCenteredString(font,footer,width/2,height-38,-1);
+    }
+    private void drawPole(GuiGraphics g, int poleZ, String name) {
+        int x = 6 + (int)Math.floor(-(double)wx(0) * CELL / scale) + CELL / 2;
+        int y = 44 + (int)Math.floor((poleZ - (double)wz(0)) * CELL / scale) + CELL / 2;
+        if (x < 10 || x + 6 + font.width(name) >= 6 + CELL * grid.heights[0].length
+                || y < 50 || y + 5 >= 44 + CELL * grid.heights.length) return;
+        g.fill(x-2,y-2,x+3,y+3,0xff163044);
+        g.fill(x-1,y-1,x+2,y+2,0xffaefaff);
+        g.drawString(font,name,x+5,y-4,0xffd7fcff);
     }
     @Override public void onClose(){minecraft.setScreen(parent);}
 }
