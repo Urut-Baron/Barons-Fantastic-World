@@ -5,7 +5,7 @@
     "slot": 0,
     "argument": {
       "type": "barons_fantastic_world:atlas_field",
-      "channel": 3,
+      "channel": 4,
       "base": {
         "type": "barons_fantastic_world:regional_rift",
         "weight": true,

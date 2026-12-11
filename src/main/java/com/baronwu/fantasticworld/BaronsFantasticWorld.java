@@ -23,6 +23,12 @@ public final class BaronsFantasticWorld {
         types.register("summit_relief", () -> SummitRelief.CODEC.codec());
         types.register("strata", () -> Strata.CODEC.codec());
         types.register(modBus);
+        var features = DeferredRegister.create(Registries.FEATURE, ID);
+        features.register("icecrown_cap", IcecrownCap::new);
+        features.register(modBus);
+        var modifiers = DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, ID);
+        modifiers.register("icecrown_cap", () -> IcecrownCap.Modifier.CODEC);
+        modifiers.register(modBus);
         var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
         bus.addListener((net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) -> AtlasSettings.start(event.getServer()));
         bus.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {

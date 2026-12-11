@@ -25,6 +25,12 @@ public record RegionalRift(DensityFunction layout, DensityFunction detail, Densi
 
     @Override public double compute(FunctionContext point) {
         int blockX = point.blockX(), blockZ = point.blockZ();
+        var icecrown = AtlasSettings.active.rift();
+        if (icecrown != null) {
+            double influence = icecrown.weight(blockX,blockZ);
+            if (weight || influence == 0) return influence;
+            return icecrown.height(blockX,blockZ,meander.compute(point),detail.compute(point),spur.compute(point));
+        }
         double x = blockX, z = blockZ;
         boolean regional = AtlasSettings.active.enabled() && AtlasSettings.active.regionalContinents();
         if (regional) {

@@ -8,7 +8,7 @@ import net.minecraft.world.level.levelgen.DensityFunctions;
 
 public record AtlasField(int channel, DensityFunction base, DensityFunction islands, DensityFunction regional) implements DensityFunction {
     public static final KeyDispatchDataCodec<AtlasField> CODEC = KeyDispatchDataCodec.of(
-        RecordCodecBuilder.mapCodec(i -> i.group(Codec.intRange(0,3).fieldOf("channel").forGetter(AtlasField::channel),
+        RecordCodecBuilder.mapCodec(i -> i.group(Codec.intRange(0,4).fieldOf("channel").forGetter(AtlasField::channel),
             DensityFunction.HOLDER_HELPER_CODEC.fieldOf("base").forGetter(AtlasField::base),
             DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("islands", DensityFunctions.zero()).forGetter(AtlasField::islands),
             DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("regional", DensityFunctions.zero()).forGetter(AtlasField::regional)
@@ -16,10 +16,13 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
 
     @Override public double compute(FunctionContext p) {
         var s = AtlasSettings.active;
-        if (channel == 3) {
+        if (channel == 4 && s.rift() != null) return base.compute(p);
+        if (channel == 3 || channel == 4) {
+            double mountain = channel == 3 && s.rift() != null ? 1-s.rift().weight(p.blockX(),p.blockZ()) : 1;
+            if (mountain == 0) return 0;
             // 关闭自定义大陆布局时仍需保护原版海洋；两种布局都从群系所用的大陆度取值。
             double factor = landFraction(islands, p);
-            return factor == 0.0 ? 0.0 : factor * base.compute(p);
+            return factor == 0.0 ? 0.0 : mountain * factor * base.compute(p);
         }
         if (!s.enabled()) return base.compute(p);
         double scale = channel == 0 ? s.continentSize() : s.biomeSize();
