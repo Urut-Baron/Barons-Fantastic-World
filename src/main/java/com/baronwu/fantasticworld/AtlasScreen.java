@@ -24,6 +24,11 @@ public final class AtlasScreen extends Screen {
     private static final int CELL = 8;
     private final Screen parent;
     private final LiveAtlas live;
+    private final AtlasWrap previewWrap;
+    private double panStartX, panStartY;
+    private int panCenterX, panCenterZ;
+    private boolean panning, dragged;
+    private long nextPanUpdate;
     private final NoiseBasedChunkGenerator generator;
     // alpha.13: 这三个不再是 final —— 拖动寒冷权重后必须整个重建，
     // 否则噪声路由里的缓存会让预览停留在旧气候上（调回默认值也不恢复）。
@@ -92,6 +97,7 @@ public final class AtlasScreen extends Screen {
     private AtlasScreen(CreateWorldScreen parent,NoiseBasedChunkGenerator g) {
         super(Component.literal("出生地图"));
         this.parent=parent; generator=g; live=null;
+        previewWrap = AtlasWrap.read(parent, net.minecraft.world.level.Level.OVERWORLD);
         var ctx=((CreateWorldScreen)parent).getUiState().getSettings();
         seed=WorldOptions.parseSeed(((CreateWorldScreen)parent).getUiState().getSeed()).orElse(ctx.options().seed());
         AtlasSettings.active=AtlasSettings.forSeed(seed);
@@ -101,6 +107,7 @@ public final class AtlasScreen extends Screen {
         super(Component.literal("世界地图"));
         this.parent = parent;
         live = new LiveAtlas(mc.level);
+        previewWrap = AtlasWrap.OPEN;
         generator = null;
         seed = 0;
         centerX = mc.player.getBlockX();
@@ -200,6 +207,9 @@ public final class AtlasScreen extends Screen {
         textureId=minecraft.getTextureManager().register("bfw_atlas",texture);
         restart(true);
     }
+    private AtlasWrap wrap() {
+        return live != null && live.info != null ? live.info.wrap() : previewWrap;
+    }
     private void centerOn(int x, int z) {
         centerX = x;
         centerZ = z;
@@ -240,11 +250,13 @@ public final class AtlasScreen extends Screen {
         if(drawnScale>0) {
             for(int z=0;z<h;z++) for(int x=0;x<w;x++) old[z*w+x]=pixels.getPixelRGBA(x,z);
         }
+        int projectedX=wrap().x().near(originX,drawnOriginX);
+        int projectedZ=wrap().z().near(originZ,drawnOriginZ);
         for(int z=0;z<h;z++) for(int x=0;x<w;x++) {
             int color=0xff282315;
             if(drawnScale>0) {
-                int u=Math.floorDiv(originX+x*step-drawnOriginX,drawnScale);
-                int v=Math.floorDiv(originZ+z*step-drawnOriginZ,drawnScale);
+                int u=Math.floorDiv(projectedX+x*step-drawnOriginX,drawnScale);
+                int v=Math.floorDiv(projectedZ+z*step-drawnOriginZ,drawnScale);
                 if(u>=0 && u<w && v>=0 && v<h) color=old[v*w+u];
             }
             pixels.setPixelRGBA(x,z,color);
@@ -265,13 +277,16 @@ public final class AtlasScreen extends Screen {
         int[][] values=target.heights;
         int[] points = new int[AtlasProtocol.LIMIT*2];
         try {
+            // alpha.39: 远程先读取服务器范围，否则第一批样本会以界外坐标进入缓存。
+            if (live != null && live.info == null) live.fetch(points,0,currentCache);
+            var topology = wrap();
             for(int spacing=8;spacing>0;spacing/=2) {
                 for(int r=0;r<values.length;r+=spacing) {
                     if (live != null) {
                         int count=0;
                         for (int c=0; c<values[r].length; c+=spacing) {
                             if (spacing<8 && r%(spacing*2)==0 && c%(spacing*2)==0) continue;
-                            int x=originX+c*step, z=originZ+r*step;
+                            int x=topology.x().canonical(originX+c*step), z=topology.z().canonical(originZ+r*step);
                             if (currentCache.peek(x,z) != null) continue;
                             points[count++]=x;
                             points[count++]=z;
@@ -282,7 +297,7 @@ public final class AtlasScreen extends Screen {
                     for(int c=0;c<values[r].length;c+=spacing) {
                         if(Thread.currentThread().isInterrupted()) return;
                         if(spacing<8 && r%(spacing*2)==0 && c%(spacing*2)==0) continue;
-                        int x=originX+c*step, z=originZ+r*step;
+                        int x=topology.x().canonical(originX+c*step), z=topology.z().canonical(originZ+r*step);
                         var sample=live == null ? currentCache.get(x,z,source) : currentCache.peek(x,z);
                         target.samples[r][c]=sample;
                         values[r][c]=sample.floor();
@@ -313,7 +328,7 @@ public final class AtlasScreen extends Screen {
             int west=AtlasRelief.mapHeight(grid.heights,Math.max(0,column-stride),row,stride,scale);
             int north=AtlasRelief.mapHeight(grid.heights,column,Math.max(0,row-stride),stride,scale);
             AtlasSurface sample=grid.samples[row][column];
-            int argb=AtlasRelief.color(live == null ? generator.getSeaLevel() : live.info.sea(),wx(column),wz(row),h,west,north,scale*stride,layer,sample.biome(),
+            int argb=AtlasRelief.color(live == null ? generator.getSeaLevel() : live.info.sea(),wrap().x().canonical(wx(column)),wrap().z().canonical(wz(row)),h,west,north,scale*stride,layer,sample.biome(),
                     sample.floor(),sample.y(),sample.wet(),sample.temperature());
             int abgr=Integer.reverseBytes(argb)>>>8 | 0xff000000;
             texture.getPixels().fillRect(column,row,Math.min(stride,cols-column),Math.min(stride,grid.heights.length-row),abgr);
@@ -327,12 +342,37 @@ public final class AtlasScreen extends Screen {
         if(super.mouseClicked(mx,my,key)) return true;
         int c=(int)(mx-6)/CELL,r=(int)(my-44)/CELL;
         if(mx<6 || my<44 || r>=grid.heights.length || c>=grid.heights[0].length || key!=0 && key!=1)return false;
-        int x=wx(c),z=wz(r);
-        if(key==1){centerX=Math.clamp(x,-29000000,29000000);centerZ=Math.clamp(z,-29000000,29000000);restart(true);return true;}
+        int x=wrap().x().canonical(wx(c)),z=wrap().z().canonical(wz(r));
+        if (key==1) {
+            panning=true; dragged=false; nextPanUpdate=0;
+            panStartX=mx; panStartY=my; panCenterX=centerX; panCenterZ=centerZ;
+            return true;
+        }
         AtlasSurface sample=grid.samples[r][c];
         if(sample==null) { detail="此处正在采样"; if(confirm!=null) confirm.active=false; return true; }
         selectedX=x;selectedZ=z;if(confirm!=null) confirm.active=!sample.wet() && sample.floor()>=generator.getMinY();
         detail="已选 X "+x+"  Z "+z+"  Y "+sample.y()+"  "+(live==null && biomes.estimated()?"≈ ":"")+biomeName(sample)+(sample.wet()?"  水域":"");
+        return true;
+    }
+    private void panTo(int x, int z) {
+        int nextX = Math.clamp(wrap().x().canonical(x),-29000000,29000000);
+        int nextZ = Math.clamp(wrap().z().canonical(z),-29000000,29000000);
+        if (nextX!=centerX || nextZ!=centerZ) centerOn(nextX,nextZ);
+    }
+    @Override public boolean mouseDragged(double mx,double my,int key,double dx,double dy) {
+        if (!panning || key!=1) return super.mouseDragged(mx,my,key,dx,dy);
+        if (Math.hypot(mx-panStartX,my-panStartY)>=3) dragged=true;
+        if (dragged && System.nanoTime()>=nextPanUpdate) {
+            panTo(panCenterX-(int)Math.round((mx-panStartX)*scale/CELL),panCenterZ-(int)Math.round((my-panStartY)*scale/CELL));
+            nextPanUpdate=System.nanoTime()+100_000_000L;
+        }
+        return true;
+    }
+    @Override public boolean mouseReleased(double mx,double my,int key) {
+        if (!panning || key!=1) return super.mouseReleased(mx,my,key);
+        panning=false;
+        if (dragged) panTo(panCenterX-(int)Math.round((mx-panStartX)*scale/CELL),panCenterZ-(int)Math.round((my-panStartY)*scale/CELL));
+        else panTo(wx((int)(panStartX-6)/CELL),wz((int)(panStartY-44)/CELL));
         return true;
     }
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
@@ -344,18 +384,18 @@ public final class AtlasScreen extends Screen {
             drawPole(g, pole, "南极");
         }
         if(!detail.isEmpty()){
-            int x=6+CELL*((selectedX-centerX)/(scale)+grid.heights[0].length/2), y=44+CELL*((selectedZ-centerZ)/(scale)+grid.heights.length/2);
+            int x=6+CELL*((wrap().x().near(selectedX,centerX)-centerX)/(scale)+grid.heights[0].length/2), y=44+CELL*((wrap().z().near(selectedZ,centerZ)-centerZ)/(scale)+grid.heights.length/2);
             if(x>=6 && x<width-6 && y>=44 && y<height-40){g.fill(x-3,y,x+5,y+2,-1);g.fill(x,y-3,x+2,y+5,-1);}
         }
         if (live != null && minecraft.player != null) {
             int px=minecraft.player.getBlockX(), pz=minecraft.player.getBlockZ();
-            int x=6+(int)Math.floor((px-(double)wx(0))*CELL/scale)+CELL/2;
-            int z=44+(int)Math.floor((pz-(double)wz(0))*CELL/scale)+CELL/2;
+            int x=6+(int)Math.floor((wrap().x().near(px,centerX)-(double)wx(0))*CELL/scale)+CELL/2;
+            int z=44+(int)Math.floor((wrap().z().near(pz,centerZ)-(double)wz(0))*CELL/scale)+CELL/2;
             if (x>=6 && x<6+CELL*grid.heights[0].length && z>=44 && z<44+CELL*grid.heights.length) {
                 g.fill(x-4,z-1,x+5,z+2,0xff241811); g.fill(x-1,z-4,x+2,z+5,0xff241811);
                 g.fill(x-3,z,x+4,z+1,0xffffbd3c); g.fill(x,z-3,x+1,z+4,0xffffbd3c);
             }
-            g.drawCenteredString(font,"我的位置  X "+px+"  Z "+pz+"   "+live.level.dimension().location(),width/2,26,0xffffce70);
+            g.drawCenteredString(font,"我的位置  X "+wrap().x().canonical(px)+"  Z "+wrap().z().canonical(pz)+"   "+live.level.dimension().location(),width/2,26,0xffffce70);
         }
         String legend=switch(layer){
             case TERRAIN -> "地形 · 分层高程：青浅海 / 深蓝海盆 / 绿低地 / 棕台地 / 灰岩壁 / 白雪线";
@@ -363,11 +403,11 @@ public final class AtlasScreen extends Screen {
             case BIOMES -> (live==null && biomes.estimated()?"群系估算":"群系")+" · "+(live==null ? biomes.path() : "世界")+" · 移动指针看名称";
         };
         g.drawCenteredString(font,legend+"   每格 "+(scale)+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
-        String footer=detail.isEmpty()?"左键查看地表 · 右键移到此处":detail;
+        String footer=detail.isEmpty()?"左键查看地表 · 右键定位或拖动":detail;
         int c=Math.floorDiv(mx-6,CELL),r=Math.floorDiv(my-44,CELL);
         if((layer==AtlasRelief.Layer.BIOMES || layer==AtlasRelief.Layer.TEMPERATURE) && stride==0 && c>=0 && r>=0
                 && c<grid.heights[0].length && r<grid.heights.length) {
-            int x=wx(c),z=wz(r),y=grid.samples[r][c].y();
+            int x=wrap().x().canonical(wx(c)),z=wrap().z().canonical(wz(r)),y=grid.samples[r][c].y();
             if(x!=hoverX || y!=hoverY || z!=hoverZ){
                 hoverName=biomeName(grid.samples[r][c]);
                 hoverX=x;hoverY=y;hoverZ=z;
@@ -383,8 +423,8 @@ public final class AtlasScreen extends Screen {
         g.drawCenteredString(font,footer,width/2,height-38,-1);
     }
     private void drawPole(GuiGraphics g, int poleZ, String name) {
-        int x = 6 + (int)Math.floor(-(double)wx(0) * CELL / scale) + CELL / 2;
-        int y = 44 + (int)Math.floor((poleZ - (double)wz(0)) * CELL / scale) + CELL / 2;
+        int x = 6 + (int)Math.floor((wrap().x().near(0,centerX) - (double)wx(0)) * CELL / scale) + CELL / 2;
+        int y = 44 + (int)Math.floor((wrap().z().near(poleZ,centerZ) - (double)wz(0)) * CELL / scale) + CELL / 2;
         if (x < 10 || x + 6 + font.width(name) >= 6 + CELL * grid.heights[0].length
                 || y < 50 || y + 5 >= 44 + CELL * grid.heights.length) return;
         g.fill(x-2,y-2,x+3,y+3,0xff163044);

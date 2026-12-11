@@ -41,11 +41,12 @@ final class AtlasSpawn {
         // alpha.13: 以前只扫选中点所在的那一个区块，且把范围限制在该区块内；
         // 点在区块边界时几乎扫不到格子，结果就是"选了出生点却没有效果"。
         // 现在按区块取列，跨区块也照常检查。
+        var wrap = AtlasWrap.read(event.getServer().getWorldData(), level.dimension());
         for (int radius=0; radius<=24; radius++)
             for (int dz=-radius; dz<=radius; dz++)
                 for (int dx=-radius; dx<=radius; dx++) {
                     if (Math.max(Math.abs(dx),Math.abs(dz)) != radius) continue;
-                    int x = choice.x()+dx, z = choice.z()+dz;
+                    int x = wrap.x().canonical(choice.x()+dx), z = wrap.z().canonical(choice.z()+dz);
                     var chunk = level.getChunk(x >> 4, z >> 4);
                     int y = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z) + 1;
                     var feet = new BlockPos(x,y,z);
