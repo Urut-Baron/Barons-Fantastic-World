@@ -9,7 +9,16 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 final class VoyageProtocol {
     static final int HOLD_TICKS = 40;
-    static final int START = 1, CANCEL = 2, FINISH = 3;
+    static final int START = 1, CANCEL = 2, FINISH = 3, COVERED = 4, ABORT = 5;
+    enum Phase { DEPART, READY, ARRIVED, CANCELLED }
+    static java.util.function.Consumer<Cue> onCue = cue -> {};
+    record Cue(long token, Phase phase, int x, int y, int z) implements CustomPacketPayload {
+        static final Type<Cue> TYPE = new Type<>(id("voyage_scene"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Cue> CODEC = StreamCodec.of(
+                (b,c) -> { b.writeLong(c.token); b.writeEnum(c.phase); b.writeInt(c.x); b.writeInt(c.y); b.writeInt(c.z); },
+                b -> new Cue(b.readLong(),b.readEnum(Phase.class),b.readInt(),b.readInt(),b.readInt()));
+        public Type<Cue> type() { return TYPE; }
+    }
     // 独立服务器不应加载客户端的按键和界面类。
     static volatile Prompt current;
     record Prompt(long token, boolean aboard, String edge, boolean confirmed, int distance) implements CustomPacketPayload {
@@ -33,7 +42,8 @@ final class VoyageProtocol {
         return ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,path);
     }
     static void register(RegisterPayloadHandlersEvent event) {
-        var registrar=event.registrar("1").optional();
+        var registrar=event.registrar("2").optional();
+        registrar.playToClient(Cue.TYPE,Cue.CODEC,(c,ctx) -> onCue.accept(c));
         registrar.playToClient(Prompt.TYPE,Prompt.CODEC,(p,ctx) -> current=p.token==0 ? null : p);
         registrar.playToServer(Hold.TYPE,Hold.CODEC,(h,ctx) -> {
             if(ctx.player() instanceof ServerPlayer p) PlanetTravel.hold(p,h);

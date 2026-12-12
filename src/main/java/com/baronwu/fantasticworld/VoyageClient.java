@@ -30,13 +30,23 @@ public final class VoyageClient {
     };
     @EventBusSubscriber(modid=BaronsFantasticWorld.ID,value=Dist.CLIENT)
     public static final class Registration {
-        @SubscribeEvent public static void register(RegisterKeyMappingsEvent e) { e.register(KEY); }
+        @SubscribeEvent public static void register(RegisterKeyMappingsEvent e) {
+            e.register(KEY);
+            VoyageProtocol.onCue=VoyageScene::receive;
+        }
     }
 
     private static long token;
     private static int ticks, age;
     private static boolean armed;
+    private static long quietUntil;
+    static void justArrived() {
+        // 落点正好也在反向触发区，给玩家留出看清新场景的时间。主动按键仍可立即返航。
+        quietUntil=net.minecraft.Util.getMillis()+10000;
+    }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e) {
+        VoyageScene.restore();
+        quietUntil=0;
         VoyageProtocol.current=null;
         token=0;
         ticks=0;
@@ -79,13 +89,14 @@ public final class VoyageClient {
     @SubscribeEvent public static void render(RenderGuiEvent.Post e) {
         var mc=Minecraft.getInstance();
         var p=VoyageProtocol.current;
-        if(p==null || token!=p.token() || !ready(mc)) return;
+        if(VoyageScene.active() || p==null || token!=p.token() || !ready(mc)) return;
         var edge=Component.translatable("voyage.bfw."+p.edge());
         Component text;
         if(p.confirmed()) {
             text=Component.translatable(p.aboard()?"voyage.bfw.guide":"voyage.bfw.confirmed",edge,p.distance());
         } else {
-            if(age>160 && ticks==0 && !KEY.isDown() && p.distance()>512) return;
+            if(ticks==0 && !KEY.isDown() && (net.minecraft.Util.getMillis()<quietUntil
+                    || (age>160 && p.distance()>512))) return;
             text=KEY.isUnbound() ? Component.translatable("voyage.bfw.unbound") :
                     Component.translatable(p.aboard()?"voyage.bfw.aboard":"voyage.bfw.prompt", KEY.getTranslatedKeyMessage(),edge);
         }

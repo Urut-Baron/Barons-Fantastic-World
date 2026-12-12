@@ -1,6 +1,7 @@
 package com.baronwu.fantasticworld;
 
 import java.util.WeakHashMap;
+import com.baronwu.fantasticworld.VoyageProtocol.Phase;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -23,7 +24,8 @@ final class PlanetTravel {
     private static long sequence;
     private static final class Track {
         double x,z,originX,originZ,best;
-        int waiting, vehicle;
+        int waiting, vehicle, readyTicks;
+        boolean covered;
         long started=-1;
         long token;
         Target destination;
@@ -37,8 +39,14 @@ final class PlanetTravel {
             PacketDistributor.sendToPlayer(player,new VoyageProtocol.Prompt(token,aboard,
                     edge==null?"":edge.getName(),confirmed,Math.max(0,(int)Math.ceil(distance))));
         }
+        void cue(ServerPlayer player,Phase phase) {
+            PacketDistributor.sendToPlayer(player,new VoyageProtocol.Cue(token,phase,0,0,0));
+        }
         void clear(ServerPlayer player) {
             if(token==0) return;
+            if(destination!=null) cue(player,Phase.CANCELLED);
+            readyTicks=0;
+            covered=false;
             token=0;
             edge=null;
             destination=null;
@@ -98,7 +106,12 @@ final class PlanetTravel {
 
     static void hold(ServerPlayer player,VoyageProtocol.Hold packet) {
         var t=tracks.get(player);
-        if(t==null || t.token==0 || packet.token()!=t.token || t.confirmed) return;
+        if(t==null || t.token==0 || packet.token()!=t.token) return;
+        if(t.confirmed) {
+            if(packet.action()==VoyageProtocol.ABORT && t.destination!=null) reset(player);
+            if(packet.action()==VoyageProtocol.COVERED && t.readyTicks>0) t.covered=true;
+            return;
+        }
         switch(packet.action()) {
             case VoyageProtocol.START -> t.started=net.minecraft.Util.getMillis();
             case VoyageProtocol.CANCEL -> t.started=-1;
@@ -130,7 +143,7 @@ final class PlanetTravel {
                 || !player.isAlive() || player.isSleeping()
                 || !(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)
                 || !generator.stable(NoiseGeneratorSettings.OVERWORLD)
-                || !(player.connection.getConnection().isMemoryConnection() || player.connection.hasChannel(VoyageProtocol.Prompt.TYPE))) {
+                || !(player.connection.getConnection().isMemoryConnection() || player.connection.hasChannel(VoyageProtocol.Cue.TYPE))) {
             reset(player);
             return;
         }
@@ -174,13 +187,16 @@ final class PlanetTravel {
         }
         // 导航不等于整船迁移；即使刚确认后登船也不能移走驾驶员。
         if(!outside || !t.confirmed || aboard || remaining>0) return;
-        if(t.waiting>=2400) {
+        if(++t.waiting>=2400 || t.readyTicks>=400) {
             player.displayClientMessage(Component.literal("对岸加载超时，请退回后重试"),true);
             reset(player);
             return;
         }
         // 等候时锁定最初的目标区块，否则持续飞行会不断丢弃快要生成好的落点。
-        if(t.destination==null) t.destination=project(x,z,d);
+        if(t.destination==null) {
+            t.destination=project(x,z,d);
+            t.cue(player,Phase.DEPART);
+        }
         var dest=t.destination;
         int bx=(int)Math.floor(dest.x),bz=(int)Math.floor(dest.z);
         var cp=new ChunkPos(bx>>4,bz>>4);
@@ -189,9 +205,10 @@ final class PlanetTravel {
         // 用短期区块票异步等候，不能在玩家 tick 中同步生成远处的山地。
         chunks.addRegionTicket(TicketType.POST_TELEPORT,cp,1,player.getId());
         var chunk=chunks.getChunkNow(cp.x,cp.z);
-        if(chunk==null) {
-            if(t.waiting++%100==0)player.displayClientMessage(Component.literal("正在加载另一侧地形，退回可取消"),true);
-            return;
+        if(chunk==null) return;
+        // 邻区也要就绪，避免镜头拉高后只看到脚下的一个区块。
+        for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) {
+            if(chunks.getChunkNow(cp.x+dx,cp.z+dz)==null) return;
         }
         int y=1+chunk.getHeight(Heightmap.Types.MOTION_BLOCKING,bx&15,bz&15);
         var floor=new BlockPos(bx,y-1,bz);
@@ -204,6 +221,9 @@ final class PlanetTravel {
             reset(player);
             return;
         }
+        // 不用固定延时猜测客户端的帧率。收到遮罩回执后仍在本 tick 重新检查落点与乘坐状态。
+        if(t.readyTicks++==0) t.cue(player,Phase.READY);
+        if(!t.covered) return;
         double landing=player.getAbilities().flying || player.isFallFlying()?Math.max(y,player.getY()):y;
         double tx=bx+.5,tz=Math.clamp(bz+.5,-d+.5,d-.5);
         var speed=player.getDeltaMovement();
@@ -211,6 +231,8 @@ final class PlanetTravel {
         player.fallDistance=0;
         player.setDeltaMovement(dest.pole?speed.multiply(-1,1,-1):speed);
         player.hurtMarked=true;
+        PacketDistributor.sendToPlayer(player,new VoyageProtocol.Cue(t.token,Phase.ARRIVED,bx,y-1,bz));
+        t.destination=null;
         reset(player);
     }
     private PlanetTravel(){}
