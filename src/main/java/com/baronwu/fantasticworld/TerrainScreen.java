@@ -14,6 +14,10 @@ final class TerrainScreen extends Screen {
             "权重调整海陆占比，大小调整海湾跨度","主大陆最多一条，权重为零时关闭","调整冷暖分布，两极仍保持寒冷"};
     private final double[][] values=new double[6][2];
     private int start,step;
+    private boolean travel=AtlasSettings.active.globeTravel();
+    private Component travelText() {
+        return Component.literal(PlanetTravel.external()?"外部环绕接管":"环游（实验） "+(travel?"开":"关"));
+    }
     TerrainScreen(AtlasScreen parent) {
         super(Component.literal("地形权重与大小"));
         this.parent=parent;
@@ -51,12 +55,16 @@ final class TerrainScreen extends Screen {
             slider(x+60,110,i,0);
             if(i<5)slider(x+178,110,i,1);
         }
+        var toggle=addRenderableWidget(Button.builder(travelText(),b->{
+            travel=!travel;b.setMessage(travelText());
+        }).bounds(x+178,start+5*step,110,18).build());
+        toggle.active=AtlasSettings.active.planet()!=null && !PlanetTravel.external();
         addRenderableWidget(Button.builder(Component.literal("恢复默认"),b->{
-            load(TerrainOptions.DEFAULT,1);rebuildWidgets();
+            travel=false;load(TerrainOptions.DEFAULT,1);rebuildWidgets();
         }).bounds(x,height-26,92,20).build());
         addRenderableWidget(Button.builder(Component.literal("取消"),b->onClose()).bounds(x+98,height-26,92,20).build());
         addRenderableWidget(Button.builder(Component.literal("应用"),b->{
-            parent.applyOptions(new TerrainOptions(band(0),band(1),band(2),band(3),band(4)),values[5][0]);
+            parent.applyOptions(new TerrainOptions(band(0),band(1),band(2),band(3),band(4)),values[5][0],travel);
             onClose();
         }).bounds(x+196,height-26,92,20).build());
     }
@@ -73,6 +81,7 @@ final class TerrainScreen extends Screen {
             if(hover) hint=hints[i];
             g.drawString(font,names[i],x,y+5,hover?0xffffce70:-1);
         }
+        if(my>=start+5*step && my<start+6*step && mx>=x+178)hint="跨极和东西边界会传送，仅支持未骑乘玩家";
         g.drawCenteredString(font,hint,width/2,height-43,0xffb3cdd1);
     }
     @Override public void onClose(){minecraft.setScreen(parent);}

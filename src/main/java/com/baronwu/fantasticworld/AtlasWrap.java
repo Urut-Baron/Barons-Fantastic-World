@@ -30,6 +30,11 @@ record AtlasWrap(Axis x, Axis z) {
 
     static final AtlasWrap OPEN = new AtlasWrap(Axis.OPEN, Axis.OPEN);
 
+    AtlasWrap forAtlas() {
+        int d=AtlasSettings.active.poleDistance();
+        return AtlasSettings.active.travelEnabled() ? new AtlasWrap(new Axis(-2*d,4*d),Axis.OPEN) : this;
+    }
+
     static AtlasWrap read(Object owner, ResourceKey<Level> dimension) {
         try {
             var accessor = Class.forName("com.fexl.circumnavigate.accessors.WorldWrappingSettingsAccessor");

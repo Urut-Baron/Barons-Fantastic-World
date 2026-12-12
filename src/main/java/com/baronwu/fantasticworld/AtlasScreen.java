@@ -130,11 +130,11 @@ public final class AtlasScreen extends Screen {
     private Button button(int x,int w,String label,Runnable action) {
         return addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
     }
-    void applyOptions(TerrainOptions terrain,double cold) {
+    void applyOptions(TerrainOptions terrain,double cold,boolean travel) {
         var current=AtlasSettings.active;
-        if (terrain.equals(current.terrain()) && cold==current.coldWeight()) return;
-        AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,cold,terrain);
-        AtlasSettings.active=current.withColdWeight(cold).layout(seed,terrain);
+        if (terrain.equals(current.terrain()) && cold==current.coldWeight() && travel==current.globeTravel()) return;
+        AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,cold,terrain,travel);
+        AtlasSettings.active=current.withChoice(cold,travel).layout(seed,terrain);
         AtlasSpawn.pending=null;
         detail="";
         hoverX=Integer.MIN_VALUE;
@@ -224,7 +224,7 @@ public final class AtlasScreen extends Screen {
         restart(true);
     }
     private AtlasWrap wrap() {
-        return live != null && live.info != null ? live.info.wrap() : previewWrap;
+        return live != null && live.info != null ? live.info.wrap() : live==null ? previewWrap.forAtlas() : previewWrap;
     }
     private void centerOn(int x, int z) {
         centerX = x;
@@ -362,6 +362,10 @@ public final class AtlasScreen extends Screen {
         if (key==1) {
             panning=true; dragged=false; nextPanUpdate=0;
             panStartX=mx; panStartY=my; panCenterX=centerX; panCenterZ=centerZ;
+            return true;
+        }
+        if (live==null && AtlasSettings.active.travelEnabled() && Math.abs(z)>poleDistance()) {
+            detail="环游世界的出生点需在两极之间"; confirm.active=validSelection=false;
             return true;
         }
         AtlasSurface sample=grid.samples[r][c];
