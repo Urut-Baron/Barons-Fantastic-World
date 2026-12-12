@@ -1,6 +1,8 @@
 package com.baronwu.fantasticworld;
 
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -66,10 +68,15 @@ public final class IcecrownCap extends Feature<NoneFeatureConfiguration> {
     }
 
     // 未给自身群系标上原版主世界标签的模组也能得到同一片冰冠；范围由地形本身决定。
-    public record Modifier(Holder<PlacedFeature> feature) implements BiomeModifier {
-        static final MapCodec<Modifier> CODEC = PlacedFeature.CODEC.fieldOf("feature").xmap(Modifier::new,Modifier::feature);
+    public record Modifier(Holder<PlacedFeature> feature, boolean afterSnow) implements BiomeModifier {
+        static final MapCodec<Modifier> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+                PlacedFeature.CODEC.fieldOf("feature").forGetter(Modifier::feature),
+                Codec.BOOL.optionalFieldOf("after_snow", false).forGetter(Modifier::afterSnow)
+        ).apply(i, Modifier::new));
         public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
-            if (phase == Phase.ADD) builder.getGenerationSettings().addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS,feature);
+            // 冰冠在植被前铺底，山坡在原版薄雪之后再区分风蚀裸岩和积雪。
+            if (phase == Phase.ADD) builder.getGenerationSettings().addFeature(afterSnow
+                    ? GenerationStep.Decoration.TOP_LAYER_MODIFICATION : GenerationStep.Decoration.LOCAL_MODIFICATIONS, feature);
         }
         public MapCodec<Modifier> codec() { return CODEC; }
     }

@@ -1,0 +1,119 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.*;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+import net.minecraft.world.level.levelgen.synth.NormalNoise;
+
+/**
+ * alpha.41 在主世界装饰末尾处理露天山坡。气温取自当前世界，积雪与冰舌看坡度和凹凸。
+ * 只改天然表层，避免重写其他模组的矿脉、树木和洞穴地物。
+ */
+final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
+    private static final int MIN_Y = 240; // 给林地和河谷留出完整的原生地表。
+    private static final int RADIUS = 6; // 跨十二格看坡向，忽略单个台阶。
+    private static final int SIDE = 16 + 2 * RADIUS;
+    private static final ResourceKey<NormalNoise.NoiseParameters> DRIFT = key("snowline");
+    private static final ResourceKey<NormalNoise.NoiseParameters> FOLDS = key("rock_folds");
+    private static final ResourceKey<NormalNoise.NoiseParameters> MASSIF = key("massif");
+    private static final ResourceKey<NormalNoise.NoiseParameters> OUTCROP = key("outcrop");
+
+    private static ResourceKey<NormalNoise.NoiseParameters> key(String name) {
+        return ResourceKey.create(Registries.NOISE, ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID, name));
+    }
+
+    AlpineSurface() { super(NoneFeatureConfiguration.CODEC); }
+
+    @Override public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> context) {
+        var world = context.level();
+        if (world.getLevel().dimension() != Level.OVERWORLD
+                || !(context.chunkGenerator() instanceof NoiseBasedChunkGenerator noise)
+                || !noise.stable(NoiseGeneratorSettings.OVERWORLD)) return false;
+        var chunk = world.getChunk(context.origin());
+        if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(MIN_Y)) return false;
+        int x0 = chunk.getPos().getMinBlockX(), z0 = chunk.getPos().getMinBlockZ();
+        int[] heights = new int[SIDE*SIDE];
+        // 先取雕刻前的岩面，树冠和刚铺过的薄雪不能影响相邻列的坡度。
+        for (int j = 0; j < SIDE; j++) for (int i = 0; i < SIDE; i++) {
+            int x = x0 + i - RADIUS, z = z0 + j - RADIUS;
+            var near = world.getChunk(x >> 4, z >> 4);
+            var type = near.hasPrimedHeightmap(Heightmap.Types.OCEAN_FLOOR_WG)
+                    ? Heightmap.Types.OCEAN_FLOOR_WG : Heightmap.Types.OCEAN_FLOOR;
+            heights[j*SIDE+i] = near.getHeight(type, x & 15, z & 15);
+        }
+        var state = world.getLevel().getChunkSource().randomState();
+        var climate = state.sampler().temperature();
+        var drift = state.getOrCreateNoise(DRIFT);
+        var folds = state.getOrCreateNoise(FOLDS);
+        var mass = state.getOrCreateNoise(MASSIF);
+        var veins = state.getOrCreateNoise(OUTCROP);
+        var rift = AtlasSettings.active.rift();
+        var pos = new BlockPos.MutableBlockPos();
+        boolean changed = false;
+        for (int z = z0; z < z0+16; z++) for (int x = x0; x < x0+16; x++) {
+            int y = world.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+            if (y < MIN_Y) continue;
+            var top = world.getBlockState(pos.set(x,y,z));
+            boolean dust = top.is(Blocks.SNOW) && top.getValue(SnowLayerBlock.LAYERS) == 1;
+            if (dust) top = world.getBlockState(pos.set(x,--y,z));
+            if (y < MIN_Y || !natural(top)) continue;
+            int k = (z-z0+RADIUS)*SIDE + x-x0+RADIUS;
+            int west = heights[k-RADIUS], east = heights[k+RADIUS];
+            int north = heights[k-RADIUS*SIDE], south = heights[k+RADIUS*SIDE];
+            double slope = Math.hypot(east-west, south-north) / (2*RADIUS);
+            // 凹沟蓄雪，凸脊易露岩。截断洞口或悬崖造成的极值，免得整圈出现亮边。
+            double hollow = Math.clamp(((north+south+east+west)*0.25-heights[k])/RADIUS,-1,1);
+            double belt = drift.getValue(x,0,z);
+            double grain = folds.getValue(x, y*0.26, z);
+            double cold = -climate.compute(new DensityFunction.SinglePointContext(x,y,z));
+            double crown = rift == null ? 0 : rift.weight(x,z);
+            // 低处先让陡岩露出，缓坡和温暖地区保留土层。
+            if (y < 390 - 80*Math.min(1.5,slope) - 65*belt - 40*grain - 70*cold - 80*crown) continue;
+            // 雪线以中纬山地为基准，迎风坡先消雪，背风沟中的冰舌可伸到雪线下方。
+            double frost = (y-520)/370.0 + 0.55*cold + 0.75*belt + 0.34*grain
+                    + 0.65*hollow - 0.66*slope + 0.85*crown + 0.10*(north-south)/(2*RADIUS);
+            double flow = hollow + 0.75*belt - 0.55*grain + 0.35*crown;
+            boolean frozen = frost > 0 && (cold > -0.1 || crown > 0.5);
+            boolean ice = frozen && flow > 0.45;
+            int cover = frozen ? Math.clamp(1 + (int)(3*frost + 2*Math.max(0,hollow)),1,7) : 0;
+            // 岩层沿山体斜穿，厚度随坡度和局部褶皱变化，避免每个台阶重复同一截面。
+            int depth = Math.clamp(8 + (int)(3*grain + 2*slope),5,16);
+            double province = mass.getValue(x, y*0.5, z);
+            for (int d = 0; d < depth; d++) {
+                var old = world.getBlockState(pos.set(x,y-d,z));
+                if (!natural(old)) break;
+                Block next;
+                if (d < cover) {
+                    if (ice) next = flow > 0.92 && d <= 2 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE;
+                    else next = d > 2 && flow > 0.1 ? Blocks.PACKED_ICE : Blocks.SNOW_BLOCK;
+                } else {
+                    double rock = province + 0.48*veins.getValue(x, (y-d)*0.85, z) + 0.16*grain;
+                    next = rock > 0.48 ? Blocks.BLACKSTONE : rock > -0.12 ? Blocks.DEEPSLATE
+                            : rock > -0.45 ? Blocks.ANDESITE : y < 520 ? Blocks.GRANITE : Blocks.STONE;
+                }
+                if (!old.is(next)) changed |= world.setBlock(pos,next.defaultBlockState(),2);
+            }
+            // 只移走本列覆盖岩面或冰面的单层浮雪，不挖空山体。
+            if (dust && (!frozen || ice)) changed |= world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
+        }
+        return changed;
+    }
+
+    private static boolean natural(BlockState s) {
+        return s.is(Blocks.STONE) || s.is(Blocks.ANDESITE) || s.is(Blocks.DIORITE) || s.is(Blocks.GRANITE)
+                || s.is(Blocks.BLACKSTONE) || s.is(Blocks.DEEPSLATE) || s.is(Blocks.GRAVEL)
+                || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.DIRT) || s.is(Blocks.COARSE_DIRT)
+                || s.is(Blocks.SNOW_BLOCK) || s.is(Blocks.PACKED_ICE) || s.is(Blocks.BLUE_ICE);
+    }
+}

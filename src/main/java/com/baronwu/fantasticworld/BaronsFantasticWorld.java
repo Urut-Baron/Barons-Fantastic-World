@@ -26,6 +26,7 @@ public final class BaronsFantasticWorld {
         types.register(modBus);
         var features = DeferredRegister.create(Registries.FEATURE, ID);
         features.register("icecrown_cap", IcecrownCap::new);
+        features.register("alpine_surface", AlpineSurface::new);
         features.register(modBus);
         var modifiers = DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, ID);
         modifiers.register("icecrown_cap", () -> IcecrownCap.Modifier.CODEC);
