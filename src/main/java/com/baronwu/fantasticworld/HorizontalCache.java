@@ -44,7 +44,7 @@ public record HorizontalCache(int slot, DensityFunction input) implements Densit
             return near + subZ * 0.25 * (far - near);
         }
 
-        private double at(DensityFunction input, int x, int z) {
+        double at(DensityFunction input, int x, int z) {
             return sample(input, x, z, null);
         }
 

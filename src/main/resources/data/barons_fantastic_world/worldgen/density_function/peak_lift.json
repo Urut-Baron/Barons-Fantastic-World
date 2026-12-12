@@ -48,7 +48,7 @@
     "saddle": {
       "type": "minecraft:shifted_noise",
       "noise": "barons_fantastic_world:summit_saddle",
-      "xz_scale": 3.5,
+      "xz_scale": 2.45,
       "y_scale": 0,
       "shift_x": {
         "type": "minecraft:mul",
