@@ -1,6 +1,9 @@
 package com.baronwu.fantasticworld;
 
 import java.util.WeakHashMap;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.levelgen.DensityFunction;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,7 +20,34 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 final class PlanetTravel {
     private static final WeakHashMap<ServerPlayer,Track> tracks=new WeakHashMap<>();
-    private record Track(double x,double z,int waiting,Target destination) {}
+    private static long sequence;
+    private static final class Track {
+        double x,z,originX,originZ,best;
+        int waiting, vehicle;
+        long started=-1;
+        long token;
+        Target destination;
+        Direction edge;
+        boolean aboard,confirmed,atSea,outside,near;
+        Track(double x,double z) {
+            this.x=originX=x;
+            this.z=originZ=z;
+        }
+        void publish(ServerPlayer player,double distance) {
+            PacketDistributor.sendToPlayer(player,new VoyageProtocol.Prompt(token,aboard,
+                    edge==null?"":edge.getName(),confirmed,Math.max(0,(int)Math.ceil(distance))));
+        }
+        void clear(ServerPlayer player) {
+            if(token==0) return;
+            token=0;
+            edge=null;
+            destination=null;
+            waiting=0;
+            confirmed=false;
+            started=-1;
+            publish(player,0);
+        }
+    }
     record Target(double x,double z,boolean pole) {}
 
     static boolean external() {
@@ -39,40 +69,128 @@ final class PlanetTravel {
         return x>=-2*d && x<2*d && Math.abs(z)<=d;
     }
 
+    private static double distance(Direction edge,double x,double z,int d) {
+        return edge.getStepX()!=0 ? 2*d-edge.getStepX()*x : d-edge.getStepZ()*z;
+    }
+
+    private static Direction approach(Track t,ServerPlayer p,int d) {
+        double x=t.x,z=t.z;
+        double eastWest=2*d-Math.abs(x),northSouth=d-Math.abs(z);
+        // 近边界保留陆路和极地通行。远洋只采样气候，不加载沿途区块。
+        if(Math.min(eastWest,northSouth)<=Math.min(512,d/4)) {
+            return eastWest<northSouth ? (x<0?Direction.WEST:Direction.EAST)
+                    : (z<0?Direction.NORTH:Direction.SOUTH);
+        }
+        if(p.tickCount%10==0) {
+            var level=p.serverLevel();
+            var sampler=level.getChunkSource().randomState().sampler();
+            t.atSea=p.getY()>=level.getSeaLevel()-4 && sampler.continentalness().compute(
+                    new DensityFunction.SinglePointContext(p.getBlockX(),0,p.getBlockZ()))<-.45;
+            if(!t.atSea) { t.originX=x; t.originZ=z; }
+        }
+        if(!t.atSea) return null;
+        if(t.edge!=null) return t.edge;
+        double dx=x-t.originX,dz=z-t.originZ;
+        if(dx*dx+dz*dz<128*128) return null;
+        return Math.abs(dx)>Math.abs(dz) ? (dx<0?Direction.WEST:Direction.EAST)
+                : (dz<0?Direction.NORTH:Direction.SOUTH);
+    }
+
+    static void hold(ServerPlayer player,VoyageProtocol.Hold packet) {
+        var t=tracks.get(player);
+        if(t==null || t.token==0 || packet.token()!=t.token || t.confirmed) return;
+        switch(packet.action()) {
+            case VoyageProtocol.START -> t.started=net.minecraft.Util.getMillis();
+            case VoyageProtocol.CANCEL -> t.started=-1;
+            case VoyageProtocol.FINISH -> {
+                long duration=net.minecraft.Util.getMillis()-t.started;
+                // 区块生成会拖慢服务端 tick，远程校验用单调时钟。单机由同一进程的按键计时，避免主线程积压误判。
+                if(t.started>=0 && duration<=8000 && (player.connection.getConnection().isMemoryConnection()
+                        || duration>=VoyageProtocol.HOLD_TICKS*50L-250)) {
+                    t.confirmed=true;
+                    t.publish(player,distance(t.edge,t.x,t.z,AtlasSettings.active.poleDistance()));
+                } else {
+                    player.displayClientMessage(Component.translatable("voyage.bfw.retry"),true);
+                }
+                t.started=-1;
+            }
+        }
+    }
+
+    private static void reset(ServerPlayer player) {
+        var prev=tracks.remove(player);
+        if(prev!=null) prev.clear(player);
+    }
+
     static void tick(PlayerTickEvent.Post event) {
         if(!(event.getEntity() instanceof ServerPlayer player))return;
         var settings=AtlasSettings.active;
         var level=player.serverLevel();
-        if(!settings.travelEnabled() || level.dimension()!=Level.OVERWORLD || player.isPassenger()
-                || player.isVehicle() || !player.isAlive() || player.isSleeping()
+        if(!settings.travelEnabled() || level.dimension()!=Level.OVERWORLD
+                || !player.isAlive() || player.isSleeping()
                 || !(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)
-                || !generator.stable(NoiseGeneratorSettings.OVERWORLD)) {
-            tracks.remove(player);
+                || !generator.stable(NoiseGeneratorSettings.OVERWORLD)
+                || !(player.connection.getConnection().isMemoryConnection() || player.connection.hasChannel(VoyageProtocol.Prompt.TYPE))) {
+            reset(player);
             return;
         }
         int d=settings.poleDistance();
         double x=player.getX(), z=player.getZ();
-        var prev=tracks.put(player,new Track(x,z,0,null));
-        // 限制为从内向外的连续移动，避免旧位置、命令或维度切换触发意外传送。
-        if(prev==null || inside(x,z,d)
-                || prev.waiting==0 && !inside(prev.x,prev.z,d)
-                || Math.abs(x-prev.x)>64 || Math.abs(z-prev.z)>64)return;
-        if (prev.waiting>=2400) {
+        var t=tracks.get(player);
+        boolean outside=!inside(x,z,d);
+        // 只有从内向外连续移动才允许越界，指令直达边界外不触发。
+        if(t==null || Math.abs(x-t.x)>64 || Math.abs(z-t.z)>64 || (t.outside && !outside)) {
+            reset(player);
+            if(!outside) tracks.put(player,new Track(x,z));
+            return;
+        }
+        t.x=x; t.z=z; t.outside=outside;
+        Direction edge=approach(t,player,d);
+        if(edge==null) { t.clear(player); return; }
+        double remaining=distance(edge,x,z,d);
+        if(remaining < -512 && t.destination==null) { reset(player); return; }
+        boolean aboard=ShipGuard.aboard(player);
+        int vehicle=player.getRootVehicle().getId();
+        if(remaining>t.best+96 && t.edge==edge && remaining>512) {
+            t.clear(player);
+            t.originX=x; t.originZ=z;
+            return;
+        }
+        if(edge!=t.edge || aboard!=t.aboard || t.vehicle!=vehicle || remaining>t.best+96) {
+            t.clear(player);
+            t.originX=x; t.originZ=z;
+            t.token=++sequence;
+            t.vehicle=vehicle;
+            t.aboard=aboard;
+            t.near=remaining<=512;
+            t.best=remaining;
+            t.edge=edge;
+            t.publish(player,remaining);
+        }
+        t.best=Math.min(remaining,t.best);
+        if(t.near!=(remaining<=512) || (t.confirmed && player.tickCount%20==0)) {
+            t.near=remaining<=512;
+            t.publish(player,remaining);
+        }
+        // 导航不等于整船迁移；即使刚确认后登船也不能移走驾驶员。
+        if(!outside || !t.confirmed || aboard || remaining>0) return;
+        if(t.waiting>=2400) {
             player.displayClientMessage(Component.literal("对岸加载超时，请退回后重试"),true);
+            reset(player);
             return;
         }
         // 等候时锁定最初的目标区块，否则持续飞行会不断丢弃快要生成好的落点。
-        var dest=prev.destination==null ? project(x,z,d) : prev.destination;
+        if(t.destination==null) t.destination=project(x,z,d);
+        var dest=t.destination;
         int bx=(int)Math.floor(dest.x),bz=(int)Math.floor(dest.z);
         var cp=new ChunkPos(bx>>4,bz>>4);
         var chunks=level.getChunkSource();
-        if(!level.getWorldBorder().isWithinBounds(new BlockPos(bx,0,bz)))return;
+        if(!level.getWorldBorder().isWithinBounds(new BlockPos(bx,0,bz))) { reset(player); return; }
         // 用短期区块票异步等候，不能在玩家 tick 中同步生成远处的山地。
         chunks.addRegionTicket(TicketType.POST_TELEPORT,cp,1,player.getId());
         var chunk=chunks.getChunkNow(cp.x,cp.z);
         if(chunk==null) {
-            tracks.put(player,new Track(x,z,prev.waiting+1,dest));
-            if(prev.waiting%100==0)player.displayClientMessage(Component.literal("正在加载另一侧地形，退回可取消"),true);
+            if(t.waiting++%100==0)player.displayClientMessage(Component.literal("正在加载另一侧地形，退回可取消"),true);
             return;
         }
         int y=1+chunk.getHeight(Heightmap.Types.MOTION_BLOCKING,bx&15,bz&15);
@@ -83,6 +201,7 @@ final class PlanetTravel {
                 || block.is(Blocks.POWDER_SNOW) || block.is(Blocks.MAGMA_BLOCK)
                 || !chunk.getBlockState(floor.above()).isAir() || !chunk.getBlockState(floor.above(2)).isAir()){
             player.displayClientMessage(Component.literal("对岸没有安全落点，请换一处越界"),true);
+            reset(player);
             return;
         }
         double landing=player.getAbilities().flying || player.isFallFlying()?Math.max(y,player.getY()):y;
@@ -92,7 +211,7 @@ final class PlanetTravel {
         player.fallDistance=0;
         player.setDeltaMovement(dest.pole?speed.multiply(-1,1,-1):speed);
         player.hurtMarked=true;
-        tracks.put(player,new Track(tx,tz,0,null));
+        reset(player);
     }
     private PlanetTravel(){}
 }

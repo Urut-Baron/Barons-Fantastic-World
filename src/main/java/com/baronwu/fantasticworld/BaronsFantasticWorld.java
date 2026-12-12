@@ -14,6 +14,7 @@ public final class BaronsFantasticWorld {
     public BaronsFantasticWorld(IEventBus modBus) {
         AtlasSettings.preview();
         modBus.addListener(AtlasProtocol::register);
+        modBus.addListener(VoyageProtocol::register);
         DeferredRegister<MapCodec<? extends DensityFunction>> types =
                 DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, ID);
         types.register("rift_profile", () -> RiftProfileDensity.CODEC.codec());

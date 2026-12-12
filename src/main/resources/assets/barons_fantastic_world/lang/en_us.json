@@ -3,5 +3,17 @@
   "biome.barons_fantastic_world.greenwater": "Greenwater Meadow",
   "biome.barons_fantastic_world.fir_gallery": "Fir Gallery",
   "biome.barons_fantastic_world.rift_schist": "Rift Escarpment",
-  "biome.barons_fantastic_world.ice_crown": "Icecrown Ridge"
+  "biome.barons_fantastic_world.ice_crown": "Icecrown Ridge",
+  "key.categories.barons_fantastic_world": "Baron’s Fantastic World",
+  "key.barons_fantastic_world.voyage": "Continue voyage",
+  "voyage.bfw.north": "North Pole",
+  "voyage.bfw.south": "South Pole",
+  "voyage.bfw.east": "east edge",
+  "voyage.bfw.west": "west edge",
+  "voyage.bfw.prompt": "Hold [%s] to cross · %s",
+  "voyage.bfw.aboard": "Hold [%s] for %s · guidance only",
+  "voyage.bfw.confirmed": "Confirmed · %s · %s blocks",
+  "voyage.bfw.guide": "%s · %s blocks · guidance only",
+  "voyage.bfw.unbound": "Bind Continue voyage in Controls",
+  "voyage.bfw.retry": "Release and hold again to confirm"
 }
