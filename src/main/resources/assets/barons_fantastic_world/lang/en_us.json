@@ -16,5 +16,8 @@
   "voyage.bfw.guide": "%s · %s blocks · guidance only",
   "voyage.bfw.unbound": "Bind separate keys for Forward and Continue voyage",
   "voyage.bfw.retry": "Release and hold again to confirm",
-  "voyage.bfw.water": "No open water across the boundary. Turn back and try another route."
+  "voyage.bfw.water": "No open water across the boundary. Turn back and try another route.",
+  "voyage.bfw.joint": "Vessel anchored, changed or unsafe to move. Voyage cancelled.",
+  "voyage.bfw.crew": "All players aboard must confirm the same direction and cross the boundary.",
+  "voyage.bfw.clearance": "Arrival airspace obstructed. Climb or cross elsewhere."
 }

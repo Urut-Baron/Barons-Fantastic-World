@@ -12,14 +12,15 @@ final class ShipGuard {
     private static final Probe PROBE=SABLE ? probe() : null;
 
     // 甲板上的玩家可能没有骑乘关系。只在航行区检查碰撞范围，避免硬依赖航空学。
-    private record Probe(Method container, Constructor<?> box, Method query) {}
+    private record Probe(Object helper, Constructor<?> box, Method query) {}
     private static Probe probe() {
         try {
-            var type=Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer");
+            // Reflecting on SubLevelContainer also resolves its ClientLevel overload on a dedicated server.
+            var helper=Class.forName("dev.ryanhcode.sable.Sable").getField("HELPER").get(null);
             var box=Class.forName("dev.ryanhcode.sable.companion.math.BoundingBox3d");
-            return new Probe(type.getMethod("getContainer",Level.class),box.getConstructor(AABB.class),
-                    type.getMethod("queryIntersecting",Class.forName(box.getName()+"c")));
-        } catch(ReflectiveOperationException | LinkageError ex) {
+            return new Probe(helper,box.getConstructor(AABB.class),
+                    helper.getClass().getMethod("getAllIntersecting",Level.class,Class.forName(box.getName()+"c")));
+        } catch(ReflectiveOperationException | RuntimeException | LinkageError ex) {
             return null;
         }
     }
@@ -27,11 +28,9 @@ final class ShipGuard {
         if(!SABLE) return false;
         if(PROBE==null) return true;
         try {
-            var container=PROBE.container.invoke(null,player.level());
-            if(container==null) return true;
             var bounds=PROBE.box.newInstance(region);
-            return ((Iterable<?>)PROBE.query.invoke(container,bounds)).iterator().hasNext();
-        } catch(ReflectiveOperationException | LinkageError ex) {
+            return ((Iterable<?>)PROBE.query.invoke(PROBE.helper,player.level(),bounds)).iterator().hasNext();
+        } catch(ReflectiveOperationException | RuntimeException | LinkageError ex) {
             // 接口不兼容时宁可保留导航，也不要单独移走船员。
             return true;
         }

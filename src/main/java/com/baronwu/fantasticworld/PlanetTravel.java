@@ -29,6 +29,8 @@ final class PlanetTravel {
         long started=-1;
         long token;
         Target destination;
+        Object ship;
+        java.util.Set<Object> formation;
         Direction edge;
         boolean guidanceOnly,confirmed,atSea,outside,near;
         Track(double x,double z) {
@@ -50,6 +52,8 @@ final class PlanetTravel {
             token=0;
             edge=null;
             destination=null;
+            formation=null;
+            ship=null;
             waiting=0;
             confirmed=false;
             started=-1;
@@ -120,6 +124,14 @@ final class PlanetTravel {
                 // 区块生成会拖慢服务端 tick，远程校验用单调时钟。单机由同一进程的按键计时，避免主线程积压误判。
                 if(t.started>=0 && duration<=8000 && (player.connection.getConnection().isMemoryConnection()
                         || duration>=VoyageProtocol.HOLD_TICKS*50L-250)) {
+                    if(t.ship!=null && !t.guidanceOnly) {
+                        var group=ShipVoyage.inspect(player.serverLevel(),t.ship);
+                        if(group==null || !group.players().contains(player)) {
+                            cancelShip(player,"joint");
+                            return;
+                        }
+                        t.formation=group.bodies();
+                    }
                     t.confirmed=true;
                     t.publish(player,distance(t.edge,t.x,t.z,AtlasSettings.active.poleDistance()));
                 } else {
@@ -163,7 +175,8 @@ final class PlanetTravel {
         double remaining=distance(edge,x,z,d);
         if(remaining < -512 && t.destination==null) { reset(player); return; }
         var boat=BoatVoyage.solo(player);
-        boolean guidanceOnly=(boat==null && (player.isPassenger() || player.isVehicle()))
+        var ship=ShipVoyage.aboard(player);
+        boolean guidanceOnly=ship!=null ? ship==ShipVoyage.BLOCKED : (boat==null && (player.isPassenger() || player.isVehicle()))
                 || ShipGuard.nearShip(player,player.getBoundingBox().inflate(1.5));
         int vehicle=player.getRootVehicle().getId();
         if(remaining>t.best+96 && t.edge==edge && remaining>512) {
@@ -171,11 +184,12 @@ final class PlanetTravel {
             t.originX=x; t.originZ=z;
             return;
         }
-        if(edge!=t.edge || guidanceOnly!=t.guidanceOnly || t.vehicle!=vehicle || remaining>t.best+96) {
+        if(edge!=t.edge || guidanceOnly!=t.guidanceOnly || t.ship!=ship || t.vehicle!=vehicle || remaining>t.best+96) {
             t.clear(player);
             t.originX=x; t.originZ=z;
             t.token=++sequence;
             t.vehicle=vehicle;
+            t.ship=ship;
             t.guidanceOnly=guidanceOnly;
             t.near=remaining<=512;
             t.best=remaining;
@@ -192,6 +206,10 @@ final class PlanetTravel {
         if(++t.waiting>=2400 || t.readyTicks>=400) {
             player.displayClientMessage(Component.literal("对岸加载超时，请退回后重试"),true);
             reset(player);
+            return;
+        }
+        if(ship!=null) {
+            crossShip(player,t,d);
             return;
         }
         // 等候时锁定最初的目标区块，否则持续飞行会不断丢弃快要生成好的落点。
@@ -245,6 +263,65 @@ final class PlanetTravel {
         PacketDistributor.sendToPlayer(player,new VoyageProtocol.Cue(t.token,Phase.ARRIVED,bx,y-1,bz));
         t.destination=null;
         reset(player);
+    }
+    // Every player must have independently confirmed this edge on the same vessel.
+    // Re-read the graph, deck occupants, velocity and clearance after the whiteout.
+    private static void crossShip(ServerPlayer player,Track t,int d) {
+        var group=ShipVoyage.inspect(player.serverLevel(),t.ship);
+        if(group==null || !group.bodies().equals(t.formation)) {
+            cancelShip(player,"joint");
+            return;
+        }
+        var crew=group.players();
+        if(!crew.contains(player)) { cancelShip(player,"joint"); return; }
+        for(var other:crew) {
+            var track=tracks.get(other);
+            if(track==null || !track.confirmed || track.edge!=t.edge || track.guidanceOnly
+                    || track.vehicle!=other.getRootVehicle().getId() || track.ship!=ShipVoyage.aboard(other)
+                    || !group.bodies().contains(track.ship) || other.isSleeping()) {
+                if(t.destination!=null) cancelShip(player,"crew");
+                else if(t.waiting%40==1) player.displayClientMessage(Component.translatable("voyage.bfw.crew"),true);
+                return;
+            }
+        }
+        // Wait for the last passenger to cross before starting any whiteout.
+        for(var other:crew) {
+            if(!tracks.get(other).outside) {
+                if(t.destination!=null) cancelShip(player,"crew");
+                return;
+            }
+        }
+        if(t.destination==null) {
+            t.destination=project(t.x,t.z,d);
+            t.cue(player,Phase.DEPART);
+        }
+        var dest=t.destination;
+        double sign=dest.pole?-1:1;
+        var transform=new ShipVoyage.Transform(dest.x-sign*t.x,dest.z-sign*t.z,dest.pole);
+        switch(ShipVoyage.check(player,group,transform)) {
+            case WAIT -> { return; }
+            case BLOCKED -> { cancelShip(player,"clearance"); return; }
+            case READY -> { if(t.readyTicks++==0) t.cue(player,Phase.READY); }
+        }
+        for(var other:crew) {
+            var track=tracks.get(other);
+            if(!track.covered || !group.bodies().equals(track.formation)) return;
+        }
+        if(!ShipVoyage.move(group,transform)) {
+            for(var other:crew) cancelShip(other,"joint");
+            return;
+        }
+        for(var other:crew) {
+            var track=tracks.get(other);
+            PacketDistributor.sendToPlayer(other,new VoyageProtocol.Cue(track.token,Phase.ARRIVED,
+                    other.getBlockX(),other.getBlockY(),other.getBlockZ()));
+            track.destination=null;
+            reset(other);
+        }
+    }
+    private static void cancelShip(ServerPlayer player,String reason) {
+        reset(player);
+        player.displayClientMessage(Component.translatable("voyage.bfw."+reason),true);
     }
     private PlanetTravel(){}
 }

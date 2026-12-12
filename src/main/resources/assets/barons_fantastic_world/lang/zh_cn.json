@@ -16,5 +16,8 @@
   "voyage.bfw.guide": "距%s %s 格 · 仅导航",
   "voyage.bfw.unbound": "请分别绑定「前进」和「继续远航」",
   "voyage.bfw.retry": "确认超时，请松开后重试",
-  "voyage.bfw.water": "对岸没有开阔水面，请退回后换一处航行"
+  "voyage.bfw.water": "对岸没有开阔水面，请退回后换一处航行",
+  "voyage.bfw.joint": "飞船连接到外部、结构变化或无法安全迁移，已取消远航",
+  "voyage.bfw.crew": "船上所有玩家需确认同一方向并越过边界",
+  "voyage.bfw.clearance": "对岸空域受阻，请升高或换一处越界"
 }
