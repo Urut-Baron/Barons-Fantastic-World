@@ -21,10 +21,10 @@ final class VoyageProtocol {
     }
     // 独立服务器不应加载客户端的按键和界面类。
     static volatile Prompt current;
-    record Prompt(long token, boolean aboard, String edge, boolean confirmed, int distance) implements CustomPacketPayload {
+    record Prompt(long token, boolean guidanceOnly, String edge, boolean confirmed, int distance) implements CustomPacketPayload {
         static final Type<Prompt> TYPE = new Type<>(id("voyage_prompt"));
         static final StreamCodec<RegistryFriendlyByteBuf, Prompt> CODEC = StreamCodec.of(
-                (b,p) -> { b.writeLong(p.token); b.writeBoolean(p.aboard); b.writeUtf(p.edge,8);
+                (b,p) -> { b.writeLong(p.token); b.writeBoolean(p.guidanceOnly); b.writeUtf(p.edge,8);
                     b.writeBoolean(p.confirmed); b.writeInt(p.distance); },
                 b -> new Prompt(b.readLong(),b.readBoolean(),b.readUtf(8),b.readBoolean(),b.readInt()));
         public Type<Prompt> type() { return TYPE; }
@@ -42,7 +42,7 @@ final class VoyageProtocol {
         return ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,path);
     }
     static void register(RegisterPayloadHandlersEvent event) {
-        var registrar=event.registrar("2").optional();
+        var registrar=event.registrar("3").optional();
         registrar.playToClient(Cue.TYPE,Cue.CODEC,(c,ctx) -> onCue.accept(c));
         registrar.playToClient(Prompt.TYPE,Prompt.CODEC,(p,ctx) -> current=p.token==0 ? null : p);
         registrar.playToServer(Hold.TYPE,Hold.CODEC,(h,ctx) -> {

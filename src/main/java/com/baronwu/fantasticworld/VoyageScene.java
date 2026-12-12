@@ -3,7 +3,12 @@ package com.baronwu.fantasticworld;
 import com.baronwu.fantasticworld.VoyageProtocol.Cue;
 import com.baronwu.fantasticworld.VoyageProtocol.Phase;
 import net.minecraft.Util;
+import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -24,6 +29,7 @@ public final class VoyageScene {
     private static VoyageScene scene;
     private final long token;
     private final CameraType original;
+    private final int vehicle;
     private final boolean hidden;
     private final long start=Util.getMillis();
     private long frame=start, whiteAt, arrivedAt, visibleAt;
@@ -33,13 +39,14 @@ public final class VoyageScene {
 
     private VoyageScene(Minecraft mc,long token) {
         this.token=token;
+        vehicle=mc.player.getRootVehicle().getId();
         original=mc.options.getCameraType();
         hidden=mc.options.hideGui;
         mc.options.hideGui=true;
         mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
     }
 
-    static boolean active() { return scene!=null; }
+    public static boolean active() { return scene!=null; }
 
     static void restore() {
         if(scene==null) return;
@@ -80,7 +87,9 @@ public final class VoyageScene {
 
     private static boolean available(Minecraft mc) {
         return mc.player!=null && mc.level!=null && mc.level.dimension()==Level.OVERWORLD
-                && mc.player.isAlive() && !mc.player.isPassenger() && mc.getCameraEntity()==mc.player
+                && mc.player.isAlive() && mc.getCameraEntity()==mc.player
+                && (scene==null || scene.vehicle==mc.player.getRootVehicle().getId()
+                    || (scene.acknowledged && !mc.player.isPassenger()))
                 && mc.screen==null && mc.getOverlay()==null;
     }
 
@@ -112,14 +121,28 @@ public final class VoyageScene {
             e.setYaw(e.getYaw()+180*(1-s.pull));
             pitch=-pitch;
         }
-        e.setPitch(Mth.lerp(s.pull,pitch,12f));
+        e.setPitch(Mth.lerp(s.pull,pitch,9f));
     }
 
     @SubscribeEvent public static void distance(CalculateDetachedCameraDistanceEvent e) {
         var s=scene;
         if(s==null) return;
-        float initial=s.original.isFirstPerson()?2.6f:e.getDistance();
-        e.setDistance(Mth.lerp(s.pull,initial,14f));
+        boolean boat=e.getCamera().getEntity().isPassenger();
+        float initial=s.original.isFirstPerson() ? (boat?2.65f:2.1f) : e.getDistance();
+        e.setDistance(Mth.lerp(s.pull,initial,boat?5.6f:4.35f));
+    }
+
+    public static Vec3 shoulder(Camera cam,Entity subject,float partial) {
+        Vec3 eye=subject.getEyePosition(partial);
+        Vec3 back=cam.getPosition();
+        double length=back.distanceTo(eye);
+        // 随后退距离调整横移量，使人物停在左侧三分线，正前方留给地平线。
+        Vec3 off=new Vec3(cam.getLeftVector()).scale(-length*.39)
+                .add(new Vec3(cam.getUpVector()).scale(length*.105));
+        Vec3 target=back.add(off);
+        var hit=subject.level().clip(new ClipContext(eye,target,ClipContext.Block.VISUAL,ClipContext.Fluid.NONE,subject));
+        if(hit.getType()==HitResult.Type.MISS) return target;
+        return eye.add(target.subtract(eye).normalize().scale(Math.max(0,eye.distanceTo(hit.getLocation())-.22)));
     }
 
     @SubscribeEvent public static void obstruction(RenderPlayerEvent.Pre e) {
@@ -136,7 +159,7 @@ public final class VoyageScene {
         for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) {
             if(mc.level.getChunkSource().getChunkNow((shore.getX()>>4)+dx,(shore.getZ()>>4)+dz)==null) return false;
         }
-        return mc.levelRenderer.isSectionCompiled(shore);
+        return mc.player.getRootVehicle().getId()==vehicle && mc.levelRenderer.isSectionCompiled(shore);
     }
 
     @SubscribeEvent(priority=EventPriority.LOWEST)

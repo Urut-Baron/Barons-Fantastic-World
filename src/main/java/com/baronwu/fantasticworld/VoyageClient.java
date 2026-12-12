@@ -11,6 +11,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -34,6 +35,14 @@ public final class VoyageClient {
             e.register(KEY);
             VoyageProtocol.onCue=VoyageScene::receive;
         }
+    }
+
+    // 避免在两次 tick 之间松开又按下前进键时沿用先前进度。
+    @SubscribeEvent public static void key(InputEvent.Key e) {
+        if(e.getAction()==GLFW.GLFW_RELEASE && Minecraft.getInstance().options.keyUp.matches(e.getKey(),e.getScanCode())) released=true;
+    }
+    @SubscribeEvent public static void mouse(InputEvent.MouseButton.Post e) {
+        if(e.getAction()==GLFW.GLFW_RELEASE && Minecraft.getInstance().options.keyUp.matchesMouse(e.getButton())) released=true;
     }
 
     private static long token;
@@ -73,10 +82,11 @@ public final class VoyageClient {
         age++;
         if(p.confirmed()) { ticks=0; armed=false; return; }
         boolean active=ready(mc);
-        if(!active || !KEY.isDown() || up) {
+        var forward=mc.options.keyUp;
+        if(!active || !KEY.isDown() || !forward.isDown() || up || KEY.same(forward)) {
             if(ticks>0 && ticks<VoyageProtocol.HOLD_TICKS) send(VoyageProtocol.CANCEL);
             ticks=0;
-            armed=active && !KEY.isDown();
+            armed=active && (!KEY.isDown() || (armed && !forward.isDown()));
             return;
         }
         if(!armed) return;
@@ -93,12 +103,14 @@ public final class VoyageClient {
         var edge=Component.translatable("voyage.bfw."+p.edge());
         Component text;
         if(p.confirmed()) {
-            text=Component.translatable(p.aboard()?"voyage.bfw.guide":"voyage.bfw.confirmed",edge,p.distance());
+            text=Component.translatable(p.guidanceOnly()?"voyage.bfw.guide":"voyage.bfw.confirmed",edge,p.distance());
         } else {
             if(ticks==0 && !KEY.isDown() && (net.minecraft.Util.getMillis()<quietUntil
                     || (age>160 && p.distance()>512))) return;
-            text=KEY.isUnbound() ? Component.translatable("voyage.bfw.unbound") :
-                    Component.translatable(p.aboard()?"voyage.bfw.aboard":"voyage.bfw.prompt", KEY.getTranslatedKeyMessage(),edge);
+            var forward=mc.options.keyUp;
+            text=KEY.isUnbound() || forward.isUnbound() || KEY.same(forward) ? Component.translatable("voyage.bfw.unbound") :
+                    Component.translatable(p.guidanceOnly()?"voyage.bfw.aboard":"voyage.bfw.prompt",
+                            forward.getTranslatedKeyMessage(),KEY.getTranslatedKeyMessage(),edge);
         }
         var g=e.getGuiGraphics();
         int x=g.guiWidth()/2,y=Math.max(g.guiHeight()/2+16,g.guiHeight()-98),w=Math.max(72,mc.font.width(text)/2+6);

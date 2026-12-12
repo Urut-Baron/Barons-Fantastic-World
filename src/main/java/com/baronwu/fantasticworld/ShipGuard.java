@@ -23,14 +23,13 @@ final class ShipGuard {
             return null;
         }
     }
-    static boolean aboard(ServerPlayer player) {
-        if(player.isPassenger() || player.isVehicle()) return true;
+    static boolean nearShip(ServerPlayer player,AABB region) {
         if(!SABLE) return false;
         if(PROBE==null) return true;
         try {
             var container=PROBE.container.invoke(null,player.level());
             if(container==null) return true;
-            var bounds=PROBE.box.newInstance(player.getBoundingBox().inflate(1.5));
+            var bounds=PROBE.box.newInstance(region);
             return ((Iterable<?>)PROBE.query.invoke(container,bounds)).iterator().hasNext();
         } catch(ReflectiveOperationException | LinkageError ex) {
             // 接口不兼容时宁可保留导航，也不要单独移走船员。

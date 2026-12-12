@@ -10,10 +10,11 @@
   "voyage.bfw.south": "南极",
   "voyage.bfw.east": "东界",
   "voyage.bfw.west": "西界",
-  "voyage.bfw.prompt": "长按 [%s] 继续远航 · %s",
-  "voyage.bfw.aboard": "长按 [%s] 导航至%s · 载具暂不跨界",
+  "voyage.bfw.prompt": "长按 [%s + %s] 继续远航 · %s",
+  "voyage.bfw.aboard": "长按 [%s + %s] 导航至%s · 仅导航",
   "voyage.bfw.confirmed": "已确认 · 距%s %s 格",
   "voyage.bfw.guide": "距%s %s 格 · 仅导航",
-  "voyage.bfw.unbound": "请在按键设置中绑定「继续远航」",
-  "voyage.bfw.retry": "确认超时，请松开后重试"
+  "voyage.bfw.unbound": "请分别绑定「前进」和「继续远航」",
+  "voyage.bfw.retry": "确认超时，请松开后重试",
+  "voyage.bfw.water": "对岸没有开阔水面，请退回后换一处航行"
 }

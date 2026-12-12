@@ -10,10 +10,11 @@
   "voyage.bfw.south": "South Pole",
   "voyage.bfw.east": "east edge",
   "voyage.bfw.west": "west edge",
-  "voyage.bfw.prompt": "Hold [%s] to cross · %s",
-  "voyage.bfw.aboard": "Hold [%s] for %s · guidance only",
+  "voyage.bfw.prompt": "Hold [%s + %s] to cross · %s",
+  "voyage.bfw.aboard": "Hold [%s + %s] for %s · guidance only",
   "voyage.bfw.confirmed": "Confirmed · %s · %s blocks",
   "voyage.bfw.guide": "%s · %s blocks · guidance only",
-  "voyage.bfw.unbound": "Bind Continue voyage in Controls",
-  "voyage.bfw.retry": "Release and hold again to confirm"
+  "voyage.bfw.unbound": "Bind separate keys for Forward and Continue voyage",
+  "voyage.bfw.retry": "Release and hold again to confirm",
+  "voyage.bfw.water": "No open water across the boundary. Turn back and try another route."
 }

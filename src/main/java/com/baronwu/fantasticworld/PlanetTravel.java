@@ -30,13 +30,13 @@ final class PlanetTravel {
         long token;
         Target destination;
         Direction edge;
-        boolean aboard,confirmed,atSea,outside,near;
+        boolean guidanceOnly,confirmed,atSea,outside,near;
         Track(double x,double z) {
             this.x=originX=x;
             this.z=originZ=z;
         }
         void publish(ServerPlayer player,double distance) {
-            PacketDistributor.sendToPlayer(player,new VoyageProtocol.Prompt(token,aboard,
+            PacketDistributor.sendToPlayer(player,new VoyageProtocol.Prompt(token,guidanceOnly,
                     edge==null?"":edge.getName(),confirmed,Math.max(0,(int)Math.ceil(distance))));
         }
         void cue(ServerPlayer player,Phase phase) {
@@ -162,19 +162,21 @@ final class PlanetTravel {
         if(edge==null) { t.clear(player); return; }
         double remaining=distance(edge,x,z,d);
         if(remaining < -512 && t.destination==null) { reset(player); return; }
-        boolean aboard=ShipGuard.aboard(player);
+        var boat=BoatVoyage.solo(player);
+        boolean guidanceOnly=(boat==null && (player.isPassenger() || player.isVehicle()))
+                || ShipGuard.nearShip(player,player.getBoundingBox().inflate(1.5));
         int vehicle=player.getRootVehicle().getId();
         if(remaining>t.best+96 && t.edge==edge && remaining>512) {
             t.clear(player);
             t.originX=x; t.originZ=z;
             return;
         }
-        if(edge!=t.edge || aboard!=t.aboard || t.vehicle!=vehicle || remaining>t.best+96) {
+        if(edge!=t.edge || guidanceOnly!=t.guidanceOnly || t.vehicle!=vehicle || remaining>t.best+96) {
             t.clear(player);
             t.originX=x; t.originZ=z;
             t.token=++sequence;
             t.vehicle=vehicle;
-            t.aboard=aboard;
+            t.guidanceOnly=guidanceOnly;
             t.near=remaining<=512;
             t.best=remaining;
             t.edge=edge;
@@ -185,8 +187,8 @@ final class PlanetTravel {
             t.near=remaining<=512;
             t.publish(player,remaining);
         }
-        // 导航不等于整船迁移；即使刚确认后登船也不能移走驾驶员。
-        if(!outside || !t.confirmed || aboard || remaining>0) return;
+        // 载具状态在等待期间也可能改变，只有同一驾驶员和同一艘船能沿用确认。
+        if(!outside || !t.confirmed || guidanceOnly || remaining>0) return;
         if(++t.waiting>=2400 || t.readyTicks>=400) {
             player.displayClientMessage(Component.literal("对岸加载超时，请退回后重试"),true);
             reset(player);
@@ -221,16 +223,25 @@ final class PlanetTravel {
             reset(player);
             return;
         }
+        if(boat!=null && !BoatVoyage.openWater(player,boat,floor)) {
+            player.displayClientMessage(Component.translatable("voyage.bfw.water"),true);
+            reset(player);
+            return;
+        }
         // 不用固定延时猜测客户端的帧率。收到遮罩回执后仍在本 tick 重新检查落点与乘坐状态。
         if(t.readyTicks++==0) t.cue(player,Phase.READY);
         if(!t.covered) return;
-        double landing=player.getAbilities().flying || player.isFallFlying()?Math.max(y,player.getY()):y;
-        double tx=bx+.5,tz=Math.clamp(bz+.5,-d+.5,d-.5);
-        var speed=player.getDeltaMovement();
-        player.connection.teleport(tx,landing,tz,player.getYRot()+(dest.pole?180:0),player.getXRot());
-        player.fallDistance=0;
-        player.setDeltaMovement(dest.pole?speed.multiply(-1,1,-1):speed);
-        player.hurtMarked=true;
+        if(boat!=null) {
+            BoatVoyage.move(player,boat,floor,dest.pole);
+        } else {
+            double landing=player.getAbilities().flying || player.isFallFlying()?Math.max(y,player.getY()):y;
+            double tx=bx+.5,tz=Math.clamp(bz+.5,-d+.5,d-.5);
+            var speed=player.getDeltaMovement();
+            player.connection.teleport(tx,landing,tz,player.getYRot()+(dest.pole?180:0),player.getXRot());
+            player.fallDistance=0;
+            player.setDeltaMovement(dest.pole?speed.multiply(-1,1,-1):speed);
+            player.hurtMarked=true;
+        }
         PacketDistributor.sendToPlayer(player,new VoyageProtocol.Cue(t.token,Phase.ARRIVED,bx,y-1,bz));
         t.destination=null;
         reset(player);
