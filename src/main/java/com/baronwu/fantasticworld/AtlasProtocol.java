@@ -16,29 +16,31 @@ final class AtlasProtocol {
     static final int OK = 0, BUSY = 1, FAILED = 2, NO_RIFT = Integer.MIN_VALUE;
     static final ConcurrentMap<Long,CompletableFuture<Result>> replies = new ConcurrentHashMap<>();
     private static final Set<UUID> inFlight = new HashSet<>();
-    private static ExecutorService worker;
+    private static volatile ExecutorService worker;
 
-    record Query(long id, ResourceLocation dimension, int[] points) implements CustomPacketPayload {
+    private static byte[] globe;
+
+    record Query(long id, ResourceLocation dimension, int[] points,boolean overview) implements CustomPacketPayload {
         static final Type<Query> TYPE = new Type<>(AtlasProtocol.id("atlas_query"));
         static final StreamCodec<RegistryFriendlyByteBuf,Query> CODEC = StreamCodec.of(
-            (b,q) -> { b.writeLong(q.id); b.writeResourceLocation(q.dimension); b.writeVarIntArray(q.points); },
-            b -> new Query(b.readLong(),b.readResourceLocation(),b.readVarIntArray(LIMIT*2)));
+            (b,q) -> { b.writeLong(q.id); b.writeResourceLocation(q.dimension); b.writeVarIntArray(q.points); b.writeBoolean(q.overview); },
+            b -> new Query(b.readLong(),b.readResourceLocation(),b.readVarIntArray(LIMIT*2),b.readBoolean()));
         public Type<Query> type() { return TYPE; }
     }
-    record Result(long id,int status,int sea,int pole,boolean fixedPoles,int riftX,int riftZ,AtlasWrap wrap,int[] columns) implements CustomPacketPayload {
+    record Result(long id,int status,int sea,int pole,boolean fixedPoles,int riftX,int riftZ,AtlasWrap wrap,int[] columns,byte[] overview) implements CustomPacketPayload {
         static final Type<Result> TYPE = new Type<>(AtlasProtocol.id("atlas_result"));
         static final StreamCodec<RegistryFriendlyByteBuf,Result> CODEC = StreamCodec.of(
             (b,r) -> { b.writeLong(r.id); b.writeByte(r.status); b.writeInt(r.sea); b.writeInt(r.pole); b.writeBoolean(r.fixedPoles);
                 b.writeInt(r.riftX); b.writeInt(r.riftZ);
                 b.writeInt(r.wrap.x().min()); b.writeInt(r.wrap.x().period());
-                b.writeInt(r.wrap.z().min()); b.writeInt(r.wrap.z().period()); b.writeVarIntArray(r.columns); },
-            b -> new Result(b.readLong(),b.readByte(),b.readInt(),b.readInt(),b.readBoolean(),b.readInt(),b.readInt(),new AtlasWrap(new AtlasWrap.Axis(b.readInt(),b.readInt()),new AtlasWrap.Axis(b.readInt(),b.readInt())),b.readVarIntArray(LIMIT*5)));
+                b.writeInt(r.wrap.z().min()); b.writeInt(r.wrap.z().period()); b.writeVarIntArray(r.columns); b.writeByteArray(r.overview); },
+            b -> new Result(b.readLong(),b.readByte(),b.readInt(),b.readInt(),b.readBoolean(),b.readInt(),b.readInt(),new AtlasWrap(new AtlasWrap.Axis(b.readInt(),b.readInt()),new AtlasWrap.Axis(b.readInt(),b.readInt())),b.readVarIntArray(LIMIT*5),b.readByteArray(GlobeRaster.LENGTH)));
         public Type<Result> type() { return TYPE; }
-        static Result status(long id,int value) { return new Result(id,value,0,0,false,NO_RIFT,0,AtlasWrap.OPEN,new int[0]); }
+        static Result status(long id,int value) { return new Result(id,value,0,0,false,NO_RIFT,0,AtlasWrap.OPEN,new int[0],GlobeRaster.EMPTY); }
     }
     private static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,name); }
     static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("3").optional();
+        var registrar = event.registrar("4").optional();
         registrar.playToServer(Query.TYPE,Query.CODEC,AtlasProtocol::serve);
         registrar.playToClient(Result.TYPE,Result.CODEC,(result,ctx) -> {
             var reply = replies.get(result.id);
@@ -55,6 +57,7 @@ final class AtlasProtocol {
     static void stop() {
         if (worker != null) worker.shutdownNow();
         worker = null;
+        globe = null;
         inFlight.clear();
     }
     private static void serve(Query q,IPayloadContext context) {
@@ -75,6 +78,11 @@ final class AtlasProtocol {
             return;
         }
         var source = WorldAtlasSource.open(level);
+        if(q.overview && (!source.fixedPoles() || q.points.length!=0)) {
+            inFlight.remove(player.getUUID());
+            context.reply(Result.status(q.id,FAILED));
+            return;
+        }
         var registry = level.registryAccess().registryOrThrow(Registries.BIOME);
         service.execute(() -> {
             Result result;
@@ -89,7 +97,12 @@ final class AtlasProtocol {
                     data[j++] = registry.getId(sample.biome().value());
                     data[j++] = Float.floatToIntBits((float)sample.temperature());
                 }
-                result = source.result(q.id,data);
+                if (q.overview && globe==null) {
+                    var bytes=GlobeRaster.sample(source.state(),source.pole(),source.wrap());
+                    if (worker!=service) return;
+                    globe=bytes;
+                }
+                result = source.result(q.id,data,q.overview ? globe : GlobeRaster.EMPTY);
             } catch (RuntimeException e) {
                 com.mojang.logging.LogUtils.getLogger().warn("World atlas sampling failed",e);
                 result = Result.status(q.id,FAILED);

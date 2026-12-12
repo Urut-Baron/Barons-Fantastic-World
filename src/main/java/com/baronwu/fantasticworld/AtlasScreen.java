@@ -27,7 +27,7 @@ public final class AtlasScreen extends Screen {
     private final AtlasWrap previewWrap;
     private double panStartX, panStartY;
     private int panCenterX, panCenterZ;
-    private boolean panning, dragged;
+    private boolean panning, dragged, validSelection;
     private long nextPanUpdate;
     private final NoiseBasedChunkGenerator generator;
     // alpha.13: 这三个不再是 final —— 拖动寒冷权重后必须整个重建，
@@ -56,6 +56,8 @@ public final class AtlasScreen extends Screen {
     private AtlasRelief.Layer layer = AtlasRelief.Layer.TERRAIN;
     private int selectedX,selectedZ;
     private String detail="";
+    private java.util.concurrent.CompletableFuture<byte[]> globeImage;
+    private Button globeButton;
     private Button confirm, riftButton, northButton, southButton;
     private int hoverX=Integer.MIN_VALUE, hoverY, hoverZ;
     private String hoverName="";
@@ -117,6 +119,7 @@ public final class AtlasScreen extends Screen {
     // alpha.13: 寒冷权重进入温度函数，而温度函数被噪声路由缓存。
     // 只重画不重建时，调回 1.00× 预览仍是上一次的雪地；所以每次改权重都换一套 RandomState。
     private void rebuild() {
+        globeImage=null;
         cache=new AtlasSampleCache<>(65536);
         drawnScale=0;
         var ctx=((CreateWorldScreen)parent).getUiState().getSettings();
@@ -127,29 +130,36 @@ public final class AtlasScreen extends Screen {
     private Button button(int x,int w,String label,Runnable action) {
         return addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
     }
-    private void addClimateSlider() {
-        var weight=new net.minecraft.client.gui.components.AbstractSliderButton(width/2-94,21,188,18,
-                Component.empty(),(Math.log(AtlasSettings.active.coldWeight())/Math.log(2)+2)/4) {
-            { updateMessage(); }
-            private double weight() { return Math.pow(2,Math.rint(value*16)/4-2); }
-            protected void updateMessage() {
-                setMessage(Component.literal(String.format(java.util.Locale.ROOT,"寒冷群系权重  %.2f×",weight())));
-            }
-            protected void applyValue() {
-                double w=weight();
-                if(grid==null || w==AtlasSettings.active.coldWeight()) return;
-                AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,w);
-                AtlasSettings.active=AtlasSettings.active.withColdWeight(w);
-                // 换权重 = 换气候函数，必须重建；只 restart 会命中旧缓存，调回 1.00× 也不还原。
-                rebuild();
-                layer=AtlasRelief.Layer.TEMPERATURE;
-                hoverX=Integer.MIN_VALUE; detail=""; confirm.active=false;
-                restart(true);
-            }
-        };
-        weight.active=AtlasSettings.active.enabled();
-        addRenderableWidget(weight);
+    void applyOptions(TerrainOptions terrain,double cold) {
+        var current=AtlasSettings.active;
+        if (terrain.equals(current.terrain()) && cold==current.coldWeight()) return;
+        AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,cold,terrain);
+        AtlasSettings.active=current.withColdWeight(cold).layout(seed,terrain);
+        AtlasSpawn.pending=null;
+        detail="";
+        hoverX=Integer.MIN_VALUE;
+        rebuild();
     }
+
+    void locate(int x,int z) {
+        centerX=x; centerZ=z; scale=32;
+        detail=""; validSelection=false;
+        layer=AtlasRelief.Layer.TERRAIN;
+    }
+
+    private void openGlobe() {
+        if(globeImage==null || globeImage.isCompletedExceptionally()) {
+            var state=random;
+            var topology=wrap();
+            int distance=poleDistance();
+            globeImage=java.util.concurrent.CompletableFuture.supplyAsync(()->{
+                try { return live==null ? GlobeRaster.sample(state,distance,topology) : live.globe(); }
+                catch(InterruptedException ex){Thread.currentThread().interrupt();throw new java.util.concurrent.CompletionException(ex);}
+            },net.minecraft.Util.backgroundExecutor());
+        }
+        minecraft.setScreen(new GlobeScreen(this,poleDistance(),wrap(),centerX,centerZ,live!=null,globeImage));
+    }
+
     private int poleDistance() {
         if (live != null) return live.info == null ? 0 : live.info.pole();
         var settings = AtlasSettings.active;
@@ -169,7 +179,13 @@ public final class AtlasScreen extends Screen {
     @Override protected void init() {
         northButton = poleButton(6,"北极",-1);
         southButton = poleButton(width-40,"南极",1);
-        if (live == null) addClimateSlider();
+        globeButton=addRenderableWidget(Button.builder(Component.literal("地球仪"),b->openGlobe()).bounds(44,21,48,18).build());
+        globeButton.visible=hasFixedPoles();
+        if (live == null) {
+            var weights=addRenderableWidget(Button.builder(Component.literal("地形权重"),b->minecraft.setScreen(new TerrainScreen(this)))
+                    .bounds(width/2-33,21,66,18).build());
+            weights.active=AtlasSettings.active.enabled();
+        }
         int x = width/2 - (live == null ? 150 : 130);
         button(x,42,"图层",()->{layer=AtlasRelief.Layer.values()[(layer.ordinal()+1)%AtlasRelief.Layer.values().length]; restart(false);});
         button(x+45,28,"−",()->zoom(2)); button(x+75,28,"+",()->zoom(.5));
@@ -179,7 +195,7 @@ public final class AtlasScreen extends Screen {
                 AtlasSpawn.pending=new AtlasSpawn.Choice(((CreateWorldScreen)parent).getUiState().getTargetFolder(),seed,selectedX,selectedZ);
                 onClose();
             }).bounds(x+168,height-23,77,20).build());
-            confirm.active=false;
+            confirm.active=!detail.isEmpty() && validSelection;
             button(x+248,53,"随机出生",()->{AtlasSpawn.pending=null;onClose();});
         } else {
             button(x+106,60,"我的位置",()->{
@@ -318,7 +334,7 @@ public final class AtlasScreen extends Screen {
     }
     @Override public void tick() {
         if (live != null && (minecraft.level != live.level || minecraft.player == null)) { minecraft.setScreen(null); return; }
-        northButton.visible = southButton.visible = hasFixedPoles();
+        globeButton.visible = northButton.visible = southButton.visible = hasFixedPoles();
         if (riftButton != null) riftButton.active = live.info != null && live.info.riftX() != AtlasProtocol.NO_RIFT;
         if(stride==0 || texture==null || !rowReady()) return;
         long until=System.nanoTime()+7_000_000;
@@ -349,8 +365,8 @@ public final class AtlasScreen extends Screen {
             return true;
         }
         AtlasSurface sample=grid.samples[r][c];
-        if(sample==null) { detail="此处正在采样"; if(confirm!=null) confirm.active=false; return true; }
-        selectedX=x;selectedZ=z;if(confirm!=null) confirm.active=!sample.wet() && sample.floor()>=generator.getMinY();
+        if(sample==null) { detail="此处正在采样";validSelection=false; if(confirm!=null) confirm.active=false; return true; }
+        selectedX=x;selectedZ=z;if(confirm!=null) confirm.active=validSelection=!sample.wet() && sample.floor()>=generator.getMinY();
         detail="已选 X "+x+"  Z "+z+"  Y "+sample.y()+"  "+(live==null && biomes.estimated()?"≈ ":"")+biomeName(sample)+(sample.wet()?"  水域":"");
         return true;
     }
@@ -395,10 +411,10 @@ public final class AtlasScreen extends Screen {
                 g.fill(x-4,z-1,x+5,z+2,0xff241811); g.fill(x-1,z-4,x+2,z+5,0xff241811);
                 g.fill(x-3,z,x+4,z+1,0xffffbd3c); g.fill(x,z-3,x+1,z+4,0xffffbd3c);
             }
-            g.drawCenteredString(font,"我的位置  X "+wrap().x().canonical(px)+"  Z "+wrap().z().canonical(pz)+"   "+live.level.dimension().location(),width/2,26,0xffffce70);
+            g.drawCenteredString(font,"我的位置  X "+wrap().x().canonical(px)+"  Z "+wrap().z().canonical(pz),width/2+24,26,0xffffce70);
         }
         String legend=switch(layer){
-            case TERRAIN -> "地形 · 分层高程：青浅海 / 深蓝海盆 / 绿低地 / 棕台地 / 灰岩壁 / 白雪线";
+            case TERRAIN -> "地形 · 蓝海洋 / 绿低地 / 棕高原 / 白高山";
             case TEMPERATURE -> "地表温度 · 蓝冷 / 橙暖";
             case BIOMES -> (live==null && biomes.estimated()?"群系估算":"群系")+" · "+(live==null ? biomes.path() : "世界")+" · 移动指针看名称";
         };

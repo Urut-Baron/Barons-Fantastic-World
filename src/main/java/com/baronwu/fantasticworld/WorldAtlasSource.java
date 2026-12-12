@@ -23,8 +23,8 @@ record WorldAtlasSource(ChunkGenerator generator, LevelHeightAccessor bounds, Ra
                 AtlasWrap.read(level.getServer().getWorldData(), level.dimension()));
     }
     AtlasSurface sample(int x,int z) { return AtlasSurface.sample(generator,bounds,state,biomes,wrap.x().canonical(x),wrap.z().canonical(z)); }
-    AtlasProtocol.Result result(long id, int[] columns) {
+    AtlasProtocol.Result result(long id, int[] columns,byte[] overview) {
         return new AtlasProtocol.Result(id, AtlasProtocol.OK, generator.getSeaLevel(), pole, fixedPoles,
-                rift == null || rift.strength()==0 ? AtlasProtocol.NO_RIFT : rift.x(), rift == null ? 0 : rift.z(), wrap, columns);
+                rift == null || rift.strength()==0 ? AtlasProtocol.NO_RIFT : rift.x(), rift == null ? 0 : rift.z(), wrap, columns,overview);
     }
 }
