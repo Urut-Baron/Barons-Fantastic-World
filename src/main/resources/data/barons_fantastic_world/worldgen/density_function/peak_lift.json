@@ -11,7 +11,7 @@
         "argument1": {
           "type": "minecraft:mul",
           "argument1": -2200,
-          "argument2": "minecraft:overworld/erosion"
+          "argument2": { "type": "barons_fantastic_world:atlas_field", "channel": 5, "base": "minecraft:overworld/erosion" }
         },
         "argument2": -120
       },

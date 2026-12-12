@@ -6,7 +6,10 @@ final class SingleContinent {
     @FunctionalInterface interface CoastNoise { double sample(int x,int z); }
 
     static double land(int x,int z, CoastNoise coast, DoubleSupplier inland) {
-        double dx=x/14500.0, dz=z/23500.0;
+        return land(x/14500.0,z/23500.0,coast,inland);
+    }
+
+    static double land(double dx,double dz,CoastNoise coast,DoubleSupplier inland) {
         double radius=Math.hypot(dx,dz);
         if (radius>1.65) return -.86;
         if (radius<.50) return interior(inland);

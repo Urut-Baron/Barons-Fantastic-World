@@ -8,7 +8,7 @@ import net.minecraft.world.level.levelgen.DensityFunctions;
 
 public record AtlasField(int channel, DensityFunction base, DensityFunction islands, DensityFunction regional) implements DensityFunction {
     public static final KeyDispatchDataCodec<AtlasField> CODEC = KeyDispatchDataCodec.of(
-        RecordCodecBuilder.mapCodec(i -> i.group(Codec.intRange(0,4).fieldOf("channel").forGetter(AtlasField::channel),
+        RecordCodecBuilder.mapCodec(i -> i.group(Codec.intRange(0,5).fieldOf("channel").forGetter(AtlasField::channel),
             DensityFunction.HOLDER_HELPER_CODEC.fieldOf("base").forGetter(AtlasField::base),
             DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("islands", DensityFunctions.zero()).forGetter(AtlasField::islands),
             DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("regional", DensityFunctions.zero()).forGetter(AtlasField::regional)
@@ -16,18 +16,32 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
 
     @Override public double compute(FunctionContext p) {
         var s = AtlasSettings.active;
+        var planet=s.planet();
+        if (channel == 5) {
+            if (planet==null) return base.compute(p);
+            var band=s.terrain().mountain();
+            if (band.weight()==0) return 1;
+            var q=band.size()==1 ? p : new SinglePointContext((int)Math.floor(p.blockX()/band.size()),0,
+                    (int)Math.floor(p.blockZ()/band.size()));
+            return base.compute(q)-.135*Math.log(band.weight());
+        }
         if (channel == 4 && s.rift() != null) return base.compute(p);
         if (channel == 3 || channel == 4) {
             double mountain = channel == 3 && s.rift() != null ? 1-s.rift().weight(p.blockX(),p.blockZ()) : 1;
             if (mountain == 0) return 0;
             // 关闭自定义大陆布局时仍需保护原版海洋；两种布局都从群系所用的大陆度取值。
             double factor = landFraction(islands, p);
-            return factor == 0.0 ? 0.0 : mountain * factor * base.compute(p);
+            if (factor == 0) return 0;
+            double peak=base.compute(p);
+            if (channel==3 && planet!=null) peak=planet.lift(p.blockX(),p.blockZ(),peak);
+            return mountain*factor*peak;
         }
         if (!s.enabled()) return base.compute(p);
         double scale = channel == 0 ? s.continentSize() : s.biomeSize();
         var q = new SinglePointContext((int)Math.floor(p.blockX()/scale),p.blockY(),(int)Math.floor(p.blockZ()/scale));
         if (channel == 0 && s.singleContinent()) {
+            if (planet!=null) return planet.land(p.blockX(),p.blockZ(),
+                    (x,z)->regional.compute(new SinglePointContext(x,0,z)),()->base.compute(q));
             return SingleContinent.land(q.blockX(),q.blockZ(),
                     (x,z)->regional.compute(new SinglePointContext(x,0,z)),()->base.compute(q));
         }
@@ -46,6 +60,11 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
         if (channel == 0 && s.islandFrequency()>0 && value<.08) {
             double lift = Math.max(0, islands.compute(p) - (1.02-.22*Math.sqrt(s.islandFrequency())));
             value += Math.min(1, (.08-value)*5) * Math.min(.98, 2.5*lift);
+        }
+        if (channel==2 && planet!=null && Math.abs(p.blockZ())<.74*s.poleDistance()) {
+            // 草原只引导湿度，温度和第三方的群系选择仍由各自的气候表决定。
+            double grass=planet.grass(p.blockX(),p.blockZ());
+            return value+grass*(-.22-value);
         }
         if (channel == 1) {
             if (s.singleContinent()) return SingleContinent.temperature(p.blockZ(),p.blockY(),s.poleDistance(),value,s.coldWeight(),s.fixedPoles());

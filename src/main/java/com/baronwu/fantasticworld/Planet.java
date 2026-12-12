@@ -1,0 +1,83 @@
+package com.baronwu.fantasticworld;
+
+import java.util.SplittableRandom;
+import java.util.function.DoubleSupplier;
+
+/** 新世界的海陆和地貌分区。纬度用真实坐标，缩放群系不会搬动南北极。 */
+record Planet(long seed, int pole, TerrainOptions options, boolean north, double halfWidth, double halfLength,
+              double southAngle, double northAngle) {
+    static Planet create(long seed, int pole, double size, TerrainOptions options) {
+        var random = new SplittableRandom(seed ^ 0x59be81aa32810fa5L);
+        // 即便大陆尺寸取最大值，也要给南北两侧留出海峡，东西两端留出深洋。
+        double ocean = Math.pow(options.ocean().weight(),-.21);
+        return new Planet(seed,pole,options,random.nextBoolean(),Math.min(14500*size*ocean,1.23*pole),
+                Math.min(7800*size*ocean,.49*pole),random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI));
+    }
+
+    IcecrownRift rift() {
+        var original = IcecrownRift.place(seed,1);
+        double size = Math.min(1,Math.min(halfWidth/14500,halfLength/7800));
+        return new IcecrownRift((int)Math.round(original.x()*halfWidth/14500),
+                (int)Math.round(original.z()*halfLength/23500),original.cos(),original.sin(),
+                size*Math.pow(options.rift().size(),.4), options.rift().weight());
+    }
+
+    double land(int x,int z,SingleContinent.CoastNoise coast,DoubleSupplier inland) {
+        double latitude = Math.abs((double)z)/pole;
+        if (latitude > .74) {
+            if ((z<0 && !north) || latitude>1.3 || Math.abs(x)>2.3*pole) return -.86;
+            double lon=Math.PI*x/(2*pole), phase=z<0?northAngle:southAngle;
+            // 整数谐波在换日线两边连续。最后一段经线收拢成实心陆核，不能因噪声挖空极点。
+            double coastLat=.842 + .039*Math.sin(3*lon+phase) + .025*Math.cos(5*lon-2*phase)
+                    + .013*Math.sin(11*lon+3*phase) + .007*Math.sin(19*lon-phase);
+            double margin=Math.min(1-Math.abs(latitude-1)-coastLat,2.14-Math.abs((double)x)/pole);
+            return -.86+1.39*smooth((margin+.042)/.084);
+        }
+        double dx=x/halfWidth,dz=z/halfLength;
+        // 海洋大小控制海湾和海岬的横向跨度；权重控制海陆面积，二者不共用一个倍率。
+        double span=options.ocean().size();
+        return SingleContinent.land(dx,dz,(a,b)->coast.sample((int)Math.round(a/span),(int)Math.round(b/span)),inland);
+    }
+
+    double grass(int x,int z) {
+        return region(x,z,options.grassland(),1290,0x79c76dL);
+    }
+
+    double lift(int x,int z,double peak) {
+        if (Math.abs(z)>.74*pole) {
+            // 海岸遮罩由调用者统一处理，冰盖内部保留一些起伏。
+            double cap=smooth((Math.abs((double)z)/pole-.8)/.18);
+            return 65+cap*68+peak*(.42-.36*cap);
+        }
+        double plateau=region(x,z,options.plateau(),1810,0xaf230aL);
+        double ground=plateau*(140+28*noise(x/430.0,z/430.0,seed));
+        // 高原留出成片的平缓台面，也允许较强的山系长出台面。
+        double hills=peak*(1-.9*grass(x,z))*(1-.75*plateau*(1-smooth((peak-220)/430)));
+        return ground+(1-ground/900)*hills;
+    }
+
+    private double region(int x,int z,TerrainOptions.Band band,double span,long salt) {
+        if (band.weight()==0) return 0;
+        double u=x/(span*band.size()), v=z/(span*band.size());
+        double n=.77*noise(u,v,seed^salt)+.23*noise(u*3.13,v*3.13,seed+salt);
+        return Math.min(1,band.weight()*2)*smooth((n-.11+.27*Math.log(band.weight()))/.30);
+    }
+
+    private static double noise(double x,double z,long seed) {
+        int i=(int)Math.floor(x),j=(int)Math.floor(z);
+        double u=smooth(x-i),v=smooth(z-j);
+        return (1-v)*((1-u)*point(i,j,seed)+u*point(i+1,j,seed))
+                + v*((1-u)*point(i,j+1,seed)+u*point(i+1,j+1,seed));
+    }
+
+    private static double point(int i,int j,long seed) {
+        long h=seed+i*0x9E3779B97F4A7C15L+j*0xD1B54A32D192ED03L;
+        h=(h^(h>>>30))*0xBF58476D1CE4E5B9L;
+        h=(h^(h>>>27))*0x94D049BB133111EBL;
+        return ((h^(h>>>31))>>>11)*0x1.0p-52-1;
+    }
+    private static double smooth(double t) {
+        t=Math.clamp(t,0,1);
+        return t*t*(3-2*t);
+    }
+}
