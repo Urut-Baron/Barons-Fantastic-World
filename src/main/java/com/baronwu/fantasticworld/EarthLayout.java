@@ -93,9 +93,21 @@ final class EarthLayout {
         f+=.137*noise(u,v,10,21)+.094*noise(x,z,bayBands,22)
                 +.053*noise(x,z,57,23)+.028*noise(x,z,129,24)
                 +.011*noise(x,z,287,25)+.005*noise(x,z,661,26);
+        // alpha.50 沿弯曲的狭长走向分出半岛和海湾，陆核深处衰减以保留腹地。
+        if(geo.sculpted()) {
+            double ribbon=noise(u+.052*noise(x,z,33,53),v,15,54);
+            double valleys=Math.abs(ribbon+.24*noise(x,z,52,55));
+            double inlet=ease(Math.clamp(1-valleys/.23,0,1));
+            double region=noise(x,z,8,56);
+            double cut=.168*inlet*Math.clamp(.6+region,0,1);
+            double arms=.145*noise(u,v,7,57)+.061*noise(u,v,29,58);
+            f+=(arms-cut)*ease(Math.clamp(1.45-Math.abs(f)*3,0,1));
+        }
         // 极地大陆外留海峡。原点附近保留内陆，防止默认出生点、裂谷落进远洋。
         double edge=polarSign*z>0?.69:.81;
         f=Math.min(f,1.48*(edge-Math.abs(z))+.105*noise(x,z,9,27)+.052*noise(x,z,32,28)+.022*noise(x,z,97,29));
+        if(geo.sculpted()) f=Math.min(f,1.4*(edge+.025-Math.abs(z))+
+                .09*noise(u,v,15,61)+.038*noise(x,z,64,62)+.018*noise(x,z,131,63));
         return Math.max(f,.33-4*Math.sqrt(x*x+z*z));
     }
 
@@ -110,6 +122,13 @@ final class EarthLayout {
             // 最后 6% 极区不再被海湾切开。
             double margin=latitude-.835+.058*noise(x,z,4,31)+.033*noise(x,z,13,32)
                     +.017*noise(x,z,37,33)+.008*noise(x,z,99,34);
+            if(geo.sculpted()) {
+                // 极地保留实心腹地。离极点越远，同一经差对应更长海岸。
+                double bend=.076*noise(x,z,6,71)+.027*noise(x,z,31,72);
+                margin+=.068*noise(x+2*bend,z+bend,7,73)+.030*noise(x,z+bend,24,74)
+                        +.013*noise(x,z,90,75)+.005*noise(x,z,207,76);
+                margin=Math.min(margin,latitude-.702+.017*noise(x,z,51,77));
+            }
             cap=Math.max(margin,latitude-.94);
         }
         if(geo.islands()==0 || Math.abs(z)>.94) return cap;
