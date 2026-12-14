@@ -65,16 +65,18 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
             // 草原只引导湿度，温度和第三方的群系选择仍由各自的气候表决定。
             double grass=planet.grass(p.blockX(),p.blockZ());
             double local=value+grass*(-.22-value);
-            if(planet.marine()==null) return local;
             // 在原草原分区结束前淡出，避免极圈湿度突变。
             double edge=Math.clamp((.74-Math.abs((double)p.blockZ())/s.poleDistance())/.1,0,1);
-            return local+edge*(planet.marine().humidity(p.blockX(),p.blockZ(),local)-local);
+            if(planet.marine()!=null)local+=edge*(planet.marine().humidity(p.blockX(),p.blockZ(),local)-local);
+            return planet.zones()==null?local:planet.zones().humidity(p.blockX(),p.blockY(),p.blockZ(),local,edge);
         }
         if (channel == 1) {
             if (s.singleContinent()) {
                 double baseTemp=SingleContinent.temperature(p.blockZ(),p.blockY(),s.poleDistance(),value,s.coldWeight(),s.fixedPoles());
-                return planet!=null && planet.marine()!=null
-                        ? planet.marine().temperature(p.blockX(),p.blockY(),p.blockZ(),baseTemp) : baseTemp;
+                if(planet!=null && planet.marine()!=null)
+                    baseTemp=planet.marine().temperature(p.blockX(),p.blockY(),p.blockZ(),baseTemp);
+                return planet==null || planet.zones()==null ? baseTemp :
+                        planet.zones().temperature(p.blockX(),p.blockY(),p.blockZ(),baseTemp);
             }
             double latitude = Math.cos(Math.PI*p.blockZ()/s.poleDistance());
             return Math.clamp(.46*value+.81*latitude-Math.max(0,p.blockY()-110)*.0028 - .55 * (Math.log(s.coldWeight()) / Math.log(2)), -1.65,1.4);

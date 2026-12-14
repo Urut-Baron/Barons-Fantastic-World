@@ -59,6 +59,8 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         var mass = state.getOrCreateNoise(MASSIF);
         var veins = state.getOrCreateNoise(OUTCROP);
         var rift = AtlasSettings.active.rift();
+        var planet = AtlasSettings.active.planet();
+        var zones = planet==null?null:planet.zones();
         var pos = new BlockPos.MutableBlockPos();
         boolean changed = false;
         for (int z = z0; z < z0+16; z++) for (int x = x0; x < x0+16; x++) {
@@ -79,7 +81,10 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             double cold = -climate.compute(new DensityFunction.SinglePointContext(x,y,z));
             double crown = rift == null ? 0 : rift.weight(x,z);
             // 低处先让陡岩露出，缓坡和温暖地区保留土层。
-            if (y < 390 - 80*Math.min(1.5,slope) - 65*belt - 40*grain - 70*cold - 80*crown) continue;
+            // alpha.54 高原的缓坡保留原有草皮，避开露岩带和顶部积雪。
+            double turf = zones==null?0:zones.highland(x,y,z)
+                    * Math.clamp(1-slope/0.65,0,1)*Math.clamp((.75-cold)/.45,0,1);
+            if (y < 390 + 95*turf - 80*Math.min(1.5,slope) - 65*belt - 40*grain - 70*cold - 80*crown) continue;
             // 雪线以中纬山地为基准，迎风坡先消雪，背风沟中的冰舌可伸到雪线下方。
             double frost = (y-520)/370.0 + 0.55*cold + 0.75*belt + 0.34*grain
                     + 0.65*hollow - 0.66*slope + 0.85*crown + 0.10*(north-south)/(2*RADIUS);

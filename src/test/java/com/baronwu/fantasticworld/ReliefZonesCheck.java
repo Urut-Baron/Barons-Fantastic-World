@@ -33,6 +33,10 @@ public final class ReliefZonesCheck {
                 int i=(c.x()+2*d)*w/(4*d),j=(c.z()+d)*h/(2*d);
                 require(!center[j*w+i] && planet.earth().margin(c.x(),c.z())>=0,seed,"invalid center");
                 require(zones.zone(c.x(),c.z()).plateau()>.95,seed,"low center");
+                require(zones.temperature(c.x(),340,c.z(),.35)<.0,seed,"warm plateau");
+                require(zones.temperature(c.x(),120,c.z(),.35)==.35,seed,"lowland cooling");
+                require(zones.temperature(c.x(),700,c.z(),-.7)==-.7,seed,"cold saturation");
+                require(zones.humidity(c.x(),120,c.z(),.56,1)==.56,seed,"lowland humidity");
                 center[j*w+i]=true;
             }
             for(int i=0;i<w*h;i++) {
@@ -96,6 +100,7 @@ public final class ReliefZonesCheck {
         var old=Planet.create(0,Geography.read(legacy,true,Geography.DEFAULT),TerrainOptions.DEFAULT);
         require(old.zones()!=null && old.zones().basin(9500,-1500)==0 &&
                 old.zones().valley(9500,-1500)==0,0,"alpha.53 migration");
+        require(old.zones().temperature(9500,350,-1500,.35)==.35,0,"legacy climate");
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");

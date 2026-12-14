@@ -263,6 +263,24 @@ final class ReliefZones {
         return new Zone(plateau,range,fjord);
     }
 
+    // alpha.54 海拔从 170 到 305 逐渐生效，低地、地下和旧存档保持原气候。
+    double highland(int x,int y,int z) {
+        if(!shaped || y<=170 || grid(distance,x,z)>=1.6)return 0;
+        return smooth((y-170)/135.)*zone(x,z).plateau();
+    }
+    double temperature(int x,int y,int z,double base) {
+        if(base<=-.48)return base;
+        // 对温暖台面追加降温，已经很冷的山顶不再叠加。气温值为游戏气候坐标。
+        return base-.42*highland(x,y,z)*smooth((base+.48)/.68);
+    }
+    double humidity(int x,int y,int z,double base,double edge) {
+        double high=highland(x,y,z)*edge;
+        if(high==0)return base;
+        // 干燥台面与湿润河谷保留部分本地噪声，继续由原群系选择器配对。
+        double target=-.29+.43*valley(x,z)+.12*noise(x,z,56,188);
+        return base+.68*high*(target-base);
+    }
+
     double basin(int x,int z) {return grid(basin,x,z);}
     double valley(int x,int z) {return drainage==null?0:drainage.valley(x,z);}
 
