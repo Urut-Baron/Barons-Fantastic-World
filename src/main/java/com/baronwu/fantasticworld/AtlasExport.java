@@ -101,7 +101,7 @@ final class AtlasExport {
             if (d < 40) return 0x2a5675;
             return 0x1c3a52;
         }
-        double t = Math.clamp((h - sea) / 960.0, 0, 1);
+        double t = Math.clamp((h - sea) / (double)(PeakHeight.LIMIT - sea), 0, 1);
         int r, g, b;
         if (t < 0.25) { double k = t / 0.25; r = lerp(0x6f, 0x9a, k); g = lerp(0x94, 0xb5, k); b = lerp(0x64, 0x8a, k); }
         else if (t < 0.45) { double k = (t - 0.25) / 0.2; r = lerp(0x9a, 0xb3, k); g = lerp(0xb5, 0xa5, k); b = lerp(0x8a, 0x8b, k); }

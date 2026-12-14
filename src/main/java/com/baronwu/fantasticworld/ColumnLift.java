@@ -75,7 +75,8 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift,
         if (y <= MountainSurface.CAVE_TOP) {
             mountain = argument.compute(p);
         } else {
-            mountain = MountainSurface.density(profile.height(), sourceY(y));
+            // 新山面已在按列估高时完成峰顶收束，旧世界继续使用原来的逆变换。
+            mountain = MountainSurface.density(profile.height(), settings.geography().tallPeaks() ? y : sourceY(y));
             if (y < MountainSurface.SEAL) {
                 double cave = argument.compute(p);
                 mountain = cave + MountainSurface.fade(y, MountainSurface.CAVE_TOP, MountainSurface.SEAL) * (mountain - cave);

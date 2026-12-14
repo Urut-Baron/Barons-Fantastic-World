@@ -106,6 +106,17 @@ public final class ReliefZonesCheck {
         require(Geography.read(legacy,false,Geography.DEFAULT).smoothMountains(),first,"new world mountain default");
         legacy.setProperty("smoothMountains","false");
         require(!Geography.read(legacy,false,Geography.DEFAULT).smoothMountains(),first,"explicit mountain opt-out");
+        legacy.setProperty("smoothMountains","true");
+        require(!Geography.read(legacy,true,Geography.DEFAULT).tallPeaks(),first,"alpha.55 migration");
+        require(Geography.read(legacy,false,Geography.DEFAULT).tallPeaks(),first,"new world peaks");
+        double previous = -65;
+        for (int y=-64; y<=1600; y++) {
+            double altitude=PeakHeight.shape(y);
+            require(altitude>previous && altitude<1500,first,"peak range or flat cap");
+            if(y<=520) require(altitude==y,first,"lowland height");
+            previous=altitude;
+        }
+        require(PeakHeight.shape(950)>1400,first,"summit height");
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");

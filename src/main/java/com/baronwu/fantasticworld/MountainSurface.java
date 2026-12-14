@@ -84,6 +84,7 @@ final class MountainSurface {
         double inlandHeight = base + folds;
         double coastalHeight = SEA + shoreBase + land * folds;
         double height = rise + inlandHeight + shore * (coastalHeight - inlandHeight);
+        if (active.geography().tallPeaks()) height = PeakHeight.shape(height);
         blend = Math.max(blend, shore * fade(raw, 0, FOOT));
         double keep = 1 - fade(rift, 0, .5);
         return new Profile(height, keep * blend, keep * shore);

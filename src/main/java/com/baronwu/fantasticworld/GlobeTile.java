@@ -38,6 +38,9 @@ final class GlobeTile {
         var lift=f instanceof ColumnLift col?col.lift():DensityFunctions.zero();
         // 进入局部视野后，用与出生地图一致的噪声路由推算地表高度。
         AtlasRelief relief=scale<=12?new AtlasRelief(state,bottom,depth,sea):null;
+        var settings = AtlasSettings.active;
+        boolean tall = relief == null && settings.planet()!=null && settings.geography().smoothMountains()
+                && settings.geography().tallPeaks() && f instanceof ColumnLift col && col.mountainDepth().isPresent();
         for(int j=0;j<n;j++) {
             if(Thread.currentThread().isInterrupted())throw new CancellationException();
             int left=sea;
@@ -50,6 +53,7 @@ final class GlobeTile {
                 double c=climate.continentalness().compute(at);
                 int h=relief!=null?relief.height(x,z):c<-.19?sea-1-(int)((-.19-c)*74)
                         :sea+Math.clamp((int)(24*(c+.19)+lift.compute(at)),0,depth-1);
+                if(tall) h=(int)Math.round(PeakHeight.shape(h));
                 int y=Math.max(h+1,sea);
                 int rgb;
                 if(layer==AtlasRelief.Layer.TERRAIN) {

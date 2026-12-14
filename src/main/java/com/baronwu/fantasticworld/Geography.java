@@ -9,10 +9,10 @@ import static com.baronwu.fantasticworld.AtlasSettings.number;
  */
 record Geography(boolean earth, int pole, double continents, double size, double islands,
                  double islandSize, double chains, double chainSize,boolean sculpted,boolean reliefZones, boolean shapedHighlands,
-                 boolean smoothMountains) {
+                 boolean smoothMountains, boolean tallPeaks) {
     Geography(boolean earth,int pole,double continents,double size,double islands,
               double islandSize,double chains,double chainSize) {
-        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth);
+        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth,earth);
     }
     static final Geography DEFAULT = new Geography(true,64000,1,1,1,1,1,1);
     static final Geography LEGACY = new Geography(false,16000,1,1,0,1,1,1);
@@ -26,10 +26,12 @@ record Geography(boolean earth, int pole, double continents, double size, double
                 Boolean.parseBoolean(p.getProperty("sculptedCoasts",world?"false":"true")),
                 Boolean.parseBoolean(p.getProperty("reliefZones",world?"false":"true")),
                 Boolean.parseBoolean(p.getProperty("shapedHighlands",world?"false":"true")),
-                Boolean.parseBoolean(p.getProperty("smoothMountains",world?"false":"true")));
+                Boolean.parseBoolean(p.getProperty("smoothMountains",world?"false":"true")),
+                Boolean.parseBoolean(p.getProperty("tallPeaks",world?"false":"true")));
     }
 
     void write(Properties p) {
+        p.setProperty("tallPeaks",Boolean.toString(tallPeaks));
         p.setProperty("smoothMountains",Boolean.toString(smoothMountains));
         p.setProperty("shapedHighlands",Boolean.toString(shapedHighlands));
         p.setProperty("reliefZones",Boolean.toString(reliefZones));
