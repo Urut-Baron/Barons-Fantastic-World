@@ -63,6 +63,18 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                         : layer>-.13 ? Blocks.ANDESITE : layer>-.51 ? Blocks.STONE
                         : province<-.47 ? Blocks.GRANITE : Blocks.DIORITE;
             }
+            // 矿簇只在露岩的表面和背后两格延续。白名单已排除已有矿物与地物。
+            if (cover==0 && h>=350 && slope>.48 && d<=face+2) {
+                var ore=Outcrop.sample(planet.seed(),x,h,z);
+                if (ore!=null) {
+                    boolean dark=next==Blocks.DEEPSLATE || next==Blocks.BLACKSTONE;
+                    next=switch (ore) {
+                        case IRON -> dark ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE;
+                        case COPPER -> dark ? Blocks.DEEPSLATE_COPPER_ORE : Blocks.COPPER_ORE;
+                        case COAL -> dark ? Blocks.DEEPSLATE_COAL_ORE : Blocks.COAL_ORE;
+                    };
+                }
+            }
             if(!old.is(next)) changed |= world.setBlock(pos,next.defaultBlockState(),2);
         }
         if (dust && (cap==0 || slope>1))

@@ -38,6 +38,16 @@ public final class ReliefZonesCheck {
 
     public static void main(String[] args) {
         valleyRoute();
+        int oreCount=0,paired=0,changed=0;
+        for(int z=-48;z<48;z++) for(int x=-48;x<48;x++) for(int y=480;y<528;y++) {
+            var ore=Outcrop.sample(0,x,y,z);
+            if (ore==null) continue;
+            oreCount++;
+            if (ore==Outcrop.sample(0,x,y-1,z)) paired++;
+            if (ore!=Outcrop.sample(667,x,y,z)) changed++;
+        }
+        require(oreCount>500 && oreCount<4400 && paired>oreCount/3 && changed>oreCount*.9,
+                0,"outcrop extent, continuity and seed");
         long first=args.length>0?Long.parseLong(args[0]):539753L;
         var rng=new SplittableRandom(first);
         int continents=0,rifts=0,total=0,plateaus=0,low=0,coasts=0;
