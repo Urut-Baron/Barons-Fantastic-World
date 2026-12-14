@@ -41,8 +41,14 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
                 || !(context.chunkGenerator() instanceof NoiseBasedChunkGenerator noise)
                 || !noise.stable(NoiseGeneratorSettings.OVERWORLD)) return false;
         var chunk = world.getChunk(context.origin());
-        if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(MIN_Y)) return false;
         int x0 = chunk.getPos().getMinBlockX(), z0 = chunk.getPos().getMinBlockZ();
+        var settings = AtlasSettings.active;
+        var planet = settings.planet();
+        boolean changed = false;
+        if (planet != null && settings.geography().canyonValleys() && settings.geography().openValleys()) {
+            changed = CanyonSurface.place(world,planet,x0,z0);
+        }
+        if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(MIN_Y)) return changed;
         int[] heights = new int[SIDE*SIDE];
         // 先取雕刻前的岩面，树冠和刚铺过的薄雪不能影响相邻列的坡度。
         for (int j = 0; j < SIDE; j++) for (int i = 0; i < SIDE; i++) {
@@ -59,10 +65,8 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         var mass = state.getOrCreateNoise(MASSIF);
         var veins = state.getOrCreateNoise(OUTCROP);
         var rift = AtlasSettings.active.rift();
-        var planet = AtlasSettings.active.planet();
         var zones = planet==null?null:planet.zones();
         var pos = new BlockPos.MutableBlockPos();
-        boolean changed = false;
         for (int z = z0; z < z0+16; z++) for (int x = x0; x < x0+16; x++) {
             int y = world.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
             if (y < MIN_Y) continue;
