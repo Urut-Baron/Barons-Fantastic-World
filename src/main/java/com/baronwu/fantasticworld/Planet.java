@@ -5,16 +5,17 @@ import java.util.function.DoubleSupplier;
 
 /** 新世界的海陆和地貌分区。纬度用真实坐标，缩放群系不会搬动南北极。 */
 record Planet(long seed, int pole, TerrainOptions options, boolean north, double halfWidth, double halfLength,
-              double southAngle, double northAngle, EarthLayout earth) {
+              double southAngle, double northAngle, EarthLayout earth, MarineClimate marine) {
     static Planet create(long seed, Geography geo, TerrainOptions options) {
         int pole=geo.pole();
         double size=geo.size();
         var random = new SplittableRandom(seed ^ 0x59be81aa32810fa5L);
         // 即便大陆尺寸取最大值，也要给南北两侧留出海峡，东西两端留出深洋。
         double ocean = Math.pow(options.ocean().weight(),-.21);
+        var layout=geo.earth()?new EarthLayout(seed,geo,options.ocean().weight(),options.ocean().size()):null;
         return new Planet(seed,pole,options,random.nextBoolean(),Math.min(14500*size*ocean,1.23*pole),
                 Math.min(7800*size*ocean,.49*pole),random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
-                geo.earth()?new EarthLayout(seed,geo,options.ocean().weight(),options.ocean().size()):null);
+                layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null);
     }
 
     IcecrownRift rift() {

@@ -40,6 +40,19 @@ public final class EarthLayoutCheck {
             min=Math.min(min,value); max=Math.max(max,value);
             require(Math.abs(value-.30)<.02,seed,"area="+value);
             require(earth.margin(0,0)>0 && earth.margin(planet.rift().x(),planet.rift().z())>0,seed,"origin or rift offshore");
+            var climate=planet.marine();
+            double dry=1,moist=0;
+            for(int i=0;i<256;i++) {
+                int x=(i-128)*d/64;
+                double sea=climate.influence(x,0);
+                require(sea==climate.influence(x+4*d,0),seed,"marine seam");
+                require(climate.temperature(x,480,0,.8)==.8,seed,"peak cooling");
+                if(earth.margin(x,0)>0) {
+                    dry=Math.min(dry,sea);
+                    moist=Math.max(moist,sea);
+                }
+            }
+            require(moist>dry,seed,"marine gradient");
             boolean fullNorth=true,fullSouth=true;
             for(int i=0;i<360;i++) {
                 int x=random.nextInt(-2*d,2*d), z=random.nextInt(-d,d);
