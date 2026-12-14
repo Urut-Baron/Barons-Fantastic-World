@@ -17,6 +17,7 @@ public final class ReliefZonesCheck {
         var rng=new SplittableRandom(first);
         int continents=0,rifts=0,total=0,plateaus=0,low=0,coasts=0;
         double min=1,max=0;
+        int valleys=0,basins=0;
         final int w=ReliefZones.W,h=w/2,d=Geography.DEFAULT.pole();
         for(int n=0;n<64;n++) {
             long seed=n==0?0:n==1?667:rng.nextLong();
@@ -40,6 +41,12 @@ public final class ReliefZonesCheck {
                 land[i]=true;
                 var zone=zones.zone(x,z);
                 high[i]=zone.plateau()>=.5;
+                if(high[i]) {
+                    double basin=zones.basin(x,z),valley=zones.valley(x,z);
+                    require(basin>=0 && basin<=1 && valley>=0 && valley<=1,seed,"cut bounds");
+                    if(basin>.5)basins++;
+                    if(valley>.35)valleys++;
+                }
                 if(zone.fjord()>0){
                     require(Math.abs(z)>.45*d && Math.abs(z)<.88*d,seed,"fjord latitude");
                     coasts++;
@@ -83,6 +90,12 @@ public final class ReliefZonesCheck {
         legacy.setProperty("earthLayout","true");legacy.setProperty("sculptedCoasts","true");
         var geo=Geography.read(legacy,true,Geography.DEFAULT);
         require(Planet.create(first,geo,TerrainOptions.DEFAULT).zones()==null,first,"alpha.52 migration");
+        System.out.println("basin cells="+basins+" valley cells="+valleys);
+        require(basins>0 && valleys>0,first,"missing cuts");
+        legacy.setProperty("reliefZones","true");
+        var old=Planet.create(0,Geography.read(legacy,true,Geography.DEFAULT),TerrainOptions.DEFAULT);
+        require(old.zones()!=null && old.zones().basin(9500,-1500)==0 &&
+                old.zones().valley(9500,-1500)==0,0,"alpha.53 migration");
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");

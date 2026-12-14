@@ -16,6 +16,9 @@ final class ReliefZones {
     private final TerrainOptions options;
     private final float[] distance=new float[N], equatorSide=new float[N], coast=new float[N];
     private final EarthLayout earth;
+    private final boolean shaped;
+    private final float[] basin=new float[N];
+    private final HighlandDrainage drainage;
     private final java.util.List<Center> centers=new java.util.ArrayList<>();
     record Center(int x,int z,int cells,int target) {}
     java.util.List<Center> centers() {return java.util.List.copyOf(centers);}
@@ -23,7 +26,8 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options) {
+    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped) {
+        this.shaped=shaped;
         this.earth=earth;this.pole=pole;this.seed=seed;this.options=options;
         // 无高原的网格用大于影响半径的距离填充。距离图只在陆地内部传播。
         Arrays.fill(distance,2);
@@ -69,18 +73,29 @@ final class ReliefZones {
                 }
             }
         } else Arrays.fill(coast,10);
-        if(options.plateau().weight()==0)return;
+        if(options.plateau().weight()==0){drainage=null;return;}
         var costs=new double[N];
         Arrays.fill(costs,Double.POSITIVE_INFINITY);
         for(int i=0;i<N;i++) if(land[i] && !seen[i]) {
             int count=flood(i,land,seen,queue);
             if(count>=MIN_CELLS) place(queue,count,depth,costs);
         }
+        if(shaped && !centers.isEmpty()) {
+            double[] surface=new double[N];
+            for(int i=0;i<N;i++)if(land[i]) {
+                int x=x(i),z=z(i);
+                Zone zone=zone(x,z);
+                // 使用未下切的高原、山肩和盆底规划出水口，无需加载区块。
+                surface[i]=zone.plateau*(292-57*basin[i])+250*zone.range*Math.min(1,options.mountain().weight())
+                        +10+9*noise(x,z,42,122);
+            }
+            drainage=new HighlandDrainage(pole,earth,land,surface);
+        } else drainage=null;
     }
     private int x(int i) {return (int)Math.round(((i%W+.5)/W-.5)*4*pole);}
     private int z(int i) {return (int)Math.round(((i/W+.5)/H-.5)*2*pole);}
     private static final int[] DX={1,-1,0,0,1,1,-1,-1}, DZ={0,0,1,-1,1,-1,1,-1};
-    private static int neighbor(int i,int k) {
+    static int neighbor(int i,int k) {
         int row=i/W+DZ[k];
         return row<0 || row>=H?-1:row*W+Math.floorMod(i%W+DX[k],W);
     }
@@ -154,6 +169,11 @@ final class ReliefZones {
         // 默认覆盖约六分之一。权重只调面积，避免同一块大陆随机出现多个中心。
         double share=Math.clamp(.155*Math.pow(band.size(),.85)*Math.sqrt(band.weight()),.025,.52);
         int target=(int)Math.round(count*share);
+        // 以每块大陆的台面半径为尺度。沿偏转的褶皱方向更易连成片，避开高阻力的岩带。
+        double span=Math.sqrt(target/Math.PI);
+        double tilt=.62*Planet.point(center%W,center/W,seed^392);
+        double aspect=1.22+.3*Planet.point(center%W,center/W,seed^394);
+        int frequency=(int)Math.round(W/Math.max(2,.57*span));
         int placed=0;
         double limit=0;
         while(!frontier.isEmpty()) {
@@ -169,13 +189,30 @@ final class ReliefZones {
                 double shore=1+2.5/(depth[j]*depth[j]);
                 double travel=k<2?.78:k<4?1.2:1.43;
                 double next=step.cost()+travel*shore*(1+.24*Planet.point(j%W,j/W,seed^391));
+                if(shaped) {
+                    double across=DZ[k]-tilt*DX[k];
+                    double along=DX[k]+tilt*DZ[k];
+                    double rock=noise(x(j),z(j),frequency,164)+.45*noise(x(j),z(j),frequency*2,165);
+                    double stepCost=Math.hypot(along/aspect,across*aspect);
+                    next=step.cost()+stepCost*shore*Math.exp(.83*rock);
+                }
                 if(next<costs[j]){costs[j]=next;frontier.add(new Step(j,next));}
             }
         }
         if(limit<=0)return;
+        // 盆地偏离高原中心，沿褶皱延伸。大小随台面缩放，保留大片未下沉的草地。
+        double offsetX=.32*Planet.point(center%W,center/W,seed^396);
+        double offsetZ=.28*Planet.point(center%W,center/W,seed^397);
         centers.add(new Center(x(center),z(center),count,target));
         for(int k=0;k<count;k++) {
             int i=cells[k];
+            if(shaped && costs[i]<limit*1.5) {
+                double dx=Math.IEEEremainder(i%W-center%W,W)/span-offsetX;
+                double dz=(i/W-center/W)/span-offsetZ;
+                double along=dx+tilt*dz,across=dz-tilt*dx;
+                double rim=Math.hypot(along/.55,across/.33)+.19*noise(x(i),z(i),frequency,166);
+                basin[i]=(float)smooth(1.2-rim);
+            }
             distance[i]=(float)Math.min(2,costs[i]/limit);
             equatorSide[i]=(float)Math.clamp(direction*(i/W-center/W)/(limit*.62),-1,1);
         }
@@ -215,6 +252,7 @@ final class ReliefZones {
         if(d>=1.75)return new Zone(0,0,fjord);
         double side=grid(equatorSide,x,z);
         double offset=.16*noise(x,z,21,101)+.073*noise(x,z,63,102)+.026*noise(x,z,174,103);
+        if(shaped)offset=.085*noise(x,z,49,101)+.05*noise(x,z,105,102)+.026*noise(x,z,251,103);
         d+=offset*smooth(d/.62);
         double plateau=smooth((1.26-d)/.49);
         // 近赤道的外缘形成连续主脊，背侧低，台面中间留给草甸和盆地。
@@ -225,6 +263,9 @@ final class ReliefZones {
         return new Zone(plateau,range,fjord);
     }
 
+    double basin(int x,int z) {return grid(basin,x,z);}
+    double valley(int x,int z) {return drainage==null?0:drainage.valley(x,z);}
+
     double lift(int x,int z,double peak) {
         Zone zone=zone(x,z);
         double lat=Math.abs((double)z)/pole;
@@ -233,12 +274,18 @@ final class ReliefZones {
         double low=11+10*noise(x,z,95,121)+ice*110;
         // 低地原始地面常在 Y=65–120，台面中心目标约为 Y=350–430。
         double table=292+38*noise(x,z,42,122)+16*noise(x,z,173,123);
+        if(shaped && zone.plateau>0)table-=57*basin(x,z);
         double ground=low+(table-low)*zone.plateau;
         double intensity=Math.min(1,options.mountain().weight());
         double p=Math.clamp(peak/900,0,1);
         // 主脊可接近旧版 900 格上限，海岸山带更低，重合处只取较高的一项。
         double ridge=intensity*zone.range*(250+425*p);
         double cliffs=intensity*zone.fjord*(155+405*p);
+        if(shaped && (zone.plateau>0 || ridge>0)) {
+            double cut=valley(x,z);
+            ground-=Math.min(143,.63*(table-low))*zone.plateau*cut;
+            ridge*=1-.78*cut;
+        }
         return Math.clamp(ground+Math.max(ridge,cliffs)+p*26,0,900);
     }
 }

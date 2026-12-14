@@ -68,7 +68,8 @@ final class TerrainScreen extends Screen {
     }
     private Geography geography() {
         return earth?new Geography(true,pole,values[6][0],values[6][1],values[7][0],values[7][1],
-                values[8][0],values[8][1],AtlasSettings.active.geography().sculpted(),AtlasSettings.active.geography().reliefZones()):AtlasSettings.active.geography();
+                values[8][0],values[8][1],AtlasSettings.active.geography().sculpted(),AtlasSettings.active.geography().reliefZones(),
+                AtlasSettings.active.geography().shapedHighlands()):AtlasSettings.active.geography();
     }
     private int[] rows() { return global?GLOBAL:earth?LOCAL:OLD; }
     @Override protected void init() {
