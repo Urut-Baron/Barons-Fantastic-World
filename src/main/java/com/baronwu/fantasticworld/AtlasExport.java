@@ -65,12 +65,15 @@ final class AtlasExport {
         int cz = Integer.getInteger("bfw.render.z", 0);
         int sea = level.getSeaLevel();
         int[] heights = new int[size * size];
-        for (int py = 0; py < size; py++) {
-            int z = cz + (py - size / 2) * step;
-            for (int px = 0; px < size; px++) {
-                int x = cx + (px - size / 2) * step;
-                heights[py * size + px] = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
-            }
+        var bounds = net.minecraft.world.level.LevelHeightAccessor.create(level.getMinBuildHeight(), level.getHeight());
+        try (var batch = new AtlasBatch()) {
+            batch.run(size, py -> {
+                int z = cz + (py - size / 2) * step;
+                for (int px = 0; px < size; px++) {
+                    int x = cx + (px - size / 2) * step;
+                    heights[py * size + px] = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, bounds, random);
+                }
+            });
         }
         int[] sorted = heights.clone();
         java.util.Arrays.sort(sorted);

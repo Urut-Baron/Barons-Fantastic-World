@@ -18,6 +18,7 @@ final class AtlasProtocol {
     private static final Set<UUID> inFlight = new HashSet<>();
     private static volatile ExecutorService worker;
 
+    private static AtlasBatch columns;
     private static byte[] globe;
 
     record Query(long id, ResourceLocation dimension, int[] points,boolean overview) implements CustomPacketPayload {
@@ -48,6 +49,7 @@ final class AtlasProtocol {
         });
     }
     static void start() {
+        columns = new AtlasBatch();
         worker = Executors.newSingleThreadExecutor(job -> {
             var thread = new Thread(job,"BFW world atlas");
             thread.setDaemon(true);
@@ -57,6 +59,8 @@ final class AtlasProtocol {
     static void stop() {
         if (worker != null) worker.shutdownNow();
         worker = null;
+        if(columns!=null)columns.close();
+        columns=null;
         globe = null;
         inFlight.clear();
     }
@@ -73,6 +77,7 @@ final class AtlasProtocol {
             return;
         }
         var service = worker;
+        var batch = columns;
         if (service == null || inFlight.size() >= 8 || !inFlight.add(player.getUUID())) {
             context.reply(Result.status(q.id,BUSY));
             return;
@@ -89,9 +94,20 @@ final class AtlasProtocol {
             Result result;
             try {
                 int[] data = new int[tile?0:q.points.length/2*5];
-                for (int i=0,j=0; !tile && i<q.points.length; i+=2) {
-                    if (Thread.currentThread().isInterrupted()) return;
-                    var sample = source.sample(q.points[i],q.points[i+1]);
+                // 精确点选和第三方生成器沿用单次查询。批量查询按原顺序组包。
+                int count=data.length/5;
+                AtlasSurface[] samples=new AtlasSurface[count];
+                if (count>1 && source.fixedPoles() &&
+                        source.generator().getClass()==net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator.class) {
+                    batch.run(count,i->samples[i]=source.sample(q.points[2*i],q.points[2*i+1]));
+                } else {
+                    for(int i=0;i<count;i++) {
+                        if(Thread.currentThread().isInterrupted())return;
+                        samples[i]=source.sample(q.points[2*i],q.points[2*i+1]);
+                    }
+                }
+                int j=0;
+                for(var sample:samples) {
                     data[j++] = sample.floor();
                     data[j++] = sample.y();
                     data[j++] = sample.wet() ? 1 : 0;
