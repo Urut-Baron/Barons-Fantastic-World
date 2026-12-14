@@ -47,6 +47,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         boolean changed = false;
         if (planet != null && settings.geography().canyonValleys() && settings.geography().openValleys()) {
             changed = CanyonSurface.place(world,planet,x0,z0);
+            changed |= ShelteredCaves.place(world,chunk,planet);
         }
         if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(MIN_Y)) return changed;
         int[] heights = new int[SIDE*SIDE];
