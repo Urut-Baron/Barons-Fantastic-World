@@ -12,7 +12,32 @@ public final class ReliefZonesCheck {
         if(!condition)throw new AssertionError(seed+" "+reason);
     }
 
+    // alpha.57 从台面盆地至平原的同一条主谷，不依赖地表材质或装饰。
+    private static void valleyRoute() {
+        var zones=Planet.create(0,Geography.DEFAULT,TerrainOptions.DEFAULT).zones();
+        int[][] route={{9524,-1649},{15544,-5479},{15665,-7580},{15728,-7917},
+                {15837,-8300},{16340,-9197},{16332,-10375},{16539,-11792}};
+        double previous=Double.POSITIVE_INFINITY;
+        for(int[] pos:route) {
+            var section=zones.section(pos[0],pos[1]);
+            require(section.floor()>.99 && section.rise()<previous,0,"interrupted valley");
+            previous=section.rise();
+        }
+        int throat=width(zones,15728,-7917), exit=width(zones,16332,-10375);
+        require(throat>=20 && exit>3*throat,0,"valley taper");
+    }
+
+    private static int width(ReliefZones zones,int x,int z) {
+        int width=1;
+        for(int sign:new int[]{-1,1}) for(int d=1;d<1000;d++) {
+            if(zones.section(x+sign*d,z).floor()<.95)break;
+            width++;
+        }
+        return width;
+    }
+
     public static void main(String[] args) {
+        valleyRoute();
         long first=args.length>0?Long.parseLong(args[0]):539753L;
         var rng=new SplittableRandom(first);
         int continents=0,rifts=0,total=0,plateaus=0,low=0,coasts=0;
@@ -117,6 +142,9 @@ public final class ReliefZonesCheck {
             previous=altitude;
         }
         require(PeakHeight.shape(950)>1400,first,"summit height");
+        legacy.setProperty("tallPeaks","true");
+        require(!Geography.read(legacy,true,Geography.DEFAULT).openValleys(),first,"alpha.56 migration");
+        require(Geography.read(legacy,false,Geography.DEFAULT).openValleys(),first,"new world valleys");
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");
@@ -135,5 +163,6 @@ public final class ReliefZonesCheck {
         var off=Planet.create(first,Geography.DEFAULT,flat);
         require(off.zones().centers().isEmpty(),first,"plateau off");
         require(off.lift(0,0,0)<30,first,"mountains off");
+        require(off.zones().section(15728,-7917).weight()==0,first,"valley without plateau");
     }
 }

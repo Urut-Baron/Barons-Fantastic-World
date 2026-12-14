@@ -18,11 +18,12 @@ final class HighlandDrainage {
     private record Reach(double x,double z,double dx,double dz,double length2,
                          double start,double end,Reach next) {}
 
-    private final Reach[] nearby=new Reach[N];
+    private final Reach[] nearby;
+    private final ValleyNetwork network;
     private final int pole;
     private final EarthLayout earth;
 
-    HighlandDrainage(int pole,EarthLayout earth,boolean[] land,double[] surface) {
+    HighlandDrainage(int pole,EarthLayout earth,boolean[] land,double[] surface,java.util.List<Center> centers) {
         this.pole=pole;
         this.earth=earth;
         int[] outlet=new int[N],order=new int[N],area=new int[N];
@@ -74,6 +75,14 @@ final class HighlandDrainage {
             bendX[i]=.26*(Math.IEEEremainder(a%W-i%W,W)+Math.IEEEremainder(b%W-i%W,W));
             bendZ[i]=.26*(a/W+b/W-2*(i/W));
         }
+        // 保持旧存档的谷槽算法与索引不变，新世界只保留新索引。
+        if(centers!=null) {
+            network=new ValleyNetwork(pole,earth,centers,land,surface,spill,order,outlet,bendX,bendZ);
+            nearby=null;
+            return;
+        }
+        network=null;
+        nearby=new Reach[N];
         for(int i=0;i<N;i++) {
             int j=outlet[i];
             // 过滤过小的支沟。低地不额外切槽，保留走出高原的最后一段。
@@ -93,7 +102,9 @@ final class HighlandDrainage {
     private static double strength(int area) {
         return Math.min(1,Math.log(area/5.)/Math.log(14));
     }
+    ValleyNetwork.Section section(int x,int z) {return network.sample(x,z);}
     double valley(int x,int z) {
+        if(network!=null)return section(x,z).weight();
         double a=(double)x/pole,b=(double)z/pole;
         double u=(a+2)*W/4-.5,v=(b+1)*H/2-.5;
         // 扰动采样位置，所有相接的支流共享弯曲后的河口。

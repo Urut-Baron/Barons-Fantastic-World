@@ -53,7 +53,16 @@ final class MountainSurface {
         double fjord = planet.zones() == null ? 0 : planet.zones().fjord(x, z);
         // 仅在峡湾核心完全启用海岸过渡，关闭山地权重时不干预海岸。
         double coast = fade(fjord, .15, .55) * Math.min(1, active.terrain().mountain().weight());
-        if (rift >= .5 || (blend == 0 && coast == 0)) return UNCHANGED;
+        if (rift >= .5) return UNCHANGED;
+        // alpha.57 谷底按有向水路定高。海岸、峡湾和裂谷交还给原本的地形。
+        var zones=planet.zones();
+        var valley=zones==null ? ValleyNetwork.NONE : zones.section(x,z);
+        double bed=valley.floor()*(1-fjord);
+        // 先降到潮线，再交还低地。岸边只能削低，不能把海底填到谷底高度。
+        double margin=bed>0 ? planet.earth().margin(x,z) : 0;
+        double coastFade=fade(margin,.006,.028);
+        double floorMix=bed*fade(margin,-.012,0);
+        if (blend==0 && coast==0 && floorMix==0) return UNCHANGED;
         int dx = Math.floorMod(x, STEP), dz = Math.floorMod(z, STEP);
         double[] wx = WEIGHTS[dx], wz = WEIGHTS[dz];
         double rise = 0, base = 0, shoreBase = 0, land = 0;
@@ -82,8 +91,18 @@ final class MountainSurface {
         // 相邻样点带来的抬升不足四格时淡出，避免在海床边缘留下硬截面。
         double shore = coast * fade(rise, 0, 4);
         double inlandHeight = base + folds;
+        if (zones!=null && active.geography().openValleys() && active.geography().shapedHighlands() && raw>FOOT) {
+            // 降低原版地基和短波噪声对台面、台缘的影响。主峰与峡湾保留岩壁起伏。
+            var zone=zones.zone(x,z);
+            double calm=fade(zone.plateau(),0,.48)*(1-fade(zone.range(),0,.28))*(1-fjord);
+            inlandHeight+=calm*((88-base)*.79-.78*folds);
+        }
         double coastalHeight = SEA + shoreBase + land * folds;
         double height = rise + inlandHeight + shore * (coastalHeight - inlandHeight);
+        // 谷心留出浅槽，稍远处仍保留可步行的河岸。两端沿同一水路逐渐混合。
+        height+=floorMix*(SEA+(6+valley.rise())*coastFade-height);
+        blend=Math.max(blend,floorMix*fade(margin,.004,.012)*fade(raw,0,1));
+        shore=Math.max(shore,floorMix);
         if (active.geography().tallPeaks()) height = PeakHeight.shape(height);
         blend = Math.max(blend, shore * fade(raw, 0, FOOT));
         double keep = 1 - fade(rift, 0, .5);
