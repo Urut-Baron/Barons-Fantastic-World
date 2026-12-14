@@ -67,20 +67,34 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         var veins = state.getOrCreateNoise(OUTCROP);
         var rift = AtlasSettings.active.rift();
         var zones = planet==null?null:planet.zones();
+        var mantle = planet!=null && settings.geography().alpine()
+                ? new AlpineMantle(world,planet,climate,drift,folds,mass,veins) : null;
         var pos = new BlockPos.MutableBlockPos();
         for (int z = z0; z < z0+16; z++) for (int x = x0; x < x0+16; x++) {
-            int y = world.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+            // 林冠和枝叶能高出地面十余格。先找承重地面，树干、矿石、积水仍由白名单排除。
+            var surface = mantle==null ? Heightmap.Types.WORLD_SURFACE : Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+            int y = world.getHeight(surface, x, z) - 1;
             if (y < MIN_Y) continue;
             var top = world.getBlockState(pos.set(x,y,z));
             boolean dust = top.is(Blocks.SNOW) && top.getValue(SnowLayerBlock.LAYERS) == 1;
             if (dust) top = world.getBlockState(pos.set(x,--y,z));
             if (y < MIN_Y || !natural(top)) continue;
+            if (mantle!=null && !dust) {
+                var above=world.getBlockState(pos.set(x,y+1,z));
+                dust=above.is(Blocks.SNOW) && above.getValue(SnowLayerBlock.LAYERS)==1;
+                if (!dust && !above.isAir() && !above.is(net.minecraft.tags.BlockTags.LEAVES)) continue;
+            }
             int k = (z-z0+RADIUS)*SIDE + x-x0+RADIUS;
             int west = heights[k-RADIUS], east = heights[k+RADIUS];
             int north = heights[k-RADIUS*SIDE], south = heights[k+RADIUS*SIDE];
             double slope = Math.hypot(east-west, south-north) / (2*RADIUS);
             // 凹沟蓄雪，凸脊易露岩。截断洞口或悬崖造成的极值，免得整圈出现亮边。
             double hollow = Math.clamp(((north+south+east+west)*0.25-heights[k])/RADIUS,-1,1);
+            if (mantle!=null) {
+                double crown = rift==null ? 0 : rift.weight(x,z);
+                changed |= mantle.paint(pos,x,y,z,heights,k,SIDE,slope,hollow,crown,dust);
+                continue;
+            }
             double belt = drift.getValue(x,0,z);
             double grain = folds.getValue(x, y*0.26, z);
             double cold = -climate.compute(new DensityFunction.SinglePointContext(x,y,z));
@@ -120,7 +134,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         return changed;
     }
 
-    private static boolean natural(BlockState s) {
+    static boolean natural(BlockState s) {
         return s.is(Blocks.STONE) || s.is(Blocks.ANDESITE) || s.is(Blocks.DIORITE) || s.is(Blocks.GRANITE)
                 || s.is(Blocks.BLACKSTONE) || s.is(Blocks.DEEPSLATE) || s.is(Blocks.GRAVEL)
                 || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.DIRT) || s.is(Blocks.COARSE_DIRT)
