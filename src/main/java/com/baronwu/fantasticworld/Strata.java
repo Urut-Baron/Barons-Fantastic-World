@@ -130,8 +130,8 @@ public record Strata(DensityFunction argument, int period, double amplitude, int
 
     private double sculpt(FunctionContext p, double base) {
         if (!scales) return base - maskedCut(p);
-        if (base > 0 || amplitude <= 0 || p.blockY() <= minY || p.blockY() >= maxY) return base;
-        return CliffShelves.contains(this, p) ? 0.5 : base;
+        // alpha.55 旧配置中的 scales 仅保留解码兼容，不再向坡外补岩板。
+        return base;
     }
 
     @Override public double compute(FunctionContext p) {
