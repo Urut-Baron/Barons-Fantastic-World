@@ -78,7 +78,8 @@ final class AtlasProtocol {
             return;
         }
         var source = WorldAtlasSource.open(level);
-        if(q.overview && (!source.fixedPoles() || q.points.length!=0)) {
+        boolean tile=q.overview && q.points.length!=0;
+        if(q.overview && (!source.fixedPoles() || tile && !GlobeTile.valid(q.points))) {
             inFlight.remove(player.getUUID());
             context.reply(Result.status(q.id,FAILED));
             return;
@@ -87,8 +88,8 @@ final class AtlasProtocol {
         service.execute(() -> {
             Result result;
             try {
-                int[] data = new int[q.points.length/2*5];
-                for (int i=0,j=0; i<q.points.length; i+=2) {
+                int[] data = new int[tile?0:q.points.length/2*5];
+                for (int i=0,j=0; !tile && i<q.points.length; i+=2) {
                     if (Thread.currentThread().isInterrupted()) return;
                     var sample = source.sample(q.points[i],q.points[i+1]);
                     data[j++] = sample.floor();
@@ -97,12 +98,12 @@ final class AtlasProtocol {
                     data[j++] = registry.getId(sample.biome().value());
                     data[j++] = Float.floatToIntBits((float)sample.temperature());
                 }
-                if (q.overview && globe==null) {
+                if (q.overview && !tile && globe==null) {
                     var bytes=GlobeRaster.sample(source.state(),source.pole(),source.wrap());
                     if (worker!=service) return;
                     globe=bytes;
                 }
-                result = source.result(q.id,data,q.overview ? globe : GlobeRaster.EMPTY);
+                result = source.result(q.id,data,tile?GlobeTile.remote(source,q.points):q.overview?globe:GlobeRaster.EMPTY);
             } catch (RuntimeException e) {
                 com.mojang.logging.LogUtils.getLogger().warn("World atlas sampling failed",e);
                 result = Result.status(q.id,FAILED);

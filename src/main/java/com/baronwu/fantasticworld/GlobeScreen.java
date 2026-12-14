@@ -1,5 +1,6 @@
 package com.baronwu.fantasticworld;
 
+import java.util.Locale;
 import java.util.concurrent.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -8,159 +9,287 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
+/**
+ * alpha.52 出生地图与世界地图的球面入口。拖动时即时投影，停下后只细化可见区域。
+ * 点选查询和制图独立排队。切换目标后忽略旧查询，禁止在等待地表时使用上次的出生点。
+ */
 final class GlobeScreen extends Screen {
     private final AtlasScreen parent;
     private final AtlasWrap wrap;
-    private final int pole, west, span;
     private final boolean live;
-    private double lon,lat,dragX,dragY,startLon,startLat;
-    private int diameter,cy;
-    private boolean dragging,moved,dirty=true;
+    private final CompletableFuture<byte[]> image;
+    private GlobeView view,startView,previous;
+    private byte[] previousMap;
+    private int previousSide;
+    private AtlasRelief.Layer layer=AtlasRelief.Layer.TERRAIN;
+    private int size,cx,cy;
+    private boolean dragging,moved,dirty=true,coarse,refined,failed;
+    private double dragX,dragY;
+    private long idle,hoverAfter;
     private DynamicTexture texture;
     private ResourceLocation id;
-    private final CompletableFuture<byte[]> image;
+    private ExecutorService painter,reader;
+    private Future<byte[]> tile;
+    private Future<AtlasSurface> lookup;
+    private GlobeView.Block chosen,cursor,reading;
+    private AtlasSurface sample;
+    private Button confirm,plus,minus,rift;
+    private boolean queryFailed;
 
-    GlobeScreen(AtlasScreen parent,int pole,AtlasWrap wrap,int x,int z,boolean live,CompletableFuture<byte[]> image) {
+    GlobeScreen(AtlasScreen parent,int pole,AtlasWrap wrap,int x,int z,boolean live,
+                CompletableFuture<byte[]> image,GlobeView resume) {
         super(Component.literal("地球仪"));
-        this.parent=parent;
-        this.pole=pole;
-        this.wrap=wrap;
-        this.live=live;
-        this.image=image;
-        west=wrap.x().period()==0 ? -2*pole : wrap.x().min();
-        span=wrap.x().period()==0 ? 4*pole : wrap.x().period();
-        lon=longitude(x);
-        lat=-Math.PI*.5*Math.clamp((double)z/pole,-1,1);
+        this.parent=parent; this.wrap=wrap; this.live=live; this.image=image;
+        int west=wrap.x().period()==0?-2*pole:wrap.x().min();
+        int span=wrap.x().period()==0?4*pole:wrap.x().period();
+        view=GlobeView.center(pole,west,span,wrap.x().canonical(x),z);
+        if(resume!=null)view=view.move(resume.lon(),resume.lat(),resume.zoom());
     }
-
-    private double longitude(int x) {return ((x-(double)west)/span-.5)*Math.TAU;}
-    private void turn(double a,double b) {lon=a;lat=b;dirty=true;}
-    private void button(String name,int dx,Runnable run) {
-        addRenderableWidget(Button.builder(Component.literal(name),b->run.run()).bounds(width/2+dx,height-24,64,19).build());
+    private static ExecutorService worker(String name) {
+        return Executors.newSingleThreadExecutor(task->{
+            var thread=new Thread(task,name); thread.setDaemon(true); return thread;
+        });
+    }
+    private Button button(String label,int x,int y,int w,Runnable run) {
+        return addRenderableWidget(Button.builder(Component.literal(label),b->run.run()).bounds(x,y,w,18).build());
+    }
+    private String mode() {
+        return switch(layer) { case TERRAIN->"地形"; case TEMPERATURE->"温度"; case BIOMES->"群系"; };
     }
     @Override protected void init() {
-        diameter=Math.min(width-22,height-81)&~1;
-        cy=23+diameter/2;
-        button("北极",-134,()->turn(0,Math.PI/2));
-        button("主大陆",-66,()->turn(0,0));
-        button("南极",2,()->turn(0,-Math.PI/2));
-        button("平面地图",70,this::onClose);
         release();
-        int side=Math.clamp(diameter*2,192,768);
+        painter=worker("BFW globe tiles"); reader=worker("BFW globe probe");
+        size=Math.min(width-130,height-84)&~1;
+        cx=width/2;cy=23+size/2;
+        int left=cx-size/2-62,right=cx+size/2+9;
+        button("北极",left,cy-32,53,()->turn(view.move(0,Math.PI/2,1)));
+        button("赤道",left,cy-9,53,()->turn(view.move(0,0,1)));
+        button("南极",left,cy+14,53,()->turn(view.move(0,-Math.PI/2,1)));
+        plus=button("＋",right,cy-32,53,()->zoom(0,0,2));
+        minus=button("−",right,cy-9,53,()->zoom(0,0,.5));
+        button("全球",right,cy+14,53,()->turn(view.move(view.lon(),view.lat(),1)));
+        int y=height-24;
+        button("图层 · "+mode(),cx-154,y,65,()->{
+            layer=AtlasRelief.Layer.values()[(layer.ordinal()+1)%AtlasRelief.Layer.values().length];
+            rebuildWidgets();
+        });
+        button("平面图",cx-86,y,52,()->{
+            var p=chosen!=null?chosen:view.block(view.point(0,0));
+            parent.locate(p.x(),p.z()); minecraft.setScreen(parent);
+        });
+        if(live) {
+            button("我的位置",cx-31,y,62,()->center(minecraft.player.getBlockX(),minecraft.player.getBlockZ()));
+            rift=button("冰川裂谷",cx+34,y,64,()->center(parent.riftX(),parent.riftZ()));
+            rift.active=parent.riftX()!=AtlasProtocol.NO_RIFT;
+            button("返回",cx+101,y,53,this::onClose);
+        } else {
+            button("地形权重",cx-31,y,57,()->parent.editGlobe(view));
+            button("随机出生",cx+29,y,54,()->parent.chooseSpawn(null));
+            confirm=button("选这里出生",cx+86,y,68,()->{
+                if(chosen!=null && chosen.equals(reading) && parent.dry(sample))parent.chooseSpawn(chosen);
+            });
+            confirm.active=false;
+        }
+        int side=Math.clamp(size*2,288,512);
         texture=new DynamicTexture(side,side,true);
         texture.setFilter(true,false);
         id=minecraft.getTextureManager().register("bfw_globe",texture);
-        dirty=true;
+        previous=null; previousMap=null; coarse=false; dragging=false;
+        turn(view);
+        read(chosen);
     }
-    private void release(){
+    private void release() {
+        if(painter!=null)painter.shutdownNow();
+        if(reader!=null)reader.shutdownNow();
         if(id!=null)minecraft.getTextureManager().release(id);
-        id=null;
+        id=null; texture=null; tile=null; lookup=null;
     }
     @Override public void removed(){release();}
-    @Override public void onClose(){minecraft.setScreen(parent);}
+    @Override public void onClose(){parent.onClose();}
 
-    // 逆正射投影。纬度穿过 ±90° 时保留旋转角，另一侧经度自然相差半圈。
-    private record Geo(double lon,double lat){}
-    private Geo point(double x,double y) {
-        double u=(x-width/2)*2/diameter,v=(cy-y)*2/diameter;
-        if(u*u+v*v>1)return null;
-        double front=Math.sqrt(Math.max(0,1-u*u-v*v));
-        double b=Math.asin(Math.clamp(v*Math.cos(lat)+front*Math.sin(lat),-1,1));
-        double a=lon+Math.atan2(u,front*Math.cos(lat)-v*Math.sin(lat));
-        return new Geo(a,b);
+    private void center(int x,int z) {
+        chosen=null; read(null);
+        var c=GlobeView.center(view.pole(),view.west(),view.span(),wrap.x().canonical(x),z);
+        turn(c.move(c.lon(),c.lat(),Math.max(4,view.zoom())));
     }
-    private int blockX(Geo p){
-        if(Math.abs(Math.cos(p.lat))<1e-8)return wrap.x().canonical(0);
-        return west+(int)Math.floorMod(Math.round((p.lon/Math.TAU+.5)*span),span);
+    private void turn(GlobeView next) {
+        view=next;
+        if(tile!=null)tile.cancel(true);
+        tile=null; dirty=true; refined=false; failed=false;
+        idle=System.nanoTime()+180_000_000L;
+        plus.active=view.zoom()<GlobeView.MAX_ZOOM; minus.active=view.zoom()>1;
+        cursor=null;
+        if(chosen==null)read(null);
     }
-    private int blockZ(Geo p){return wrap.z().canonical((int)Math.round(-p.lat*pole*2/Math.PI));}
+    private void zoom(double u,double v,double factor) { turn(view.focus(u,v,factor)); }
+    private double u(double x){return (x-cx)*2/size;}
+    private double v(double y){return (cy-y)*2/size;}
+    private GlobeView.Block at(double x,double y) {
+        var p=view.point(u(x),v(y));
+        return p==null?null:view.block(p);
+    }
+    private void read(GlobeView.Block point) {
+        if(lookup!=null)lookup.cancel(true);
+        reading=point; sample=null; queryFailed=false;
+        if(confirm!=null)confirm.active=false;
+        lookup=point==null?null:reader.submit(()->parent.inspect(point.x(),point.z()));
+    }
 
-    private static int blend(int a,int b,double t){
-        t=Math.clamp(t,0,1);
-        int r=(int)((a>>16)*(1-t)+(b>>16)*t);
-        int g=(int)(((a>>8)&255)*(1-t)+((b>>8)&255)*t);
-        int blue=(int)((a&255)*(1-t)+(b&255)*t);
-        return (r<<16)|(g<<8)|blue;
-    }
-    private void paint(byte[] map) {
-        var pixels=texture.getPixels();
-        int n=pixels.getWidth();
-        double sin=Math.sin(lat),cos=Math.cos(lat);
-        for(int y=0;y<n;y++)for(int x=0;x<n;x++){
-            double u=(2*x+1.0)/n-1,v=1-(2*y+1.0)/n;
-            double d=1-u*u-v*v;
-            if(d<=0){pixels.setPixelRGBA(x,y,0xff24170d);continue;}
-            double front=Math.sqrt(d);
-            double b=Math.asin(Math.clamp(v*cos+front*sin,-1,1));
-            double a=lon+Math.atan2(u,front*cos-v*sin);
-            int col=Math.floorMod((int)Math.floor((a/Math.TAU+.5)*GlobeRaster.W),GlobeRaster.W);
-            int row=Math.clamp((int)((.5-b/Math.PI)*GlobeRaster.H),0,GlobeRaster.H-1);
-            int k=row*GlobeRaster.W+col;
-            int h=map[k]&255;
-            double polar=Math.abs(b)*2/Math.PI;
-            int color;
-            if(h<16) {
-                color=blend(0x12466c,0x439faa,h/15.);
-                color=blend(color,0x87c5d6,(polar-.68)*3);
-            } else {
-                color=h<48 ? blend(0x508665,0x96a669,(h-16)/32.) :
-                        h<86 ? blend(0xb09d6f,0x8c8175,(h-48)/38.) : blend(0x938578,0xe8ece3,(h-86)/94.);
-                color=blend(color,0xf0f5f6,(polar-.58)*4.3);
-                int nw=map[Math.max(0,k-GlobeRaster.W-(col>0?1:0))]&255;
-                color=blend(color,nw>h?0x122934:0xfff5da,Math.min(.24,Math.abs(nw-h)*.003));
+    @Override public void tick() {
+        if(!parent.globeConnected()){minecraft.setScreen(null);return;}
+        if(lookup!=null && lookup.isDone()) {
+            try {
+                sample=lookup.get();
+                if(confirm!=null)confirm.active=chosen!=null && chosen.equals(reading) && parent.dry(sample);
+            } catch(Exception ex){queryFailed=true;}
+            lookup=null;
+        }
+        if(!dragging && chosen==null && cursor!=null && !cursor.equals(reading) && System.nanoTime()>hoverAfter)
+            read(cursor);
+        if(!dragging && !refined && !failed && tile==null && System.nanoTime()>idle) {
+            var camera=view; var mode=layer;
+            int side=detailSize();
+            tile=painter.submit(()->parent.tile(camera,mode,side));
+        }
+        if(tile!=null && tile.isDone()) {
+            try {
+                var pixels=tile.get();
+                paint(null,pixels);
+                previous=view; previousMap=pixels; previousSide=detailSize();
+                refined=true; dirty=false;
             }
-            double shade=.74+.27*front-.20*u+.20*v;
-            color=shade>1 ? blend(color,0xfff5e1,(shade-1)*.48):blend(color,0x061626,1-shade);
-            color=blend(color,0x96deee,Math.pow(1-front,4)*.86);
-            pixels.setPixelRGBA(x,y,0xff000000|(Integer.reverseBytes(color)>>>8));
+            catch(Exception ex) {
+                failed=true;
+                com.mojang.logging.LogUtils.getLogger().warn("Globe detail unavailable",ex);
+            }
+            tile=null;
         }
-        texture.upload();dirty=false;
     }
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float dt){
-        g.fill(0,0,width,height,0xff0d1724);
-        g.drawCenteredString(font,"地球仪  ·  海陆与地势概览",width/2,8,0xffd1e8f4);
-        if(image.isCompletedExceptionally())g.drawCenteredString(font,"无法读取概览，请返回平面地图",width/2,cy,-1);
-        else if(!image.isDone())g.drawCenteredString(font,"正在绘制海陆…",width/2,cy,-1);
-        else {
-            if(dirty)paint(image.join());
+    private int detailSize() {
+        if(parent.remoteGlobe())return GlobeTile.REMOTE;
+        // 高倍视野使用开销更高的高度估算，限制每次刷新列数。
+        return view.zoom()>=32?144:layer==AtlasRelief.Layer.TERRAIN?320:192;
+    }
+    private void paint(byte[] map,byte[] detail) {
+        var pixels=texture.getPixels();
+        int n=pixels.getWidth(),side=detailSize();
+        for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+            double a=(2*x+1.)/n-1,b=1-(2*y+1.)/n;
+            double u=a/view.zoom(),v=b/view.zoom(),d=u*u+v*v;
+            if(d>=1){ pixels.setPixelRGBA(x,y,0);continue; }
+            int rgb=0;
+            if(detail!=null) {
+                int k=3*((int)((y+.5)*side/n)*side+(int)((x+.5)*side/n));
+                rgb=((detail[k]&255)<<16)|((detail[k+1]&255)<<8)|(detail[k+2]&255);
+            }
+            boolean reuse=false;
+            // 近景拖动和滚轮缩放时重投影上一次视野，只对新露出的区域回退到全球图。
+            if(detail==null && previous!=null && view.zoom()>=3) {
+                var geo=view.point(a,b);
+                if(geo!=null) {
+                    var old=previous.project(geo);
+                    if(old!=null) {
+                        int i=Math.clamp((int)((1+old.x())*.5*previousSide),0,previousSide-1);
+                        int j=Math.clamp((int)((1-old.y())*.5*previousSide),0,previousSide-1);
+                        int k=(j*previousSide+i)*3;
+                        rgb=((previousMap[k]&255)<<16)|((previousMap[k+1]&255)<<8)|(previousMap[k+2]&255);
+                        reuse=rgb!=0;
+                    }
+                }
+            }
+            if(rgb==0) {
+                var p=view.point(a,b);
+                if(p==null){pixels.setPixelRGBA(x,y,0);continue;}
+                int col=Math.floorMod((int)Math.floor((p.lon()/Math.TAU+.5)*GlobeRaster.W),GlobeRaster.W);
+                int row=Math.clamp((int)((.5-p.lat()/Math.PI)*GlobeRaster.H),0,GlobeRaster.H-1);
+                int h=map==null?0:map[row*GlobeRaster.W+col]&255;
+                rgb=GlobeTile.terrain(h<16?(h-16)*3:(int)((h-16)*3.8),Math.abs(p.lat())*2/Math.PI);
+            }
+            rgb=GlobeTile.light(rgb,u,v,detail==null && !reuse || layer==AtlasRelief.Layer.TERRAIN);
+            pixels.setPixelRGBA(x,y,0xff000000|(Integer.reverseBytes(rgb)>>>8));
+        }
+        texture.upload();
+        coarse=true;
+    }
+    private void marker(GuiGraphics g,int x,int z,int color) {
+        var p=view.project(x,z); if(p==null)return;
+        int sx=cx+(int)Math.round(p.x()*size/2),sy=cy-(int)Math.round(p.y()*size/2);
+        g.fill(sx-4,sy-1,sx+5,sy+2,0xff101f29);g.fill(sx-1,sy-4,sx+2,sy+5,0xff101f29);
+        g.fill(sx-4,sy,sx+5,sy+1,color);g.fill(sx,sy-4,sx+1,sy+5,color);
+    }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float dt) {
+        g.fillGradient(0,0,width,height,0xff071320,0xff122c39);
+        if(dirty && image.isDone()) {
+            if(!image.isCompletedExceptionally())paint(image.join(),null);
+            else coarse=false;
+            dirty=false;
+        }
+        String status=failed?"  ·  仅全球概览":refined?"": "  ·  正在采样";
+        g.drawCenteredString(font,"地球仪   /   "+(refined?mode()+"估算":"地势概览")+"   "+String.format(Locale.ROOT,"%.1f×",view.zoom())+status,cx,7,0xffd5edf6);
+        if(coarse) {
             int side=texture.getPixels().getWidth();
-            g.blit(id,(width-diameter)/2,cy-diameter/2,diameter,diameter,0,0,side,side,side,side);
-            if(live && minecraft.player!=null)drawPlayer(g);
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            g.blit(id,cx-size/2,cy-size/2,size,size,0f,0f,side,side,side,side);
+            com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+            if(live && minecraft.player!=null)marker(g,wrap.x().canonical(minecraft.player.getBlockX()),minecraft.player.getBlockZ(),0xffffb744);
+            if(chosen!=null)marker(g,chosen.x(),chosen.z(),0xffffffff);
+        } else g.drawCenteredString(font,failed?"请切换到平面图":"正在绘制海陆…",cx,cy,-1);
+        var point=at(mx,my);
+        if(!java.util.Objects.equals(point,cursor)) {cursor=point;hoverAfter=System.nanoTime()+200_000_000L;}
+        var show=chosen==null?cursor:chosen;
+        String help=chosen==null?"拖动旋转  ·  滚轮缩放  ·  左键选点  ·  右键居中":"右键重新定位或清除选点";
+        if(show!=null) {
+            boolean ready=show.equals(reading);
+            String line=(chosen==null?"":"已选  ")+"X "+show.x()+"   Z "+show.z();
+            if(ready && sample!=null) {
+                line+="   Y "+sample.y()+"   "+(parent.estimated()?"≈":"")+parent.biomeName(sample)+(sample.wet()?"  水域":"");
+                help=String.format(Locale.ROOT,"地表温度 %+.2f  ·  %s",sample.temperature(),chosen==null?"左键选点":"右键清除选点");
+            } else if(ready)line+=queryFailed?"   无法读取地表":"   查询中…";
+            g.drawCenteredString(font,font.plainSubstrByWidth(line,width-12),cx,height-51,0xffffd48a);
+        } else {
+            String legend=switch(layer) {
+                case TERRAIN -> "地势估算  ·  绿低地 / 褐高地 / 白高山与极地";
+                case TEMPERATURE -> "温度估算  ·  蓝冷 / 橙暖";
+                case BIOMES -> "群系估算  ·  悬停查看地表群系";
+            };
+            g.drawCenteredString(font,legend,cx,height-51,0xffb0ceda);
         }
-        var p=point(mx,my);
-        String guide=wrap.z().period()!=0?"南北环绕由外部模组控制": "拖动旋转 · 点击定位到平面地图";
-        g.drawCenteredString(font,guide,width/2,height-39,0xffc1d7e3);
-        if(p!=null)g.drawCenteredString(font,"X "+blockX(p)+"   Z "+blockZ(p),width/2,height-53,0xffffd48a);
+        g.drawCenteredString(font,help,cx,height-37,0xffb2cdd9);
     }
-    private void drawPlayer(GuiGraphics g){
-        int x=wrap.x().canonical(minecraft.player.getBlockX()),z=wrap.z().canonical(minecraft.player.getBlockZ());
-        if(x<west || x>=west+span || Math.abs(z)>pole) return;
-        double a=longitude(x)-lon,b=-Math.PI*.5*z/pole;
-        double t=Math.cos(b)*Math.cos(a);
-        if(t*Math.cos(lat)+Math.sin(b)*Math.sin(lat)<0)return;
-        int sx=width/2+(int)Math.round(diameter*.5*Math.cos(b)*Math.sin(a));
-        int sy=cy-(int)Math.round(diameter*.5*(Math.sin(b)*Math.cos(lat)-t*Math.sin(lat)));
-        g.fill(sx-3,sy-3,sx+4,sy+4,0xff122432);g.fill(sx-2,sy-2,sx+3,sy+3,0xffffb744);
+    @Override public boolean mouseScrolled(double x,double y,double dx,double dy) {
+        if(dy==0 || at(x,y)==null)return false;
+        zoom(u(x),v(y),Math.pow(1.5,Math.clamp(dy,-2,2)));return true;
     }
-    @Override public boolean mouseClicked(double x,double y,int key){
+    @Override public boolean mouseClicked(double x,double y,int key) {
         if(super.mouseClicked(x,y,key))return true;
-        if(key!=0 || point(x,y)==null)return false;
-        dragX=x;dragY=y;startLat=lat;startLon=lon;dragging=true;moved=false;return true;
+        var p=at(x,y);
+        if(key==1) {
+            boolean locked=chosen!=null;
+            chosen=null;read(null);
+            if(!locked && p!=null) {
+                var position=view.point(u(x),v(y));
+                turn(view.move(position.lon(),position.lat(),view.zoom()));
+            }
+            return true;
+        }
+        if(key!=0 || p==null)return false;
+        dragX=x;dragY=y;startView=view;dragging=true;moved=false;return true;
     }
-    @Override public boolean mouseDragged(double x,double y,int key,double dx,double dy){
+    @Override public boolean mouseDragged(double x,double y,int key,double dx,double dy) {
         if(key!=0 || !dragging)return super.mouseDragged(x,y,key,dx,dy);
         if(Math.hypot(x-dragX,y-dragY)>2)moved=true;
-        if(moved)turn(startLon-(x-dragX)*Math.PI/diameter*Math.copySign(1,Math.cos(startLat)),startLat+(y-dragY)*Math.PI/diameter);
+        if(moved) {
+            double rate=2/(size*startView.zoom());
+            double cos=Math.max(1/startView.zoom(),Math.abs(Math.cos(startView.lat())));
+            turn(startView.move(startView.lon()-(x-dragX)*rate/cos,startView.lat()+(y-dragY)*rate,startView.zoom()));
+        }
         return true;
     }
-    @Override public boolean mouseReleased(double x,double y,int key){
+    @Override public boolean mouseReleased(double x,double y,int key) {
         if(!dragging || key!=0)return super.mouseReleased(x,y,key);
         dragging=false;
-        var p=point(x,y);
-        if(!moved && p!=null && image.isDone() && !image.isCompletedExceptionally()){
-            parent.locate(blockX(p),blockZ(p));
-            onClose();
-        }
+        var p=at(x,y);
+        if(!moved && p!=null){chosen=p;read(chosen);}
         return true;
     }
 }

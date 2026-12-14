@@ -62,7 +62,10 @@ public final class AtlasScreen extends Screen {
     private int hoverX=Integer.MIN_VALUE, hoverY, hoverZ;
     private String hoverName="";
 
-    private String biomeName(AtlasSurface sample) {
+    // alpha.52 首次进入固定极点世界时直达球面。外部南北包裹和无极点维度使用平面。
+    private boolean firstView=true;
+    private GlobeView resumeView;
+    String biomeName(AtlasSurface sample) {
         return sample.biome().unwrapKey().map(key->{
             var id=key.location();
             String name=Component.translatableWithFallback(id.toLanguageKey("biome"),id.toString()).getString();
@@ -147,6 +150,40 @@ public final class AtlasScreen extends Screen {
         layer=AtlasRelief.Layer.TERRAIN;
     }
 
+    boolean remoteGlobe() { return live!=null && live.local==null; }
+    boolean globeConnected() { return live==null || minecraft.level==live.level && minecraft.player!=null; }
+    boolean estimated() { return live==null && biomes.estimated(); }
+    int riftX() { return live!=null && live.info!=null?live.info.riftX():AtlasProtocol.NO_RIFT; }
+    int riftZ() { return live.info.riftZ(); }
+    AtlasSurface inspect(int x,int z) throws InterruptedException {
+        if(live==null) return AtlasSurface.sample(generator,LevelHeightAccessor.create(generator.getMinY(),generator.getGenDepth()),random,biomes,x,z);
+        var single=new AtlasSampleCache<AtlasSurface>(1);
+        live.fetch(new int[]{x,z},2,single);
+        return single.peek(x,z);
+    }
+    boolean dry(AtlasSurface sample) {
+        return sample!=null && !sample.wet() && sample.floor()>=generator.getMinY();
+    }
+    void chooseSpawn(GlobeView.Block block) {
+        AtlasSpawn.pending=block==null?null:new AtlasSpawn.Choice(((CreateWorldScreen)parent).getUiState().getTargetFolder(),seed,block.x(),block.z());
+        onClose();
+    }
+    void editGlobe(GlobeView view) {
+        resumeView=view;
+        firstView=true;
+        minecraft.setScreen(new TerrainScreen(this));
+    }
+    byte[] tile(GlobeView view,AtlasRelief.Layer mode,int side) throws InterruptedException {
+        if(remoteGlobe())return live.tile(view,mode);
+        var gen=live==null?generator:live.local.generator();
+        return GlobeTile.render(view,mode,side,live==null?random:live.local.state(),live==null?biomes:live.local.biomes(),
+                gen.getMinY(),gen.getGenDepth(),gen.getSeaLevel());
+    }
+    private boolean useGlobe() {
+        if(!hasFixedPoles() || wrap().z().period()!=0 || Math.abs(centerZ)>poleDistance())return false;
+        var axis=wrap().x();
+        return axis.period()!=0 || Math.abs((long)centerX)<2L*poleDistance();
+    }
     private void openGlobe() {
         if(globeImage==null || globeImage.isCompletedExceptionally()) {
             var state=random;
@@ -157,7 +194,9 @@ public final class AtlasScreen extends Screen {
                 catch(InterruptedException ex){Thread.currentThread().interrupt();throw new java.util.concurrent.CompletionException(ex);}
             },net.minecraft.Util.backgroundExecutor());
         }
-        minecraft.setScreen(new GlobeScreen(this,poleDistance(),wrap(),centerX,centerZ,live!=null,globeImage));
+        var view=resumeView;
+        resumeView=null;
+        minecraft.setScreen(new GlobeScreen(this,poleDistance(),wrap(),centerX,centerZ,live!=null,globeImage,view));
     }
 
     private int poleDistance() {
@@ -177,10 +216,12 @@ public final class AtlasScreen extends Screen {
         return button;
     }
     @Override protected void init() {
+        // 首帧先取得多人服务器的维度信息。已知球面布局时跳过整张平面图的排队。
+        if(firstView && useGlobe()) return;
         northButton = poleButton(6,"北极",-1);
         southButton = poleButton(width-40,"南极",1);
         globeButton=addRenderableWidget(Button.builder(Component.literal("地球仪"),b->openGlobe()).bounds(44,21,48,18).build());
-        globeButton.visible=hasFixedPoles();
+        globeButton.visible=hasFixedPoles() && wrap().z().period()==0;
         if (live == null) {
             var weights=addRenderableWidget(Button.builder(Component.literal("地形权重"),b->minecraft.setScreen(new TerrainScreen(this)))
                     .bounds(width/2-33,21,66,18).build());
@@ -334,7 +375,13 @@ public final class AtlasScreen extends Screen {
     }
     @Override public void tick() {
         if (live != null && (minecraft.level != live.level || minecraft.player == null)) { minecraft.setScreen(null); return; }
-        globeButton.visible = northButton.visible = southButton.visible = hasFixedPoles();
+        if(firstView && (live==null || live.info!=null)) {
+            firstView=false;
+            if(useGlobe()) { openGlobe(); return; }
+        }
+        if(globeButton==null) return;
+        northButton.visible = southButton.visible = hasFixedPoles();
+        globeButton.visible=hasFixedPoles() && wrap().z().period()==0;
         if (riftButton != null) riftButton.active = live.info != null && live.info.riftX() != AtlasProtocol.NO_RIFT;
         if(stride==0 || texture==null || !rowReady()) return;
         long until=System.nanoTime()+7_000_000;
@@ -356,6 +403,7 @@ public final class AtlasScreen extends Screen {
     }
     @Override public boolean mouseClicked(double mx,double my,int key) {
         if(super.mouseClicked(mx,my,key)) return true;
+        if(texture==null)return false;
         int c=(int)(mx-6)/CELL,r=(int)(my-44)/CELL;
         if(mx<6 || my<44 || r>=grid.heights.length || c>=grid.heights[0].length || key!=0 && key!=1)return false;
         int x=wrap().x().canonical(wx(c)),z=wrap().z().canonical(wz(r));
@@ -397,8 +445,9 @@ public final class AtlasScreen extends Screen {
     }
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta) {
         g.fill(0,0,width,height,0xff152328);
-        if(textureId!=null) g.blit(textureId,6,44,CELL*grid.heights[0].length,CELL*grid.heights.length,0f,0f,grid.heights[0].length,grid.heights.length,grid.heights[0].length,grid.heights.length);
-        if (textureId != null && hasFixedPoles()) {
+        if(textureId==null)return;
+        g.blit(textureId,6,44,CELL*grid.heights[0].length,CELL*grid.heights.length,0f,0f,grid.heights[0].length,grid.heights.length,grid.heights[0].length,grid.heights.length);
+        if (hasFixedPoles()) {
             int pole = poleDistance();
             drawPole(g, -pole, "北极");
             drawPole(g, pole, "南极");

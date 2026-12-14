@@ -14,7 +14,7 @@ final class LiveAtlas {
     private static final AtomicLong next = new AtomicLong();
     final ClientLevel level;
     private final Registry<Biome> biomes;
-    private final WorldAtlasSource local;
+    final WorldAtlasSource local;
     volatile AtlasProtocol.Result info;
 
     LiveAtlas(ClientLevel level) {
@@ -40,6 +40,9 @@ final class LiveAtlas {
         if (local!=null) return GlobeRaster.sample(local.state(),local.pole(),local.wrap());
         return request(new int[0],null,true).overview();
     }
+    byte[] tile(GlobeView view, AtlasRelief.Layer layer) throws InterruptedException {
+        return request(GlobeTile.query(view,layer),null,true).overview();
+    }
     private AtlasProtocol.Result request(int[] coordinates,AtlasSampleCache<AtlasSurface> cache,boolean overview) throws InterruptedException {
         int length=coordinates.length;
         var mc = Minecraft.getInstance();
@@ -60,12 +63,12 @@ final class LiveAtlas {
             } finally { AtlasProtocol.replies.remove(id); }
             if (result.status() == AtlasProtocol.BUSY) { Thread.sleep(200); continue; }
             int[] data = result.columns();
-            if (result.status() != AtlasProtocol.OK || data.length != length/2*5) throw new IllegalStateException("Invalid atlas reply");
+            if (result.status() != AtlasProtocol.OK || data.length != (overview?0:length/2*5)) throw new IllegalStateException("Invalid atlas reply");
             for (int i=0,j=0; i<length; i+=2,j+=5) {
                 var biome = biomes.getHolder(data[j+3]).orElseThrow();
                 cache.put(coordinates[i],coordinates[i+1],new AtlasSurface(data[j],data[j+1],data[j+2]!=0,biome,Float.intBitsToFloat(data[j+4])));
             }
-            if (overview && result.overview().length!=GlobeRaster.LENGTH) throw new IllegalStateException("Invalid globe");
+            if (overview && result.overview().length!=(length==0?GlobeRaster.LENGTH:3*GlobeTile.REMOTE*GlobeTile.REMOTE)) throw new IllegalStateException("Invalid globe");
             info = result;
             return result;
         }

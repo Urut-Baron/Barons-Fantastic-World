@@ -2,7 +2,7 @@ plugins {
     id 'java'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '1.21.1-0.2.0-alpha.51'
+version = '1.21.1-0.2.0-alpha.52'
 group = 'com.baronwu.fantasticworld'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
