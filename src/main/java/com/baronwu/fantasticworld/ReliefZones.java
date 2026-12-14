@@ -281,6 +281,10 @@ final class ReliefZones {
         if(!shaped || y<=170 || grid(distance,x,z)>=1.6)return 0;
         return smooth((y-170)/135.)*zone(x,z).plateau();
     }
+    int climateHeight(int x,int y,int z) {
+        double warm=highland(x,y,z)*smooth((y-170)/400.)*(1-smooth((y-710)/375.));
+        return y-(int)Math.round(208*warm);
+    }
     double temperature(int x,int y,int z,double base) {
         if(base<=-.48)return base;
         // 对温暖台面追加降温，已经很冷的山顶不再叠加。气温值为游戏气候坐标。

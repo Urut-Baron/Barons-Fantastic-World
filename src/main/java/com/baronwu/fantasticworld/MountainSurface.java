@@ -2,6 +2,7 @@ package com.baronwu.fantasticworld;
 
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
 
 /**
  * alpha.55 供 ColumnLift 使用的连续山面。按世界坐标平滑抬升和原版地基，
@@ -18,6 +19,9 @@ final class MountainSurface {
     // 12 格覆盖三个气候格。三次样条既能消除四格台阶，又保留峡湾弯道。
     private static final int STEP = 12;
     private static final double[][] WEIGHTS = SummitRelief.weights(STEP);
+    // 高原山系平均更宽的邻域，避免把旧版山腰的尖折抬升成峭壁。
+    private static final int WIDE = 24;
+    private static final double[][] BROAD = SummitRelief.weights(WIDE);
     private final HorizontalCache.Tile rises = new HorizontalCache.Tile(64);
     private final HorizontalCache.Tile depths = new HorizontalCache.Tile(64);
 
@@ -63,14 +67,17 @@ final class MountainSurface {
         double coastFade=fade(margin,.006,.028);
         double floorMix=bed*fade(margin,-.012,0);
         if (blend==0 && coast==0 && floorMix==0) return UNCHANGED;
-        int dx = Math.floorMod(x, STEP), dz = Math.floorMod(z, STEP);
-        double[] wx = WEIGHTS[dx], wz = WEIGHTS[dz];
+        boolean alpine=active.geography().alpine();
+        int step=alpine ? WIDE : STEP;
+        double[][] weights=alpine ? BROAD : WEIGHTS;
+        int dx = Math.floorMod(x, step), dz = Math.floorMod(z, step);
+        double[] wx = weights[dx], wz = weights[dz];
         double rise = 0, base = 0, shoreBase = 0, land = 0;
         var depth = column.mountainDepth().orElseThrow();
         for (int j = 0; j < 4; j++) {
-            int v = z - dz + (j-1)*STEP;
+            int v = z - dz + (j-1)*step;
             for (int i = 0; i < 4; i++) {
-                int u = x - dx + (i-1)*STEP;
+                int u = x - dx + (i-1)*step;
                 double weight = wx[i] * wz[j];
                 double node = rises.at(column.lift(), u, v);
                 rise += weight * node;
@@ -90,11 +97,27 @@ final class MountainSurface {
         // 只在山脚附近削低已有岸壁。完全没有抬升的水域禁止加高。
         // 相邻样点带来的抬升不足四格时淡出，避免在海床边缘留下硬截面。
         double shore = coast * fade(rise, 0, 4);
+        double plateau=0;
+        if (alpine) {
+            // 大尺度褶皱改变坡面方向，较短的侵蚀沟沿褶皱延伸。谷心和低地淡出。
+            double body=fade(rise,190,495)*(1-floorMix);
+            if (body>0) {
+                double u=.87*x+.49*z, v=.87*z-.49*x;
+                double warp=34*Planet.noise(u/145,v/128,seed^0x88c1L)
+                        +9*Planet.noise(u/44,v/36,seed^0x1981L);
+                double broad=Planet.noise((u+warp)/88,(v-warp)/132,seed^0xce26L);
+                double gullies=Planet.noise((u+warp)/26,v/76,seed^0x27afL);
+                folds+=body*(11*broad+5*(.34-Math.abs(gullies))-.32*folds);
+            }
+        }
         double inlandHeight = base + folds;
-        if (zones!=null && active.geography().openValleys() && active.geography().shapedHighlands() && raw>FOOT) {
+        if (zones!=null && (alpine || (active.geography().openValleys()
+                && active.geography().shapedHighlands() && raw>FOOT))) {
             // 降低原版地基和短波噪声对台面、台缘的影响。主峰与峡湾保留岩壁起伏。
             var zone=zones.zone(x,z);
+            plateau=zone.plateau()*(1-fjord);
             double calm=fade(zone.plateau(),0,.48)*(1-fade(zone.range(),0,.28))*(1-fjord);
+            if (alpine) calm*=fade(raw,FOOT,SLOPE);
             inlandHeight+=calm*((88-base)*.79-.78*folds);
         }
         double coastalHeight = SEA + shoreBase + land * folds;
@@ -103,7 +126,8 @@ final class MountainSurface {
         height+=floorMix*(SEA+(6+valley.rise())*coastFade-height);
         blend=Math.max(blend,floorMix*fade(margin,.004,.012)*fade(raw,0,1));
         shore=Math.max(shore,floorMix);
-        if (active.geography().tallPeaks()) height = PeakHeight.shape(height);
+        if (active.geography().tallPeaks())
+            height = alpine ? PeakHeight.balanced(height,plateau) : PeakHeight.shape(height);
         blend = Math.max(blend, shore * fade(raw, 0, FOOT));
         double keep = 1 - fade(rift, 0, .5);
         return new Profile(height, keep * blend, keep * shore);
@@ -112,10 +136,5 @@ final class MountainSurface {
     static double density(double height, int y) {
         // 约十格内过渡到实心，给山脚和结构密度留出混合空间。
         return LIMIT * Math.clamp((height - y) / 10, -1, 1);
-    }
-
-    static double fade(double value, double start, double end) {
-        double t = Math.clamp((value - start) / (end - start), 0, 1);
-        return t*t*(3-2*t);
     }
 }

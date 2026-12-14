@@ -21,5 +21,21 @@ final class PeakHeight {
         return CREST + RISE + room * excess / (room + excess);
     }
 
+    // alpha.59 抬高台面，并在主脊范围内逐渐消掉台面和山地的抬升差。
+    // 台面只加偏移量，避免把原来的微小起伏也放大。河谷和低地从原高度逐渐接入。
+    static double balanced(double height, double plateau) {
+        if (height <= 94) return height;
+        double table = 228 * plateau * fade(height,94,296);
+        double rise = table + (322-table)*fade(height,420,990);
+        double y = height+rise;
+        // 从 1190 向 1300 平滑收束，接点斜率为 1。保留建造空间和自然尖顶。
+        return y <= 1190 ? y : 1300 - 110*Math.exp((1190-y)/110);
+    }
+
+    static double fade(double value,double start,double end) {
+        double t=Math.clamp((value-start)/(end-start),0,1);
+        return t*t*(3-2*t);
+    }
+
     private PeakHeight() {}
 }

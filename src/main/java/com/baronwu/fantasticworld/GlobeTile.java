@@ -53,7 +53,16 @@ final class GlobeTile {
                 double c=climate.continentalness().compute(at);
                 int h=relief!=null?relief.height(x,z):c<-.19?sea-1-(int)((-.19-c)*74)
                         :sea+Math.clamp((int)(24*(c+.19)+lift.compute(at)),0,depth-1);
-                if(tall) h=(int)Math.round(PeakHeight.shape(h));
+                if(tall) {
+                    var zones=settings.planet().zones();
+                    double table=0;
+                    if(settings.geography().alpine() && zones!=null && h>94) {
+                        var zone=zones.zone(x,z);
+                        table=zone.plateau()*(1-zone.fjord());
+                    }
+                    h=(int)Math.round(settings.geography().alpine()
+                            ? PeakHeight.balanced(h,table) : PeakHeight.shape(h));
+                }
                 int y=Math.max(h+1,sea);
                 int rgb;
                 if(layer==AtlasRelief.Layer.TERRAIN) {

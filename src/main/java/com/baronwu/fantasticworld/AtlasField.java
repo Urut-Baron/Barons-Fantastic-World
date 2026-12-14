@@ -72,7 +72,11 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
         }
         if (channel == 1) {
             if (s.singleContinent()) {
-                double baseTemp=SingleContinent.temperature(p.blockZ(),p.blockY(),s.poleDistance(),value,s.coldWeight(),s.fixedPoles());
+                // 台面抬升的部分温差由海拔换算吸收，防止整片高原被推到永久雪线以上。
+                int climateY=p.blockY();
+                if(s.geography().alpine() && planet!=null && planet.zones()!=null && climateY>170)
+                    climateY=planet.zones().climateHeight(p.blockX(),climateY,p.blockZ());
+                double baseTemp=SingleContinent.temperature(p.blockZ(),climateY,s.poleDistance(),value,s.coldWeight(),s.fixedPoles());
                 if(planet!=null && planet.marine()!=null)
                     baseTemp=planet.marine().temperature(p.blockX(),p.blockY(),p.blockZ(),baseTemp);
                 return planet==null || planet.zones()==null ? baseTemp :

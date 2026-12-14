@@ -153,6 +153,18 @@ public final class ReliefZonesCheck {
         require(oldValley.rise()-gorge.rise()>45,0,"head incision");
         require(RiftProfile.wall(0)==0 && RiftProfile.wall(1)==1,0,"rim continuity");
         for(int i=1;i<=100;i++)require(RiftProfile.wall(i*.01)>=RiftProfile.wall((i-1)*.01),0,"wall");
+        legacy.setProperty("canyonValleys","true");
+        require(!Geography.read(legacy,true,Geography.DEFAULT).alpineRelief(),first,"alpha.58 migration");
+        for(double table:new double[]{0,.25,.5,.75,1}) {
+            double last=-65;
+            for(int y=-64;y<=1600;y++) {
+                double next=PeakHeight.balanced(y,table);
+                require(next>last && next<1300,first,"alpine height");
+                if(y<=94) require(next==y,first,"plain");
+                last=next;
+            }
+        }
+        require(PeakHeight.balanced(400,1)==628,first,"plateau height");
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");

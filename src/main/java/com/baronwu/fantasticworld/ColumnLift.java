@@ -79,7 +79,7 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift,
             mountain = MountainSurface.density(profile.height(), settings.geography().tallPeaks() ? y : sourceY(y));
             if (y < MountainSurface.SEAL) {
                 double cave = argument.compute(p);
-                mountain = cave + MountainSurface.fade(y, MountainSurface.CAVE_TOP, MountainSurface.SEAL) * (mountain - cave);
+                mountain = cave + PeakHeight.fade(y, MountainSurface.CAVE_TOP, MountainSurface.SEAL) * (mountain - cave);
             }
         }
         if (blend >= 1) return mountain;

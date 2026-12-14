@@ -70,7 +70,7 @@ final class TerrainScreen extends Screen {
         return earth?new Geography(true,pole,values[6][0],values[6][1],values[7][0],values[7][1],
                 values[8][0],values[8][1],AtlasSettings.active.geography().sculpted(),AtlasSettings.active.geography().reliefZones(),
                 AtlasSettings.active.geography().shapedHighlands(),AtlasSettings.active.geography().smoothMountains(),
-                AtlasSettings.active.geography().tallPeaks(),AtlasSettings.active.geography().openValleys(),AtlasSettings.active.geography().canyonValleys()):AtlasSettings.active.geography();
+                AtlasSettings.active.geography().tallPeaks(),AtlasSettings.active.geography().openValleys(),AtlasSettings.active.geography().canyonValleys(),AtlasSettings.active.geography().alpineRelief()):AtlasSettings.active.geography();
     }
     private int[] rows() { return global?GLOBAL:earth?LOCAL:OLD; }
     @Override protected void init() {
