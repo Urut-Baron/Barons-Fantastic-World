@@ -23,15 +23,15 @@ public record SummitRelief(DensityFunction envelope, DensityFunction ridge, Dens
     // alpha.40: 把被侵蚀噪声放大的局部尖刺摊到山肩。52 格约为两侧各 30 格的平滑半径，
     // 又能对齐四格气候网格，四个相邻节点在 32 格缓存中不会互相覆盖。
     private static final int STEP = 52;
-    private static final double[][] WEIGHTS = weights();
+    private static final double[][] WEIGHTS = weights(STEP);
     private static final ThreadLocal<HorizontalCache.Tile> MASSIFS =
             ThreadLocal.withInitial(() -> new HorizontalCache.Tile(32));
 
-    private static double[][] weights() {
+    static double[][] weights(int stride) {
         // 三次 B 样条在采样格边缘保持斜率连续，非负权重也不会产生额外超高的山峰。
-        double[][] table = new double[STEP][4];
-        for (int i = 0; i < STEP; i++) {
-            double t = (double)i / STEP, u = 1 - t;
+        double[][] table = new double[stride][4];
+        for (int i = 0; i < stride; i++) {
+            double t = (double)i / stride, u = 1 - t;
             table[i][0] = u*u*u / 6;
             table[i][1] = (4 - 6*t*t + 3*t*t*t) / 6;
             table[i][2] = (4 - 6*u*u + 3*u*u*u) / 6;

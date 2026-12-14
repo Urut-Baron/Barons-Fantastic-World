@@ -101,6 +101,11 @@ public final class ReliefZonesCheck {
         require(old.zones()!=null && old.zones().basin(9500,-1500)==0 &&
                 old.zones().valley(9500,-1500)==0,0,"alpha.53 migration");
         require(old.zones().temperature(9500,350,-1500,.35)==.35,0,"legacy climate");
+        legacy.setProperty("shapedHighlands","true");
+        require(!Geography.read(legacy,true,Geography.DEFAULT).smoothMountains(),first,"alpha.54 migration");
+        require(Geography.read(legacy,false,Geography.DEFAULT).smoothMountains(),first,"new world mountain default");
+        legacy.setProperty("smoothMountains","false");
+        require(!Geography.read(legacy,false,Geography.DEFAULT).smoothMountains(),first,"explicit mountain opt-out");
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");

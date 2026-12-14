@@ -8,10 +8,11 @@ import static com.baronwu.fantasticworld.AtlasSettings.number;
  * 存档缺少 earthLayout 时使用原算法，避免升级后在旧区块边缘生成新大陆。
  */
 record Geography(boolean earth, int pole, double continents, double size, double islands,
-                 double islandSize, double chains, double chainSize,boolean sculpted,boolean reliefZones, boolean shapedHighlands) {
+                 double islandSize, double chains, double chainSize,boolean sculpted,boolean reliefZones, boolean shapedHighlands,
+                 boolean smoothMountains) {
     Geography(boolean earth,int pole,double continents,double size,double islands,
               double islandSize,double chains,double chainSize) {
-        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth);
+        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth);
     }
     static final Geography DEFAULT = new Geography(true,64000,1,1,1,1,1,1);
     static final Geography LEGACY = new Geography(false,16000,1,1,0,1,1,1);
@@ -24,10 +25,12 @@ record Geography(boolean earth, int pole, double continents, double size, double
                 number(p,"archipelagoWeight",1,0,4), number(p,"archipelagoSize",1,.25,4),
                 Boolean.parseBoolean(p.getProperty("sculptedCoasts",world?"false":"true")),
                 Boolean.parseBoolean(p.getProperty("reliefZones",world?"false":"true")),
-                Boolean.parseBoolean(p.getProperty("shapedHighlands",world?"false":"true")));
+                Boolean.parseBoolean(p.getProperty("shapedHighlands",world?"false":"true")),
+                Boolean.parseBoolean(p.getProperty("smoothMountains",world?"false":"true")));
     }
 
     void write(Properties p) {
+        p.setProperty("smoothMountains",Boolean.toString(smoothMountains));
         p.setProperty("shapedHighlands",Boolean.toString(shapedHighlands));
         p.setProperty("reliefZones",Boolean.toString(reliefZones));
         p.setProperty("sculptedCoasts",Boolean.toString(sculpted));

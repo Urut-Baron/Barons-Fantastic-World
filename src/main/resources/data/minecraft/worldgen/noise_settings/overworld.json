@@ -110,6 +110,7 @@
     },
     "final_density": {
       "type": "barons_fantastic_world:column_lift",
+      "mountain_depth": "minecraft:overworld/depth",
       "argument": {
         "type": "minecraft:range_choice",
         "input": "barons_fantastic_world:rift_weight",
@@ -452,6 +453,7 @@
     },
     "initial_density_without_jaggedness": {
       "type": "barons_fantastic_world:column_lift",
+      "mountain_depth": "minecraft:overworld/depth",
       "argument": {
         "type": "minecraft:range_choice",
         "input": "barons_fantastic_world:rift_weight",

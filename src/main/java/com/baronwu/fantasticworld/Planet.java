@@ -79,7 +79,7 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
         return Math.min(1,band.weight()*2)*smooth((n-.11+.27*Math.log(band.weight()))/.30);
     }
 
-    private static double noise(double x,double z,long seed) {
+    static double noise(double x,double z,long seed) {
         int i=(int)Math.floor(x),j=(int)Math.floor(z);
         double u=smooth(x-i),v=smooth(z-j);
         return (1-v)*((1-u)*point(i,j,seed)+u*point(i+1,j,seed))
