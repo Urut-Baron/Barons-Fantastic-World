@@ -28,6 +28,14 @@ final class AtlasProtocol {
             b -> new Query(b.readLong(),b.readResourceLocation(),b.readVarIntArray(LIMIT*2),b.readBoolean()));
         public Type<Query> type() { return TYPE; }
     }
+    // 地图传送独立可选。普通地图查询不会触发区块加载，客户端无权指定落点高度。
+    record Jump(ResourceLocation dimension, int x, int z) implements CustomPacketPayload {
+        static final Type<Jump> TYPE = new Type<>(AtlasProtocol.id("atlas_teleport"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Jump> CODEC = StreamCodec.of(
+                (b,q) -> { b.writeResourceLocation(q.dimension); b.writeInt(q.x); b.writeInt(q.z); },
+                b -> new Jump(b.readResourceLocation(),b.readInt(),b.readInt()));
+        public Type<Jump> type() { return TYPE; }
+    }
     record Result(long id,int status,int sea,int pole,boolean fixedPoles,int riftX,int riftZ,AtlasWrap wrap,int[] columns,byte[] overview) implements CustomPacketPayload {
         static final Type<Result> TYPE = new Type<>(AtlasProtocol.id("atlas_result"));
         static final StreamCodec<RegistryFriendlyByteBuf,Result> CODEC = StreamCodec.of(
@@ -42,6 +50,9 @@ final class AtlasProtocol {
     private static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,name); }
     static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("4").optional();
+        registrar.playToServer(Jump.TYPE,Jump.CODEC,(q,ctx) -> {
+            if (ctx.player() instanceof ServerPlayer player) AtlasTeleport.request(player,q);
+        });
         registrar.playToServer(Query.TYPE,Query.CODEC,AtlasProtocol::serve);
         registrar.playToClient(Result.TYPE,Result.CODEC,(result,ctx) -> {
             var reply = replies.get(result.id);
@@ -63,6 +74,7 @@ final class AtlasProtocol {
         columns=null;
         globe = null;
         inFlight.clear();
+        AtlasTeleport.clear();
     }
     private static void serve(Query q,IPayloadContext context) {
         var player = (ServerPlayer)context.player();

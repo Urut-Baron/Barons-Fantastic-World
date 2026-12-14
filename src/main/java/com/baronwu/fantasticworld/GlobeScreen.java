@@ -81,6 +81,11 @@ final class GlobeScreen extends Screen {
             button("我的位置",cx-31,y,62,()->center(minecraft.player.getBlockX(),minecraft.player.getBlockZ()));
             rift=button("冰川裂谷",cx+34,y,64,()->center(parent.riftX(),parent.riftZ()));
             rift.active=parent.riftX()!=AtlasProtocol.NO_RIFT;
+            confirm=button("传送",right,cy+40,53,()->{
+                if(chosen!=null && chosen.equals(reading) && parent.dry(sample))
+                    parent.jump(this,chosen.x(),chosen.z());
+            });
+            parent.updateJump(confirm,false);
             button("返回",cx+101,y,53,this::onClose);
         } else {
             button("地形权重",cx-31,y,57,()->parent.editGlobe(view));
@@ -131,7 +136,8 @@ final class GlobeScreen extends Screen {
     private void read(GlobeView.Block point) {
         if(lookup!=null)lookup.cancel(true);
         reading=point; sample=null; queryFailed=false;
-        if(confirm!=null)confirm.active=false;
+        if(live)parent.updateJump(confirm,false);
+        else confirm.active=false;
         lookup=point==null?null:reader.submit(()->parent.inspect(point.x(),point.z()));
     }
 
@@ -140,7 +146,9 @@ final class GlobeScreen extends Screen {
         if(lookup!=null && lookup.isDone()) {
             try {
                 sample=lookup.get();
-                if(confirm!=null)confirm.active=chosen!=null && chosen.equals(reading) && parent.dry(sample);
+                boolean valid=chosen!=null && chosen.equals(reading) && parent.dry(sample);
+                if(live)parent.updateJump(confirm,valid);
+                else confirm.active=valid;
             } catch(Exception ex){queryFailed=true;}
             lookup=null;
         }
@@ -243,7 +251,7 @@ final class GlobeScreen extends Screen {
             String line=(chosen==null?"":"已选  ")+"X "+show.x()+"   Z "+show.z();
             if(ready && sample!=null) {
                 line+="   Y "+sample.y()+"   "+(parent.estimated()?"≈":"")+parent.biomeName(sample)+(sample.wet()?"  水域":"");
-                help=String.format(Locale.ROOT,"地表温度 %+.2f  ·  %s",sample.temperature(),chosen==null?"左键选点":"右键清除选点");
+                help=String.format(Locale.ROOT,"地表温度 %+.2f  ·  %s",sample.temperature(),chosen==null?"左键选点":live && confirm.active?"点传送前往  ·  右键清除":"右键清除选点");
             } else if(ready)line+=queryFailed?"   无法读取地表":"   查询中…";
             g.drawCenteredString(font,font.plainSubstrByWidth(line,width-12),cx,height-51,0xffffd48a);
         } else {

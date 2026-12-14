@@ -3,6 +3,9 @@ package com.baronwu.fantasticworld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.core.registries.Registries;
@@ -161,8 +164,33 @@ public final class AtlasScreen extends Screen {
         live.fetch(new int[]{x,z},2,single);
         return single.peek(x,z);
     }
+    // alpha.56 两种世界地图共用确认流程。出生地图仍只写入待定出生点。
+    private boolean canJump() {
+        if (live==null || !globeConnected() || minecraft.getConnection()==null) return false;
+        return live.local!=null || (minecraft.getConnection().hasChannel(AtlasProtocol.Jump.TYPE)
+                && minecraft.player.hasPermissions(2));
+    }
+    void updateJump(Button button, boolean selected) {
+        boolean allowed=canJump();
+        button.active=selected && allowed;
+        String hint=!allowed?"需要服务端支持和传送指令权限":selected?"确认后传送到附近安全地面":"请先左键选中陆地";
+        button.setTooltip(Tooltip.create(Component.literal(hint)));
+    }
+    void jump(Screen back,int x,int z) {
+        if (!canJump()) return;
+        minecraft.setScreen(new ConfirmScreen(yes -> {
+            if (!globeConnected()) { minecraft.setScreen(null); return; }
+            if (!yes || !canJump()) { minecraft.setScreen(back); return; }
+            var target=new AtlasProtocol.Jump(live.level.dimension().location(),x,z);
+            // 退出暂停菜单后，单人服务器才能继续加载落点区块。
+            minecraft.setScreen(null);
+            PacketDistributor.sendToServer(target);
+        },Component.literal("传送到所选位置？"),
+          Component.literal("X "+x+"    Z "+z+"\n在目标附近 6 格内寻找安全地面。找不到时留在原地。"),
+          Component.literal("确认传送"),Component.literal("取消")));
+    }
     boolean dry(AtlasSurface sample) {
-        return sample!=null && !sample.wet() && sample.floor()>=generator.getMinY();
+        return sample!=null && !sample.wet() && sample.floor()>=(live==null?generator.getMinY():live.level.getMinBuildHeight());
     }
     void chooseSpawn(GlobeView.Block block) {
         AtlasSpawn.pending=block==null?null:new AtlasSpawn.Choice(((CreateWorldScreen)parent).getUiState().getTargetFolder(),seed,block.x(),block.z());
@@ -227,7 +255,7 @@ public final class AtlasScreen extends Screen {
                     .bounds(width/2-33,21,66,18).build());
             weights.active=AtlasSettings.active.enabled();
         }
-        int x = width/2 - (live == null ? 150 : 130);
+        int x = width/2 - (live == null ? 150 : 156);
         button(x,42,"图层",()->{layer=AtlasRelief.Layer.values()[(layer.ordinal()+1)%AtlasRelief.Layer.values().length]; restart(false);});
         button(x+45,28,"−",()->zoom(2)); button(x+75,28,"+",()->zoom(.5));
         if (live == null) {
@@ -250,7 +278,11 @@ public final class AtlasScreen extends Screen {
                 }
             });
             riftButton.active = live.info != null && live.info.riftX() != AtlasProtocol.NO_RIFT;
-            button(x+221,40,"返回",this::onClose);
+            confirm=button(x+221,48,"传送",()->{
+                if (validSelection) jump(this,selectedX,selectedZ);
+            });
+            updateJump(confirm,validSelection);
+            button(x+272,40,"返回",this::onClose);
         }
         releaseTexture();
         if(sampler==null || sampler.isShutdown()) sampler=Executors.newSingleThreadExecutor(job->{
@@ -267,7 +299,14 @@ public final class AtlasScreen extends Screen {
     private AtlasWrap wrap() {
         return live != null && live.info != null ? live.info.wrap() : live==null ? previewWrap.forAtlas() : previewWrap;
     }
+    private void clearJump() {
+        if (live==null) return;
+        detail="";
+        validSelection=false;
+        updateJump(confirm,false);
+    }
     private void centerOn(int x, int z) {
+        clearJump();
         centerX = x;
         centerZ = z;
         restart(true);
@@ -323,6 +362,7 @@ public final class AtlasScreen extends Screen {
     private void zoom(double factor) {
         int next=(int)Math.clamp(scale*factor,2,6144);
         if(scale==next) return;
+        clearJump();
         scale=next;
         restart(true);
     }
@@ -417,8 +457,11 @@ public final class AtlasScreen extends Screen {
             return true;
         }
         AtlasSurface sample=grid.samples[r][c];
-        if(sample==null) { detail="此处正在采样";validSelection=false; if(confirm!=null) confirm.active=false; return true; }
-        selectedX=x;selectedZ=z;if(confirm!=null) confirm.active=validSelection=!sample.wet() && sample.floor()>=generator.getMinY();
+        selectedX=x;selectedZ=z;
+        validSelection=dry(sample);
+        if (live!=null) updateJump(confirm,validSelection);
+        else confirm.active=validSelection;
+        if(sample==null) { detail="此处正在采样";return true; }
         detail="已选 X "+x+"  Z "+z+"  Y "+sample.y()+"  "+(live==null && biomes.estimated()?"≈ ":"")+biomeName(sample)+(sample.wet()?"  水域":"");
         return true;
     }
@@ -474,7 +517,7 @@ public final class AtlasScreen extends Screen {
         g.drawCenteredString(font,legend+"   每格 "+(scale)+" 方块"+(grid.failed?" · 采样中断":stride>0?" · 绘制中":""),width/2,7,-1);
         String footer=detail.isEmpty()?"左键查看地表 · 右键定位或拖动":detail;
         int c=Math.floorDiv(mx-6,CELL),r=Math.floorDiv(my-44,CELL);
-        if((layer==AtlasRelief.Layer.BIOMES || layer==AtlasRelief.Layer.TEMPERATURE) && stride==0 && c>=0 && r>=0
+        if((live==null || !validSelection) && (layer==AtlasRelief.Layer.BIOMES || layer==AtlasRelief.Layer.TEMPERATURE) && stride==0 && c>=0 && r>=0
                 && c<grid.heights[0].length && r<grid.heights.length) {
             int x=wrap().x().canonical(wx(c)),z=wrap().z().canonical(wz(r)),y=grid.samples[r][c].y();
             if(x!=hoverX || y!=hoverY || z!=hoverZ){
