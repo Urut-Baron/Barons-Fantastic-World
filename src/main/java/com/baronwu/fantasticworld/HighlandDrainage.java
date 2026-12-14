@@ -23,7 +23,7 @@ final class HighlandDrainage {
     private final int pole;
     private final EarthLayout earth;
 
-    HighlandDrainage(int pole,EarthLayout earth,boolean[] land,double[] surface,java.util.List<Center> centers) {
+    HighlandDrainage(int pole,EarthLayout earth,boolean[] land,double[] surface,java.util.List<Center> centers,boolean canyonValleys) {
         this.pole=pole;
         this.earth=earth;
         int[] outlet=new int[N],order=new int[N],area=new int[N];
@@ -77,7 +77,7 @@ final class HighlandDrainage {
         }
         // 保持旧存档的谷槽算法与索引不变，新世界只保留新索引。
         if(centers!=null) {
-            network=new ValleyNetwork(pole,earth,centers,land,surface,spill,order,outlet,bendX,bendZ);
+            network=new ValleyNetwork(pole,earth,centers,land,surface,spill,order,outlet,bendX,bendZ,canyonValleys);
             nearby=null;
             return;
         }

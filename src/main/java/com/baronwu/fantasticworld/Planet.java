@@ -16,7 +16,7 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
         return new Planet(seed,pole,options,random.nextBoolean(),Math.min(14500*size*ocean,1.23*pole),
                 Math.min(7800*size*ocean,.49*pole),random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
                 layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null,
-                layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,pole,options,geo.shapedHighlands(),geo.openValleys()):null);
+                layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,pole,options,geo.shapedHighlands(),geo.openValleys(),geo.canyonValleys()):null);
     }
 
     IcecrownRift rift() {

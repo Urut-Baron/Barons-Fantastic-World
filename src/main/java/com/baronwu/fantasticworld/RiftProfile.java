@@ -16,6 +16,11 @@ public final class RiftProfile {
         return height;
     }
 
+    // 沿用冰冠裂谷的下段岩壁、岩台和上段陡崖。用相对落差衔接每一处真实谷肩。
+    static double wall(double position) {
+        return (height(.69*Math.clamp(position,0,1))-61)/281;
+    }
+
     private static double rise(double distance, double start, double end, double blocks) {
         if (distance <= start) return 0;
         if (distance >= end) return blocks;

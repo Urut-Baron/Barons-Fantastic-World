@@ -26,7 +26,7 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys) {
+    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys) {
         this.openValleys=shaped && openValleys && options.plateau().weight()>0;
         this.shaped=shaped;
         this.earth=earth;this.pole=pole;this.seed=seed;this.options=options;
@@ -90,7 +90,7 @@ final class ReliefZones {
                 surface[i]=zone.plateau*(292-57*basin[i])+250*zone.range*Math.min(1,options.mountain().weight())
                         +10+9*noise(x,z,42,122);
             }
-            drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null);
+            drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null,canyonValleys);
         } else drainage=null;
     }
     private int x(int i) {return (int)Math.round(((i%W+.5)/W-.5)*4*pole);}

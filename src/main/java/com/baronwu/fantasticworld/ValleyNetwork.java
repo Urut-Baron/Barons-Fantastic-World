@@ -17,9 +17,11 @@ final class ValleyNetwork {
     private final Segment[] grid = new Segment[N];
     private final EarthLayout earth;
     private final int pole;
+    private final boolean canyons;
 
     ValleyNetwork(int pole, EarthLayout earth, List<Center> centers, boolean[] land,
-                  double[] surface, double[] spill, int[] order, int[] outlet, double[] bendX, double[] bendZ) {
+                  double[] surface, double[] spill, int[] order, int[] outlet, double[] bendX, double[] bendZ, boolean canyons) {
+        this.canyons=canyons;
         this.pole=pole;
         this.earth=earth;
         double[] water=new double[N];
@@ -110,7 +112,20 @@ final class ValleyNetwork {
             double core=Math.clamp((.05+.065*upland+.32*mouth)*(.74+.58*flow)*openness*(1+.42*asymmetry),.042,.55);
             double bank=(.26+.14*flow+.11*rock)*(1+.46*asymmetry);
             double d=Math.sqrt(d2);
-            double w=power*(1-smooth((d-core)/Math.min(1-core,bank)));
+            double span=Math.min(1-core,bank);
+            double cross=(d-core)/span;
+            double cut=1-smooth(cross);
+            if(canyons) {
+                // 先按原河道高程决定出口，再压低整条谷底。映射单调，汇流节点仍然同高。
+                double head=smooth((rise-15)/122);
+                rise-=.32*Math.max(0,rise-24);
+                // 保留原谷肩外界。谷底向下游展开，岩壁随之退让并在平原消失。
+                double foot=.04+.20*(1-head)+.04*asymmetry;
+                double reach=.51+.19*(1-head)+.09*rock;
+                double wall=RiftProfile.wall((cross-foot)/reach);
+                cut+=head*.94*(1-wall-cut);
+            }
+            double w=power*cut;
             if(w<=0)continue;
             double flat=power*(1-smooth((d/core-.29)/1.08));
             // 汇合处按距谷线的距离混合高程，避免两条谷底争用同一列时形成陡坎。

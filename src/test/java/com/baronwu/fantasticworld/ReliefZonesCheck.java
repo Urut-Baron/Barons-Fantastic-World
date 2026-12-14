@@ -145,6 +145,14 @@ public final class ReliefZonesCheck {
         legacy.setProperty("tallPeaks","true");
         require(!Geography.read(legacy,true,Geography.DEFAULT).openValleys(),first,"alpha.56 migration");
         require(Geography.read(legacy,false,Geography.DEFAULT).openValleys(),first,"new world valleys");
+        legacy.setProperty("openValleys","true");
+        var prior=Geography.read(legacy,true,Geography.DEFAULT);
+        require(!prior.canyonValleys() && prior.openValleys(),first,"alpha.57 migration");
+        var oldValley=Planet.create(0,prior,TerrainOptions.DEFAULT).zones().section(10079,-2094);
+        var gorge=Planet.create(0,Geography.DEFAULT,TerrainOptions.DEFAULT).zones().section(10079,-2094);
+        require(oldValley.rise()-gorge.rise()>45,0,"head incision");
+        require(RiftProfile.wall(0)==0 && RiftProfile.wall(1)==1,0,"rim continuity");
+        for(int i=1;i<=100;i++)require(RiftProfile.wall(i*.01)>=RiftProfile.wall((i-1)*.01),0,"wall");
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");
