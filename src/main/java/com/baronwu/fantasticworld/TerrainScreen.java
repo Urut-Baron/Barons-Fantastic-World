@@ -14,8 +14,10 @@ import net.minecraft.network.chat.Component;
 final class TerrainScreen extends Screen {
     private final AtlasScreen parent;
     private final boolean earth=AtlasSettings.active.planet()!=null && AtlasSettings.active.geography().earth();
+    private final boolean zones=earth && AtlasSettings.active.geography().reliefZones();
     private final String[] names={"高原","草原","山脉","海洋","裂谷","寒冷群系","大陆","岛屿","群岛"};
-    private final String[] hints={"高原覆盖范围与连片大小","增加开阔草地倾向，仍受温度影响","额外山地覆盖与山系大小",
+    private final String[] hints={zones?"每块非极地大陆一个主高原，权重为零时关闭":"高原覆盖范围与连片大小",
+            "增加开阔草地倾向，仍受温度影响",zones?"高原边缘与寒冷海岸的山系强度和尺度":"额外山地覆盖与山系大小",
             "权重调整海陆占比，大小调整海湾跨度","权重为零时关闭裂谷","调整冷暖分布，两极仍保持寒冷",
             "提高权重增加大陆数量，增大尺寸使陆地更集中","权重为零关闭散岛和群岛，保留自然离岸碎片",
             "权重调节岛链密度，大小调节成群范围"};
@@ -66,7 +68,7 @@ final class TerrainScreen extends Screen {
     }
     private Geography geography() {
         return earth?new Geography(true,pole,values[6][0],values[6][1],values[7][0],values[7][1],
-                values[8][0],values[8][1],AtlasSettings.active.geography().sculpted()):AtlasSettings.active.geography();
+                values[8][0],values[8][1],AtlasSettings.active.geography().sculpted(),AtlasSettings.active.geography().reliefZones()):AtlasSettings.active.geography();
     }
     private int[] rows() { return global?GLOBAL:earth?LOCAL:OLD; }
     @Override protected void init() {

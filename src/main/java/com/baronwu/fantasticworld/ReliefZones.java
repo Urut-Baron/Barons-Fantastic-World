@@ -1,0 +1,244 @@
+package com.baronwu.fantasticworld;
+
+import java.util.Arrays;
+import java.util.PriorityQueue;
+
+/**
+ * alpha.53 在与 MarineClimate 一致的经纬网格上识别真实相连的陆地。
+ * 每个非极地大陆只放一个高原源点。海岸距离和山带在建图时算好，生成时只做插值。
+ */
+final class ReliefZones {
+    static final int W=256,H=W/2,N=W*H;
+    // 约占经纬图 0.3% 的陆地才计为大陆，避免岛链长出一串高原。
+    static final int MIN_CELLS=100;
+    private final int pole;
+    private final long seed;
+    private final TerrainOptions options;
+    private final float[] distance=new float[N], equatorSide=new float[N], coast=new float[N];
+    private final EarthLayout earth;
+    private final java.util.List<Center> centers=new java.util.ArrayList<>();
+    record Center(int x,int z,int cells,int target) {}
+    java.util.List<Center> centers() {return java.util.List.copyOf(centers);}
+    private record Step(int cell,double cost) implements Comparable<Step> {
+        public int compareTo(Step other) {return Double.compare(cost,other.cost);}
+    }
+
+    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options) {
+        this.earth=earth;this.pole=pole;this.seed=seed;this.options=options;
+        // 无高原的网格用大于影响半径的距离填充。距离图只在陆地内部传播。
+        Arrays.fill(distance,2);
+        var land=new boolean[N];
+        var depth=new int[N];
+        var queue=new int[N];
+        int tail=0;
+        for(int i=0;i<N;i++) {
+            land[i]=earth.margin(x(i),z(i))>=0;
+            if(!land[i])queue[tail++]=i;
+        }
+        // 水陆距离用于让高原避开海岸。东西环绕，南北不环绕。
+        for(int head=0;head<tail;head++) {
+            int i=queue[head];
+            for(int k=0;k<4;k++) {
+                int j=neighbor(i,k);
+                if(j>=0 && land[j] && depth[j]==0) {
+                    depth[j]=depth[i]+1;
+                    queue[tail++]=j;
+                }
+            }
+        }
+        // 峡湾只靠外海，内陆湖泊不算。选取最大连通水域作为全球海洋。
+        boolean[] seen=new boolean[N];
+        int largest=0,sea=-1;
+        for(int i=0;i<N;i++) if(!land[i] && !seen[i]) {
+            int count=flood(i,land,seen,queue);
+            if(count>largest){sea=i;largest=count;}
+        }
+        Arrays.fill(seen,false);
+        if(sea>=0) {
+            tail=flood(sea,land,seen,queue);
+            Arrays.fill(coast,10);
+            for(int i=0;i<tail;i++) coast[queue[i]]=0;
+            for(int head=0;head<tail;head++) {
+                int i=queue[head];
+                if(coast[i]>=9)continue;
+                for(int k=0;k<4;k++) {
+                    int j=neighbor(i,k);
+                    if(j>=0 && coast[j]==10) {
+                        coast[j]=coast[i]+1;queue[tail++]=j;
+                    }
+                }
+            }
+        } else Arrays.fill(coast,10);
+        if(options.plateau().weight()==0)return;
+        var costs=new double[N];
+        Arrays.fill(costs,Double.POSITIVE_INFINITY);
+        for(int i=0;i<N;i++) if(land[i] && !seen[i]) {
+            int count=flood(i,land,seen,queue);
+            if(count>=MIN_CELLS) place(queue,count,depth,costs);
+        }
+    }
+    private int x(int i) {return (int)Math.round(((i%W+.5)/W-.5)*4*pole);}
+    private int z(int i) {return (int)Math.round(((i/W+.5)/H-.5)*2*pole);}
+    private static final int[] DX={1,-1,0,0,1,1,-1,-1}, DZ={0,0,1,-1,1,-1,1,-1};
+    private static int neighbor(int i,int k) {
+        int row=i/W+DZ[k];
+        return row<0 || row>=H?-1:row*W+Math.floorMod(i%W+DX[k],W);
+    }
+    private static int flood(int start,boolean[] land,boolean[] seen,int[] queue) {
+        int tail=1;queue[0]=start;seen[start]=true;
+        for(int head=0;head<tail;head++) for(int k=0;k<4;k++) {
+            int j=neighbor(queue[head],k);
+            if(j>=0 && !seen[j] && land[j]==land[start]) {
+                seen[j]=true;queue[tail++]=j;
+            }
+        }
+        return tail;
+    }
+
+    // 裂谷单独塑形，也要避开普通平原。优先选有足够空间容纳谷肩的冷海岸。
+    IcecrownRift rift(IcecrownRift original,double scale) {
+        // 谷肩最长半径约 1450 格，随世界收缩到两三个海岸网格以内。
+        double size=Math.min(scale*Math.pow(options.rift().size(),.4),pole/32000.);
+        int anchor=-1;
+        double best=0;
+        int radius=(int)Math.ceil(1450*size);
+        for(int i=0;i<N;i++) {
+            if(coast[i]<1 || coast[i]>5)continue;
+            int x=x(i),z=z(i);
+            if(Math.abs(x)+radius>=2*pole)continue;
+            double score=fjord(x,z)*(.85+.15*Planet.point(i%W,i/W,seed^857));
+            if(score<=best || earth.margin(x,z)<.06)continue;
+            boolean fits=true;
+            for(int k=0;k<8;k++) {
+                int dx=(int)(radius*DX[k]*(k<4?1:.707));
+                int dz=(int)(radius*DZ[k]*(k<4?1:.707));
+                if(earth.margin(x+dx,z+dz)<.01 || fjord(x+dx,z+dz)<.08) {
+                    fits=false;break;
+                }
+            }
+            if(fits){best=score;anchor=i;}
+        }
+        return new IcecrownRift(anchor<0?0:x(anchor),anchor<0?0:z(anchor),original.cos(),original.sin(),
+                size,anchor<0?0:options.rift().weight());
+    }
+
+    private void place(int[] cells,int count,int[] depth,double[] costs) {
+        double sx=0,sy=0,row=0;
+        for(int k=0;k<count;k++) {
+            int i=cells[k];
+            double angle=(i%W)*Math.TAU/W;
+            sx+=Math.cos(angle);sy+=Math.sin(angle);row+=i/W;
+        }
+        row/=count;
+        // 极地冰盖保留为冰盖。普通大陆的目标偏西、偏赤道一侧，南半球翻转。
+        if(Math.abs(row+.5-H*.5)>.76*H/2)return;
+        double col=Math.atan2(sy,sx)*W/Math.TAU;
+        double radius=Math.sqrt(count/Math.PI);
+        double direction=row+.5<H*.5?1:-1;
+        double targetX=col-.36*radius;
+        double targetZ=row+direction*Math.min(.31*radius,Math.abs(row+.5-H*.5)*.7);
+        double best=Double.NEGATIVE_INFINITY;
+        int center=-1;
+        for(int k=0;k<count;k++) {
+            int i=cells[k];
+            double dx=Math.IEEEremainder(i%W-targetX,W);
+            double dz=i/W-targetZ;
+            double score=Math.min(depth[i],radius*.5)-.75*Math.hypot(dx,dz)
+                    +.08*radius*Planet.point(i%W,i/W,seed);
+            if(score>best){center=i;best=score;}
+        }
+        // 一次洪泛内按带方向的最短路径扩张。沿东西方向更宽，海岸和细陆桥通行代价高。
+        var frontier=new PriorityQueue<Step>();
+        frontier.add(new Step(center,0));costs[center]=0;
+        var band=options.plateau();
+        // 默认覆盖约六分之一。权重只调面积，避免同一块大陆随机出现多个中心。
+        double share=Math.clamp(.155*Math.pow(band.size(),.85)*Math.sqrt(band.weight()),.025,.52);
+        int target=(int)Math.round(count*share);
+        int placed=0;
+        double limit=0;
+        while(!frontier.isEmpty()) {
+            Step step=frontier.remove();
+            int i=step.cell();
+            if(step.cost()!=costs[i])continue;
+            if(++placed==target)limit=step.cost();
+            if(limit>0 && step.cost()>2*limit) break;
+            for(int k=0;k<8;k++) {
+                int j=neighbor(i,k);
+                if(j<0 || depth[j]==0)continue;
+                if(k>=4 && (depth[neighbor(i,DX[k]>0?0:1)]==0 || depth[neighbor(i,DZ[k]>0?2:3)]==0))continue;
+                double shore=1+2.5/(depth[j]*depth[j]);
+                double travel=k<2?.78:k<4?1.2:1.43;
+                double next=step.cost()+travel*shore*(1+.24*Planet.point(j%W,j/W,seed^391));
+                if(next<costs[j]){costs[j]=next;frontier.add(new Step(j,next));}
+            }
+        }
+        if(limit<=0)return;
+        centers.add(new Center(x(center),z(center),count,target));
+        for(int k=0;k<count;k++) {
+            int i=cells[k];
+            distance[i]=(float)Math.min(2,costs[i]/limit);
+            equatorSide[i]=(float)Math.clamp(direction*(i/W-center/W)/(limit*.62),-1,1);
+        }
+    }
+
+    private double grid(float[] field,int x,int z) {
+        double u=(double)x*W/(4*pole)+W*.5-.5;
+        double v=Math.clamp((double)z*H/(2*pole)+H*.5-.5,0,H-1);
+        int a=(int)Math.floor(u),b=(int)v;
+        double tx=u-a,tz=v-b;
+        int l=Math.floorMod(a,W),r=(l+1)%W,n=b*W,s=Math.min(H-1,b+1)*W;
+        return ((1-tx)*field[n+l]+tx*field[n+r])*(1-tz)+((1-tx)*field[s+l]+tx*field[s+r])*tz;
+    }
+    private static double smooth(double t) {
+        t=Math.clamp(t,0,1);
+        return t*t*(3-2*t);
+    }
+    // 复用全球海陆的周期噪声，保证同一座高原跨换日线时连续。
+    private double noise(int x,int z,int frequency,long salt) {
+        return earth.noise((double)x/pole,(double)z/pole,frequency,salt);
+    }
+    double fjord(int x,int z) {
+        // 40.5° 开始过渡到寒冷海岸，在 79.2° 前淡出，保留极地冰盖。
+        double lat=Math.abs((double)z)/pole;
+        if(lat<.45 || lat>=.88)return 0;
+        double near=grid(coast,x,z);
+        if(near>=6)return 0;
+        double belt=smooth((lat-.45)/.13)*smooth((.88-lat)/.09);
+        double reach=smooth((5.4-near+.72*noise(x,z,59,111)) / 3.8);
+        double region=smooth((noise(x,z,13,112)+.28*noise(x,z,34,113)+.14)/.44);
+        return belt*reach*region;
+    }
+    record Zone(double plateau,double range,double fjord) {}
+    Zone zone(int x,int z) {
+        double d=grid(distance,x,z);
+        double fjord=fjord(x,z);
+        if(d>=1.75)return new Zone(0,0,fjord);
+        double side=grid(equatorSide,x,z);
+        double offset=.16*noise(x,z,21,101)+.073*noise(x,z,63,102)+.026*noise(x,z,174,103);
+        d+=offset*smooth(d/.62);
+        double plateau=smooth((1.26-d)/.49);
+        // 近赤道的外缘形成连续主脊，背侧低，台面中间留给草甸和盆地。
+        double width=.29*Math.pow(options.mountain().size(),.24);
+        double axis=.86+.06*noise(x,z,37,104);
+        double belt=smooth(1-Math.abs(d-axis)/width);
+        double range=belt*smooth((side+.26*noise(x,z,24,105)-.05)/.74);
+        return new Zone(plateau,range,fjord);
+    }
+
+    double lift(int x,int z,double peak) {
+        Zone zone=zone(x,z);
+        double lat=Math.abs((double)z)/pole;
+        double ice=smooth((lat-.74)/.24);
+        // 平原仅保留低缓起伏。冰盖与高原另算基底，避免高峰在低地透出。
+        double low=11+10*noise(x,z,95,121)+ice*110;
+        // 低地原始地面常在 Y=65–120，台面中心目标约为 Y=350–430。
+        double table=292+38*noise(x,z,42,122)+16*noise(x,z,173,123);
+        double ground=low+(table-low)*zone.plateau;
+        double intensity=Math.min(1,options.mountain().weight());
+        double p=Math.clamp(peak/900,0,1);
+        // 主脊可接近旧版 900 格上限，海岸山带更低，重合处只取较高的一项。
+        double ridge=intensity*zone.range*(250+425*p);
+        double cliffs=intensity*zone.fjord*(155+405*p);
+        return Math.clamp(ground+Math.max(ridge,cliffs)+p*26,0,900);
+    }
+}

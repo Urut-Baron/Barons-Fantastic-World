@@ -5,7 +5,7 @@ import java.util.function.DoubleSupplier;
 
 /** 新世界的海陆和地貌分区。纬度用真实坐标，缩放群系不会搬动南北极。 */
 record Planet(long seed, int pole, TerrainOptions options, boolean north, double halfWidth, double halfLength,
-              double southAngle, double northAngle, EarthLayout earth, MarineClimate marine) {
+              double southAngle, double northAngle, EarthLayout earth, MarineClimate marine, ReliefZones zones) {
     static Planet create(long seed, Geography geo, TerrainOptions options) {
         int pole=geo.pole();
         double size=geo.size();
@@ -15,7 +15,8 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
         var layout=geo.earth()?new EarthLayout(seed,geo,options.ocean().weight(),options.ocean().size()):null;
         return new Planet(seed,pole,options,random.nextBoolean(),Math.min(14500*size*ocean,1.23*pole),
                 Math.min(7800*size*ocean,.49*pole),random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
-                layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null);
+                layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null,
+                layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,pole,options):null);
     }
 
     IcecrownRift rift() {
@@ -24,6 +25,7 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
         if(earth!=null) {
             // 随地图尺度收缩裂谷，沿原方向向陆核回退，避免把谷口生成在海上。
             double scale=Math.min(size,pole/16000.0);
+            if(zones!=null)return zones.rift(original,scale);
             int x=(int)(original.x()*scale),z=(int)(original.z()*.4*scale);
             for(int i=0;i<8 && earth.margin(x,z)<.08;i++) { x/=2; z/=2; }
             return new IcecrownRift(x,z,original.cos(),original.sin(),
@@ -57,6 +59,7 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
     }
 
     double lift(int x,int z,double peak) {
+        if(zones!=null)return zones.lift(x,z,peak);
         if (Math.abs(z)>.74*pole) {
             // 海岸遮罩由调用者统一处理，冰盖内部保留一些起伏。
             double cap=smooth((Math.abs((double)z)/pole-.8)/.18);

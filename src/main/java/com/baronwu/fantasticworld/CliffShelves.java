@@ -47,6 +47,9 @@ final class CliffShelves {
         mix = (mix ^ (mix >>> 29)) * 0x9e3779b97f4a7c15L;
         int x = cx * CELL + 32 + (int)((mix >>> 33) & 15) - 8;
         int z = cz * CELL + 32 + (int)((mix >>> 49) & 15) - 8;
+        // alpha.53 只在冷海岸山带挑选岩鳞，避免高原山腰和温暖海岸重复出现。
+        var planet=AtlasSettings.active.planet();
+        if(planet!=null && planet.zones()!=null && planet.zones().fjord(x,z)<.24)return Patch.EMPTY;
         var column = new SinglePointContext(x, 0, z);
         double region = strata.mask().isPresent() ? strata.mask().get().compute(column) : 1.0;
         if (region < 0.22) return Patch.EMPTY;

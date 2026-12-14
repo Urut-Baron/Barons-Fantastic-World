@@ -2,7 +2,7 @@ plugins {
     id 'java'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '1.21.1-0.2.0-alpha.52'
+version = '1.21.1-0.2.0-alpha.53'
 group = 'com.baronwu.fantasticworld'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
@@ -24,4 +24,16 @@ repositories {
 dependencies {
     compileOnly 'maven.modrinth:terrablender:6e8GCrLb'
     runtimeOnly 'maven.modrinth:terrablender:6e8GCrLb'
+}
+
+// 独立场景检查带有 main 入口，交给 JavaExec 运行。将来添加的 JUnit 测试仍由 test 运行。
+tasks.named('test') { failOnNoDiscoveredTests = false }
+['EarthLayoutCheck', 'GlobeViewCheck', 'ReliefZonesCheck'].each { checkName ->
+    def probe = tasks.register("run${checkName}", JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "com.baronwu.fantasticworld.${checkName}"
+        if (checkName == 'EarthLayoutCheck') args '-5137922922640890445'
+    }
+    tasks.named('check') { dependsOn probe }
 }

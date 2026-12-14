@@ -1,0 +1,105 @@
+package com.baronwu.fantasticworld;
+
+import java.util.Properties;
+import java.util.SplittableRandom;
+
+/**
+ * alpha.53 直接检查游戏的分区与抬升实现。测试对陆地重新做连通性统计，
+ * 检查跨经线、极地、小岛、大陆高原数量和最大输入下的低地抬升。
+ */
+public final class ReliefZonesCheck {
+    static void require(boolean condition,long seed,String reason) {
+        if(!condition)throw new AssertionError(seed+" "+reason);
+    }
+
+    public static void main(String[] args) {
+        long first=args.length>0?Long.parseLong(args[0]):539753L;
+        var rng=new SplittableRandom(first);
+        int continents=0,rifts=0,total=0,plateaus=0,low=0,coasts=0;
+        double min=1,max=0;
+        final int w=ReliefZones.W,h=w/2,d=Geography.DEFAULT.pole();
+        for(int n=0;n<64;n++) {
+            long seed=n==0?0:n==1?667:rng.nextLong();
+            var planet=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
+            var zones=planet.zones();
+            var rift=planet.rift();
+            if(rift.strength()>0){
+                require(zones.fjord(rift.x(),rift.z())>0,seed,"rift outside cold coast");
+                rifts++;
+            }
+            boolean[] land=new boolean[w*h],center=new boolean[w*h],high=new boolean[w*h];
+            for(var c:zones.centers()) {
+                int i=(c.x()+2*d)*w/(4*d),j=(c.z()+d)*h/(2*d);
+                require(!center[j*w+i] && planet.earth().margin(c.x(),c.z())>=0,seed,"invalid center");
+                require(zones.zone(c.x(),c.z()).plateau()>.95,seed,"low center");
+                center[j*w+i]=true;
+            }
+            for(int i=0;i<w*h;i++) {
+                int x=(2*(i%w)+1-w)*2*d/w,z=(2*(i/w)+1-h)*d/h;
+                if(planet.earth().margin(x,z)<0)continue;
+                land[i]=true;
+                var zone=zones.zone(x,z);
+                high[i]=zone.plateau()>=.5;
+                if(zone.fjord()>0){
+                    require(Math.abs(z)>.45*d && Math.abs(z)<.88*d,seed,"fjord latitude");
+                    coasts++;
+                }
+                if(zone.plateau()==0 && zone.range()==0 && zone.fjord()==0 && Math.abs(z)<.74*d) {
+                    require(planet.lift(x,z,900)<=48,seed,"unbounded plain");
+                    low++;
+                }
+                if(i%13==0) {
+                    double value=planet.lift(x,z,900);
+                    require(value>=0 && value<=900,seed,"lift");
+                    require(Math.abs(planet.lift(x+4*d,z,900)-value)<1e-6,seed,"seam");
+                }
+            }
+            // 逐格检查每个连通域里的实际中心数和台面占比。
+            int[] queue=new int[w*h];
+            for(int start=0;start<land.length;start++)if(land[start]) {
+                int size=1,anchors=0,tops=0;double rows=0;
+                land[start]=false;queue[0]=start;
+                for(int k=0;k<size;k++) {
+                    int pos=queue[k];rows+=pos/w+.5;
+                    if(center[pos])anchors++;
+                    if(high[pos])tops++;
+                    int col=pos%w;
+                    for(int next:new int[]{pos-w,pos+w,pos+(col==0?w-1:-1),pos+(col==w-1?1-w:1)})
+                        if(next>=0 && next<w*h && land[next]){queue[size++]=next;land[next]=false;}
+                }
+                boolean mainland=size>=ReliefZones.MIN_CELLS && Math.abs(rows/size-h*.5)<=.76*h*.5;
+                require(anchors==(mainland?1:0),seed,"centers="+anchors+" cells="+size);
+                if(mainland) {
+                    continents++;
+                    double area=(double)tops/size;
+                    min=Math.min(min,area);max=Math.max(max,area);total+=size;plateaus+=tops;
+                }
+            }
+        }
+        System.out.printf(java.util.Locale.ROOT,"zones sequence %d, %d continents, %d rifts, %d land cells, table %.3f%%, min %.3f%% max %.3f%%, low %d, cold coast %d%n",
+                first,continents,rifts,total,100.*plateaus/total,100*min,100*max,low,coasts);
+        require(min>.09 && max<.22 && coasts>0 && low>0,first,"area");
+        var legacy=new Properties();
+        legacy.setProperty("earthLayout","true");legacy.setProperty("sculptedCoasts","true");
+        var geo=Geography.read(legacy,true,Geography.DEFAULT);
+        require(Planet.create(first,geo,TerrainOptions.DEFAULT).zones()==null,first,"alpha.52 migration");
+        var saved=new Properties();
+        Geography.DEFAULT.write(saved);
+        require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");
+        require(Geography.read(legacy,false,Geography.DEFAULT).reliefZones(),first,"old global config");
+        var t=TerrainOptions.DEFAULT;
+        var large=new TerrainOptions(new TerrainOptions.Band(1,2),t.grassland(),t.mountain(),t.ocean(),t.rift());
+        var normal=Planet.create(first,Geography.DEFAULT,t).zones().centers();
+        var wider=Planet.create(first,Geography.DEFAULT,large).zones().centers();
+        require(!normal.isEmpty() && normal.size()==wider.size(),first,"resizing changes count");
+        for(int i=0;i<normal.size();i++) {
+            var a=normal.get(i);var b=wider.get(i);
+            require(a.x()==b.x() && a.z()==b.z() && a.target()<b.target(),first,"plateau size");
+        }
+        var none=new TerrainOptions.Band(0,1);
+        var flat=new TerrainOptions(none,t.grassland(),none,t.ocean(),t.rift());
+        var off=Planet.create(first,Geography.DEFAULT,flat);
+        require(off.zones().centers().isEmpty(),first,"plateau off");
+        require(off.lift(0,0,0)<30,first,"mountains off");
+    }
+}

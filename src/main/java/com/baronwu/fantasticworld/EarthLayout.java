@@ -178,7 +178,7 @@ final class EarthLayout {
     }
 
     private static double ease(double t) {return t*t*(3-2*t);}
-    private double noise(double x,double z,int period,long salt) {
+    double noise(double x,double z,int period,long salt) {
         double a=x*period/4,b=z*period/4;
         int i=(int)Math.floor(a), j=(int)Math.floor(b);
         double u=ease(a-i),v=ease(b-j);
