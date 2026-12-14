@@ -257,6 +257,18 @@ final class ReliefZones {
         double plateau=smooth((1.26-d)/.49);
         // 近赤道的外缘形成连续主脊，背侧低，台面中间留给草甸和盆地。
         double width=.29*Math.pow(options.mountain().size(),.24);
+        if(shaped) {
+            // alpha.54 让主脊沿地质走向分段。次脊从内侧并入主脊，中间的山口较低。
+            double fold=noise(x,z,27,142);
+            double split=noise(x,z,52,143);
+            double axis=.88+.12*fold+.05*noise(x,z,119,144);
+            double main=smooth(1-Math.abs(d-axis)/width);
+            double inner=smooth(1-Math.abs(d-axis+.18+.14*split)/(width*.68));
+            double spur=inner*smooth((split+.55)/.92);
+            double pass=.48+.52*smooth((noise(x,z,41,145)+.56)/.72);
+            double exposed=smooth((side+.30*noise(x,z,24,105)-.04)/.72);
+            return new Zone(plateau,Math.max(main*pass,.68*spur)*exposed,fjord);
+        }
         double axis=.86+.06*noise(x,z,37,104);
         double belt=smooth(1-Math.abs(d-axis)/width);
         double range=belt*smooth((side+.26*noise(x,z,24,105)-.05)/.74);
@@ -299,6 +311,13 @@ final class ReliefZones {
         // 主脊可接近旧版 900 格上限，海岸山带更低，重合处只取较高的一项。
         double ridge=intensity*zone.range*(250+425*p);
         double cliffs=intensity*zone.fjord*(155+405*p);
+        if(shaped && zone.fjord>0) {
+            // 冷海岸的宽谷底与陡峭谷壁。低频场沿岸分出山块，短尺度折线刻出岩壁。
+            double inlet=Math.abs(noise(x,z,75,151)+.24*noise(x,z,186,152)+.065*noise(x,z,571,153));
+            double wall=smooth((inlet-.035)/.155);
+            double headland=.73+.27*smooth((noise(x,z,53,154)+.5)/.87);
+            cliffs=intensity*zone.fjord*headland*(42+wall*(216+364*Math.sqrt(p)));
+        }
         if(shaped && (zone.plateau>0 || ridge>0)) {
             double cut=valley(x,z);
             ground-=Math.min(143,.63*(table-low))*zone.plateau*cut;
