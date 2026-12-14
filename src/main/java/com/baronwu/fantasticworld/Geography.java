@@ -1,0 +1,33 @@
+package com.baronwu.fantasticworld;
+
+import java.util.Properties;
+import static com.baronwu.fantasticworld.AtlasSettings.number;
+
+/**
+ * alpha.49 新世界的海陆参数。AtlasSettings 将同一份选择传给预览和服务器。
+ * 存档缺少 earthLayout 时使用原算法，避免升级后在旧区块边缘生成新大陆。
+ */
+record Geography(boolean earth, int pole, double continents, double size, double islands,
+                 double islandSize, double chains, double chainSize) {
+    static final Geography DEFAULT = new Geography(true,64000,1,1,1,1,1,1);
+    static final Geography LEGACY = new Geography(false,16000,1,1,0,1,1,1);
+
+    static Geography read(Properties p, boolean world, Geography defaults) {
+        return new Geography(Boolean.parseBoolean(p.getProperty("earthLayout",world?"false":"true")),
+                (int)number(p,"equatorToPoleBlocks",defaults.pole,1000,1000000),
+                number(p,"continentWeight",1,.25,4), number(p,"continentSize",defaults.size,.25,8),
+                number(p,"islandFrequency",defaults.islands,0,4), number(p,"islandSize",1,.25,4),
+                number(p,"archipelagoWeight",1,0,4), number(p,"archipelagoSize",1,.25,4));
+    }
+
+    void write(Properties p) {
+        p.setProperty("earthLayout",Boolean.toString(earth));
+        p.setProperty("equatorToPoleBlocks",Integer.toString(pole));
+        p.setProperty("continentWeight",Double.toString(continents));
+        p.setProperty("continentSize",Double.toString(size));
+        p.setProperty("islandFrequency",Double.toString(islands));
+        p.setProperty("islandSize",Double.toString(islandSize));
+        p.setProperty("archipelagoWeight",Double.toString(chains));
+        p.setProperty("archipelagoSize",Double.toString(chainSize));
+    }
+}

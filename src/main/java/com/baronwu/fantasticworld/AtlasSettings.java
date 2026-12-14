@@ -7,24 +7,27 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
-record AtlasSettings(double biomeSize, double continentSize, double islandFrequency, int poleDistance, boolean enabled, boolean regionalContinents, double coldWeight, boolean singleContinent, boolean fixedPoles, IcecrownRift rift, boolean planetLayout, TerrainOptions terrain, Planet planet, boolean globeTravel) {
+record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boolean regionalContinents, double coldWeight, boolean singleContinent, boolean fixedPoles, IcecrownRift rift, boolean planetLayout, TerrainOptions terrain, Planet planet, boolean globeTravel) {
     private static final String FILE = "barons-fantastic-world.properties";
-    static final AtlasSettings DEFAULT = new AtlasSettings(1, 1, 1, 16000, true, true, 1, true, true, null,true,TerrainOptions.DEFAULT,null,false);
+    static final AtlasSettings DEFAULT = new AtlasSettings(1, Geography.DEFAULT, true, true, 1, true, true, null,true,TerrainOptions.DEFAULT,null,false);
     static volatile AtlasSettings active = DEFAULT;
 
-    record ClimateChoice(long seed, double weight, TerrainOptions terrain, boolean travel) {}
+    int poleDistance() { return geography.pole(); }
+    double continentSize() { return geography.size(); }
+    double islandFrequency() { return geography.islands(); }
+    record ClimateChoice(long seed, double weight, TerrainOptions terrain, boolean travel, Geography geography) {}
     static volatile ClimateChoice choice;
 
-    AtlasSettings withChoice(double weight,boolean travel) {
-        return new AtlasSettings(biomeSize,continentSize,islandFrequency,poleDistance,enabled,regionalContinents,
+    AtlasSettings withChoice(double weight,boolean travel,Geography geography) {
+        return new AtlasSettings(biomeSize,geography,enabled,regionalContinents,
                 weight,singleContinent,fixedPoles,rift,planetLayout,terrain,planet,travel);
     }
 
     AtlasSettings layout(long seed,TerrainOptions options) {
         boolean single=enabled && singleContinent;
-        var map=single && fixedPoles && planetLayout ? Planet.create(seed,poleDistance,continentSize,options) : null;
-        var canyon=map!=null ? map.rift() : single ? IcecrownRift.place(seed,continentSize) : null;
-        return new AtlasSettings(biomeSize,continentSize,islandFrequency,poleDistance,enabled,regionalContinents,
+        var map=single && fixedPoles && planetLayout ? Planet.create(seed,geography,options) : null;
+        var canyon=map!=null ? map.rift() : single ? IcecrownRift.place(seed,geography.size()) : null;
+        return new AtlasSettings(biomeSize,geography,enabled,regionalContinents,
                 coldWeight,singleContinent,fixedPoles,canyon,planetLayout,options,map,globeTravel);
     }
 
@@ -36,7 +39,7 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
         AtlasSettings settings=preview();
         ClimateChoice current=choice;
         if (current!=null && current.seed()==seed)
-            return settings.withChoice(current.weight(),current.travel()).layout(seed,current.terrain());
+            return settings.withChoice(current.weight(),current.travel(),current.geography()).layout(seed,current.terrain());
         return settings.layout(seed,settings.terrain());
     }
 
@@ -49,7 +52,7 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
         AtlasSettings defaults = server.isDedicatedServer() ? preview() : forSeed(server.getWorldData().worldGenOptions().seed());
         choice=null;
         if (server.getWorldData().overworldData().isInitialized())
-            defaults = new AtlasSettings(1, 1, 0, 16000, false, false, 1, false, false, null,false,TerrainOptions.DEFAULT,null,false);
+            defaults = new AtlasSettings(1, Geography.LEGACY, false, false, 1, false, false, null,false,TerrainOptions.DEFAULT,null,false);
         var stored = readOrCreate(world.resolve("serverconfig").resolve(FILE), defaults, true);
         active = stored.layout(server.getWorldData().worldGenOptions().seed(),stored.terrain());
     }
@@ -60,9 +63,7 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
             if (!Files.exists(path)) {
                 Files.createDirectories(path.getParent());
                 p.setProperty("biomeSize", Double.toString(defaults.biomeSize));
-                p.setProperty("continentSize", Double.toString(defaults.continentSize));
-                p.setProperty("islandFrequency", Double.toString(defaults.islandFrequency));
-                p.setProperty("equatorToPoleBlocks", Integer.toString(defaults.poleDistance));
+                defaults.geography.write(p);
                 p.setProperty("regionalContinents", Boolean.toString(defaults.regionalContinents));
                 p.setProperty("fixedPoles", Boolean.toString(defaults.fixedPoles));
                 p.setProperty("singleContinent", Boolean.toString(defaults.singleContinent));
@@ -81,9 +82,7 @@ record AtlasSettings(double biomeSize, double continentSize, double islandFreque
             }
             try (var in = Files.newInputStream(path)) { p.load(in); }
             return new AtlasSettings(number(p,"biomeSize",defaults.biomeSize,.25,8),
-                    number(p,"continentSize",defaults.continentSize,.25,8),
-                    number(p,"islandFrequency",defaults.islandFrequency,0,4),
-                    (int)number(p,"equatorToPoleBlocks",defaults.poleDistance,1000,1000000),
+                    Geography.read(p,world,defaults.geography),
                     Boolean.parseBoolean(p.getProperty("enabled",Boolean.toString(defaults.enabled))),
                     Boolean.parseBoolean(p.getProperty("regionalContinents", world ? "false" : "true")),
                     number(p,"coldBiomeWeight",1,.25,4),

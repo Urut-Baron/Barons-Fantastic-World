@@ -5,24 +5,36 @@ import java.util.function.DoubleSupplier;
 
 /** 新世界的海陆和地貌分区。纬度用真实坐标，缩放群系不会搬动南北极。 */
 record Planet(long seed, int pole, TerrainOptions options, boolean north, double halfWidth, double halfLength,
-              double southAngle, double northAngle) {
-    static Planet create(long seed, int pole, double size, TerrainOptions options) {
+              double southAngle, double northAngle, EarthLayout earth) {
+    static Planet create(long seed, Geography geo, TerrainOptions options) {
+        int pole=geo.pole();
+        double size=geo.size();
         var random = new SplittableRandom(seed ^ 0x59be81aa32810fa5L);
         // 即便大陆尺寸取最大值，也要给南北两侧留出海峡，东西两端留出深洋。
         double ocean = Math.pow(options.ocean().weight(),-.21);
         return new Planet(seed,pole,options,random.nextBoolean(),Math.min(14500*size*ocean,1.23*pole),
-                Math.min(7800*size*ocean,.49*pole),random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI));
+                Math.min(7800*size*ocean,.49*pole),random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
+                geo.earth()?new EarthLayout(seed,geo,options.ocean().weight(),options.ocean().size()):null);
     }
 
     IcecrownRift rift() {
         var original = IcecrownRift.place(seed,1);
         double size = Math.min(1,Math.min(halfWidth/14500,halfLength/7800));
+        if(earth!=null) {
+            // 随地图尺度收缩裂谷，沿原方向向陆核回退，避免把谷口生成在海上。
+            double scale=Math.min(size,pole/16000.0);
+            int x=(int)(original.x()*scale),z=(int)(original.z()*.4*scale);
+            for(int i=0;i<8 && earth.margin(x,z)<.08;i++) { x/=2; z/=2; }
+            return new IcecrownRift(x,z,original.cos(),original.sin(),
+                    scale*Math.pow(options.rift().size(),.4),options.rift().weight());
+        }
         return new IcecrownRift((int)Math.round(original.x()*halfWidth/14500),
                 (int)Math.round(original.z()*halfLength/23500),original.cos(),original.sin(),
                 size*Math.pow(options.rift().size(),.4), options.rift().weight());
     }
 
     double land(int x,int z,SingleContinent.CoastNoise coast,DoubleSupplier inland) {
+        if (earth!=null) return earth.land(x,z,inland);
         double latitude = Math.abs((double)z)/pole;
         if (latitude > .74) {
             if ((z<0 && !north) || latitude>1.3 || Math.abs(x)>2.3*pole) return -.86;
@@ -70,7 +82,7 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
                 + v*((1-u)*point(i,j+1,seed)+u*point(i+1,j+1,seed));
     }
 
-    private static double point(int i,int j,long seed) {
+    static double point(int i,int j,long seed) {
         long h=seed+i*0x9E3779B97F4A7C15L+j*0xD1B54A32D192ED03L;
         h=(h^(h>>>30))*0xBF58476D1CE4E5B9L;
         h=(h^(h>>>27))*0x94D049BB133111EBL;

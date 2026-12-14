@@ -130,11 +130,11 @@ public final class AtlasScreen extends Screen {
     private Button button(int x,int w,String label,Runnable action) {
         return addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
     }
-    void applyOptions(TerrainOptions terrain,double cold,boolean travel) {
+    void applyOptions(TerrainOptions terrain,double cold,boolean travel,Geography geography) {
         var current=AtlasSettings.active;
-        if (terrain.equals(current.terrain()) && cold==current.coldWeight() && travel==current.globeTravel()) return;
-        AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,cold,terrain,travel);
-        AtlasSettings.active=current.withChoice(cold,travel).layout(seed,terrain);
+        if (terrain.equals(current.terrain()) && cold==current.coldWeight() && travel==current.globeTravel() && geography.equals(current.geography())) return;
+        AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,cold,terrain,travel,geography);
+        AtlasSettings.active=current.withChoice(cold,travel,geography).layout(seed,terrain);
         AtlasSpawn.pending=null;
         detail="";
         hoverX=Integer.MIN_VALUE;
