@@ -16,7 +16,7 @@ final class ReliefZones {
     private final TerrainOptions options;
     private final float[] distance=new float[N], equatorSide=new float[N], coast=new float[N];
     private final EarthLayout earth;
-    private final boolean shaped, openValleys;
+    private final boolean shaped, openValleys, plateauPeaks;
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
@@ -27,7 +27,8 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad) {
+    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad,boolean plateauPeaks) {
+        this.plateauPeaks=plateauPeaks;
         this.edge=broad ? new PlateauEdge(earth,pole,options) : null;
         this.openValleys=shaped && openValleys && options.plateau().weight()>0;
         this.shaped=shaped;
@@ -308,6 +309,7 @@ final class ReliefZones {
         return base+.68*high*(target-base);
     }
 
+    boolean plateauPeaks() { return plateauPeaks; }
     PlateauEdge edge() { return edge; }
 
     double basin(int x,int z) {return grid(basin,x,z);}
@@ -351,7 +353,17 @@ final class ReliefZones {
         double ridge=intensity*zone.range*(250+425*p);
         if(edge!=null && zone.range>0) {
             // 让主脊跨过局部低峰，台面本身不再叠加原版山峰噪声。
-            ridge=intensity*zone.range*(269+370*p+52*noise(x,z,81,212));
+            double relief=269+370*p+52*noise(x,z,81,212);
+            ridge=intensity*zone.range*relief;
+            if(plateauPeaks && zone.fjord<.15 && lat<.74) {
+                // 提高弱主脊的基底，保留鞍部、山脚位置及原本已很高的峰。
+                double r=zone.range;
+                double backbone=r+.68*(1-r)*PeakHeight.fade(r,.41,.92);
+                double crest=536+99*p+32*noise(x,z,81,212)+18*noise(x,z,219,213);
+                double target=intensity*backbone*crest;
+                ridge+=PeakHeight.fade(r,.18,.72)*Math.max(0,target-ridge)
+                        *(1-PeakHeight.fade(zone.fjord,0,.15))*(1-PeakHeight.fade(lat,.69,.74));
+            }
         }
         double extra=p*26;
         if(edge!=null) extra*=1-smooth(zone.plateau/.16)*(1-zone.fjord);

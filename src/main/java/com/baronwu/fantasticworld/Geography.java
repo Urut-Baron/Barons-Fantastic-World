@@ -10,10 +10,10 @@ import static com.baronwu.fantasticworld.AtlasSettings.number;
 record Geography(boolean earth, int pole, double continents, double size, double islands,
                  double islandSize, double chains, double chainSize,boolean sculpted,boolean reliefZones, boolean shapedHighlands,
                  boolean smoothMountains, boolean tallPeaks, boolean openValleys, boolean canyonValleys, boolean alpineRelief,
-                 boolean detailedSlopes, boolean broadPlateaus) {
+                 boolean detailedSlopes, boolean broadPlateaus,boolean plateauPeaks) {
     Geography(boolean earth,int pole,double continents,double size,double islands,
               double islandSize,double chains,double chainSize) {
-        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth);
+        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth);
     }
     static final Geography DEFAULT = new Geography(true,64000,1,1,1,1,1,1);
     static final Geography LEGACY = new Geography(false,16000,1,1,0,1,1,1);
@@ -21,6 +21,8 @@ record Geography(boolean earth, int pole, double continents, double size, double
     boolean alpine() { return alpineRelief && earth && smoothMountains && tallPeaks; }
 
     boolean broad() { return broadPlateaus && alpine() && shapedHighlands && reliefZones; }
+
+    boolean peaks() { return broad() && plateauPeaks; }
 
     static Geography read(Properties p, boolean world, Geography defaults) {
         return new Geography(Boolean.parseBoolean(p.getProperty("earthLayout",world?"false":"true")),
@@ -37,10 +39,12 @@ record Geography(boolean earth, int pole, double continents, double size, double
                 Boolean.parseBoolean(p.getProperty("canyonValleys",world?"false":"true")),
                 Boolean.parseBoolean(p.getProperty("alpineRelief",world?"false":"true")),
                 Boolean.parseBoolean(p.getProperty("detailedSlopes",world?"false":"true")),
-                Boolean.parseBoolean(p.getProperty("broadPlateaus",world?"false":"true")));
+                Boolean.parseBoolean(p.getProperty("broadPlateaus",world?"false":"true")),
+                Boolean.parseBoolean(p.getProperty("plateauPeaks",world?"false":"true")));
     }
 
     void write(Properties p) {
+        p.setProperty("plateauPeaks",Boolean.toString(plateauPeaks));
         p.setProperty("broadPlateaus",Boolean.toString(broadPlateaus));
         p.setProperty("detailedSlopes",Boolean.toString(detailedSlopes));
         p.setProperty("alpineRelief",Boolean.toString(alpineRelief));

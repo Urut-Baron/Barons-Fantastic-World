@@ -12,6 +12,9 @@ public final class PlateauEdgeCheck {
     public static void main(String[] args) {
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
+        require(Geography.read(saved,true,Geography.LEGACY).peaks(),"new plateau peaks");
+        saved.remove("plateauPeaks");
+        require(!Geography.read(saved,true,Geography.DEFAULT).peaks(),"alpha.61 migration");
         require(Geography.read(saved,true,Geography.LEGACY).broad(),"new world");
         saved.remove("broadPlateaus");
         require(!Geography.read(saved,true,Geography.DEFAULT).broad(),"alpha.60 migration");
