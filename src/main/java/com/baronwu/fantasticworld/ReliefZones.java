@@ -16,7 +16,7 @@ final class ReliefZones {
     private final TerrainOptions options;
     private final float[] distance=new float[N], equatorSide=new float[N], coast=new float[N];
     private final EarthLayout earth;
-    private final boolean shaped, openValleys, plateauPeaks, alpineChains;
+    private final boolean shaped, openValleys, plateauPeaks, alpineChains, alpineFlanks;
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
@@ -27,7 +27,8 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad,boolean plateauPeaks,boolean alpineChains) {
+    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad,boolean plateauPeaks,boolean alpineChains,boolean alpineFlanks) {
+        this.alpineFlanks=alpineFlanks;
         this.alpineChains=alpineChains;
         this.plateauPeaks=plateauPeaks;
         this.edge=broad ? new PlateauEdge(earth,pole,options,alpineChains) : null;
@@ -311,6 +312,8 @@ final class ReliefZones {
         return base+.68*high*(target-base);
     }
 
+    boolean alpineFlanks() { return alpineFlanks; }
+    double trail(int x,int z) { return AlpineFlanks.trail(earth,pole,x,z); }
     boolean alpineChains() { return alpineChains; }
     boolean plateauPeaks() { return plateauPeaks; }
     PlateauEdge edge() { return edge; }
@@ -361,8 +364,11 @@ final class ReliefZones {
             if(plateauPeaks && zone.fjord<.15 && lat<.74) {
                 double fadeIn=(1-PeakHeight.fade(zone.fjord,0,.15))*(1-PeakHeight.fade(lat,.69,.74));
                 if (alpineChains) {
-                    double chain=intensity*AlpineRidges.relief(earth,pole,x,z,zone.range,p);
-                    ridge+=fadeIn*(chain-ridge);
+                    double chain=AlpineRidges.relief(earth,pole,x,z,zone.range,p);
+                    if (alpineFlanks && zone.range<.72) {
+                        chain=AlpineFlanks.relief(earth,pole,x,z,zone.range,chain);
+                    }
+                    ridge+=fadeIn*(intensity*chain-ridge);
                 } else {
                     // 提高弱主脊的基底，保留鞍部、山脚位置及原本已很高的峰。
                     double r=zone.range;

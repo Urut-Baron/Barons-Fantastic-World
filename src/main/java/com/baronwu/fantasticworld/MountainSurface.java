@@ -140,6 +140,10 @@ final class MountainSurface {
             double strength=fade(profile.range(),.06,.46)*(1-floorMix)*(1-fade(fjord,0,.1))
                     *(1-fade(Math.abs((double)z)/planet.pole(),.69,.74))*fade(rise,295,455);
             folds+=strength*(6-25*AlpineRidges.chute(seed,x,z));
+            if (zones.alpineFlanks()) {
+                double bench=zones.trail(x,z)*fade(profile.range(),.06,.17)*(1-fade(profile.range(),.46,.72));
+                folds*=1-.68*bench;
+            }
         }
         double inlandHeight = base + folds;
         if (zones!=null && (alpine || (active.geography().openValleys()

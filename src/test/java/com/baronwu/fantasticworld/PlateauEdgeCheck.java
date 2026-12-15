@@ -14,6 +14,9 @@ public final class PlateauEdgeCheck {
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).peaks(),"new plateau peaks");
         require(Geography.read(saved,true,Geography.LEGACY).chainsEnabled(),"new chains");
+        require(Geography.read(saved,true,Geography.LEGACY).flanksEnabled(),"new flanks");
+        saved.remove("alpineFlanks");
+        require(!Geography.read(saved,true,Geography.DEFAULT).flanksEnabled(),"alpha.63 migration");
         saved.remove("alpineChains");
         require(!Geography.read(saved,true,Geography.DEFAULT).chainsEnabled(),"alpha.62 migration");
         saved.remove("plateauPeaks");
