@@ -70,6 +70,7 @@ final class GlobeScreen extends Screen {
         button("全球",right,cy+14,53,()->turn(view.move(view.lon(),view.lat(),1)));
         int y=height-24;
         button("图层 · "+mode(),cx-154,y,65,()->{
+            previous=null; previousMap=null;
             layer=AtlasRelief.Layer.values()[(layer.ordinal()+1)%AtlasRelief.Layer.values().length];
             rebuildWidgets();
         });
@@ -211,7 +212,7 @@ final class GlobeScreen extends Screen {
                 int col=Math.floorMod((int)Math.floor((p.lon()/Math.TAU+.5)*GlobeRaster.W),GlobeRaster.W);
                 int row=Math.clamp((int)((.5-p.lat()/Math.PI)*GlobeRaster.H),0,GlobeRaster.H-1);
                 int h=map==null?0:map[row*GlobeRaster.W+col]&255;
-                rgb=GlobeTile.terrain(h<16?(h-16)*3:(int)((h-16)*3.8),Math.abs(p.lat())*2/Math.PI);
+                rgb=GlobeTile.terrain(GlobeRaster.unpack(h),Math.abs(p.lat())*2/Math.PI);
             }
             rgb=GlobeTile.light(rgb,u,v,detail==null && !reuse || layer==AtlasRelief.Layer.TERRAIN);
             pixels.setPixelRGBA(x,y,0xff000000|(Integer.reverseBytes(rgb)>>>8));

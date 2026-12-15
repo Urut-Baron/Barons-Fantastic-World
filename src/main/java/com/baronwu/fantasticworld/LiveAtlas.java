@@ -37,7 +37,7 @@ final class LiveAtlas {
         request(Arrays.copyOf(points,length),cache,false);
     }
     byte[] globe() throws InterruptedException {
-        if (local!=null) return GlobeRaster.sample(local.state(),local.pole(),local.wrap());
+        if (local!=null) return GlobeRaster.sample(local.state(),local.pole(),local.wrap(),local.generator().getSeaLevel(),local.generator().getGenDepth());
         return request(new int[0],null,true).overview();
     }
     byte[] tile(GlobeView view, AtlasRelief.Layer layer) throws InterruptedException {

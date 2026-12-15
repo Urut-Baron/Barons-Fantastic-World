@@ -218,7 +218,7 @@ public final class AtlasScreen extends Screen {
             var topology=wrap();
             int distance=poleDistance();
             globeImage=java.util.concurrent.CompletableFuture.supplyAsync(()->{
-                try { return live==null ? GlobeRaster.sample(state,distance,topology) : live.globe(); }
+                try { return live==null ? GlobeRaster.sample(state,distance,topology,generator.getSeaLevel(),generator.getGenDepth()) : live.globe(); }
                 catch(InterruptedException ex){Thread.currentThread().interrupt();throw new java.util.concurrent.CompletionException(ex);}
             },net.minecraft.Util.backgroundExecutor());
         }

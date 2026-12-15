@@ -49,7 +49,7 @@ final class AtlasProtocol {
     }
     private static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,name); }
     static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("4").optional();
+        var registrar = event.registrar("5").optional();
         registrar.playToServer(Jump.TYPE,Jump.CODEC,(q,ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) AtlasTeleport.request(player,q);
         });
@@ -127,7 +127,7 @@ final class AtlasProtocol {
                     data[j++] = Float.floatToIntBits((float)sample.temperature());
                 }
                 if (q.overview && !tile && globe==null) {
-                    var bytes=GlobeRaster.sample(source.state(),source.pole(),source.wrap());
+                    var bytes=GlobeRaster.sample(source.state(),source.pole(),source.wrap(),source.generator().getSeaLevel(),source.generator().getGenDepth());
                     if (worker!=service) return;
                     globe=bytes;
                 }

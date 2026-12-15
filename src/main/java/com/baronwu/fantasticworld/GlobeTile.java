@@ -33,14 +33,8 @@ final class GlobeTile {
         int[] above=new int[n];
         int scale=Math.max(1,(int)(view.span()/Math.PI/n/view.zoom()));
         var climate=state.sampler();
-        DensityFunction f=state.router().initialDensityWithoutJaggedness();
-        while(f instanceof DensityFunctions.HolderHolder h) f=h.function().value();
-        var lift=f instanceof ColumnLift col?col.lift():DensityFunctions.zero();
-        // 进入局部视野后，用与出生地图一致的噪声路由推算地表高度。
+        var heights=new GlobeRaster.Heights(state,sea,depth);
         AtlasRelief relief=scale<=12?new AtlasRelief(state,bottom,depth,sea):null;
-        var settings = AtlasSettings.active;
-        boolean tall = relief == null && settings.planet()!=null && settings.geography().smoothMountains()
-                && settings.geography().tallPeaks() && f instanceof ColumnLift col && col.mountainDepth().isPresent();
         for(int j=0;j<n;j++) {
             if(Thread.currentThread().isInterrupted())throw new CancellationException();
             int left=sea;
@@ -49,20 +43,7 @@ final class GlobeTile {
                 if(p==null) { above[i]=sea; continue; }
                 var pos=view.block(p);
                 int x=pos.x(),z=pos.z();
-                var at=new DensityFunction.SinglePointContext(x,0,z);
-                double c=climate.continentalness().compute(at);
-                int h=relief!=null?relief.height(x,z):c<-.19?sea-1-(int)((-.19-c)*74)
-                        :sea+Math.clamp((int)(24*(c+.19)+lift.compute(at)),0,depth-1);
-                if(tall) {
-                    var zones=settings.planet().zones();
-                    double table=0;
-                    if(settings.geography().alpine() && zones!=null && h>94) {
-                        var zone=zones.zone(x,z);
-                        table=zone.plateau()*(1-zone.fjord());
-                    }
-                    h=(int)Math.round(settings.geography().alpine()
-                            ? PeakHeight.balanced(h,table) : PeakHeight.shape(h));
-                }
+                int h=relief!=null?relief.height(x,z):heights.height(x,z);
                 int y=Math.max(h+1,sea);
                 int rgb;
                 if(layer==AtlasRelief.Layer.TERRAIN) {
@@ -93,8 +74,11 @@ final class GlobeTile {
             return blend(blend(ocean,0x5ac5bf,(height+10)/10.),0x8acbdc,(polar-.77)*4);
         }
         int land=height<90?blend(0x397e59,0x93ac63,height/90.):
-                height<225?blend(0x93ac63,0xb19466,(height-90)/135.):
-                height<380?blend(0xb19466,0x807e78,(height-225)/155.):blend(0x807e78,0xf8f8f5,(height-380)/260.);
+                height<265?blend(0x93ac63,0xb69e68,(height-90)/175.):
+                height<530?blend(0xb69e68,0x93ac75,(height-265)/265.):
+                height<760?blend(0x93ac75,0x776e62,(height-530)/230.):
+                height<990?blend(0x776e62,0xc3cccf,(height-760)/230.):
+                blend(0xc3cccf,0xf8fafc,(height-990)/240.);
         return blend(land,0xe1f1f5,(polar-.61)*4.6);
     }
     static int blend(int a,int b,double t) {
