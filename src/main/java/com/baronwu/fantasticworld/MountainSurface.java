@@ -22,6 +22,19 @@ final class MountainSurface {
     // 高原山系平均更宽的邻域，避免把旧版山腰的尖折抬升成峭壁。
     private static final int WIDE = 24;
     private static final double[][] BROAD = SummitRelief.weights(WIDE);
+    // 对同一条样条求导，坡度不依赖相邻区块生成顺序，也无需再次调用抬升函数。
+    private static final double[][] GRADIENT = gradients();
+    private static double[][] gradients() {
+        double[][] result=new double[WIDE][4];
+        for(int i=0;i<WIDE;i++) {
+            double t=(double)i/WIDE, u=1-t;
+            result[i][0]=-.5*u*u/WIDE;
+            result[i][1]=(1.5*t*t-2*t)/WIDE;
+            result[i][2]=(2*u-1.5*u*u)/WIDE;
+            result[i][3]=.5*t*t/WIDE;
+        }
+        return result;
+    }
     private final HorizontalCache.Tile rises = new HorizontalCache.Tile(64);
     private final HorizontalCache.Tile depths = new HorizontalCache.Tile(64);
 
@@ -68,6 +81,8 @@ final class MountainSurface {
         double floorMix=bed*fade(margin,-.012,0);
         if (blend==0 && coast==0 && floorMix==0) return UNCHANGED;
         boolean alpine=active.geography().alpine();
+        boolean detailed=alpine && active.geography().detailedSlopes();
+        double gx=0, gz=0;
         int step=alpine ? WIDE : STEP;
         double[][] weights=alpine ? BROAD : WEIGHTS;
         int dx = Math.floorMod(x, step), dz = Math.floorMod(z, step);
@@ -81,6 +96,10 @@ final class MountainSurface {
                 double weight = wx[i] * wz[j];
                 double node = rises.at(column.lift(), u, v);
                 rise += weight * node;
+                if (detailed) {
+                    gx+=GRADIENT[dx][i]*wz[j]*node;
+                    gz+=GRADIENT[dz][j]*wx[i]*node;
+                }
                 // 原版 depth 随 Y 每 128 格减 1。用零点估算地面，不让洞口参与估高。
                 double floor = Math.clamp(128 * depths.at(depth, u, v), 60, 180);
                 base += weight * floor;
@@ -128,6 +147,7 @@ final class MountainSurface {
         shore=Math.max(shore,floorMix);
         if (active.geography().tallPeaks())
             height = alpine ? PeakHeight.balanced(height,plateau) : PeakHeight.shape(height);
+        if (detailed) height+=FaceNoise.relief(seed,x,height,z,Math.hypot(gx,gz),floorMix);
         blend = Math.max(blend, shore * fade(raw, 0, FOOT));
         double keep = 1 - fade(rift, 0, .5);
         return new Profile(height, keep * blend, keep * shore);

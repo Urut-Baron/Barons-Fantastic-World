@@ -38,6 +38,17 @@ public final class ReliefZonesCheck {
 
     public static void main(String[] args) {
         valleyRoute();
+        for(long seed:new long[]{0,667,1162177667426015554L}) {
+            require(FaceNoise.relief(seed,-32,630,55,.1,0)==0,seed,"flat plateau");
+            require(FaceNoise.relief(seed,-32,320,55,5,1)==0,seed,"valley floor");
+            for(int i=-96;i<96;i++) {
+                double a=FaceNoise.field(seed,i-.00001,420,-i,18,21);
+                double b=FaceNoise.field(seed,i+.00001,420,-i,18,21);
+                require(Math.abs(a-b)<.00001,seed,"field discontinuity");
+                double y=1280+i;
+                if(y<1300) require(y+FaceNoise.relief(seed,i,y,-i,6,0)<1300,seed,"peak cap");
+            }
+        }
         int oreCount=0,paired=0,changed=0;
         for(int z=-48;z<48;z++) for(int x=-48;x<48;x++) for(int y=480;y<528;y++) {
             var ore=Outcrop.sample(0,x,y,z);
@@ -165,6 +176,9 @@ public final class ReliefZonesCheck {
         for(int i=1;i<=100;i++)require(RiftProfile.wall(i*.01)>=RiftProfile.wall((i-1)*.01),0,"wall");
         legacy.setProperty("canyonValleys","true");
         require(!Geography.read(legacy,true,Geography.DEFAULT).alpineRelief(),first,"alpha.58 migration");
+        legacy.setProperty("alpineRelief","true");
+        require(!Geography.read(legacy,true,Geography.DEFAULT).detailedSlopes(),first,"alpha.59 migration");
+        require(Geography.read(legacy,false,Geography.DEFAULT).detailedSlopes(),first,"new slopes");
         for(double table:new double[]{0,.25,.5,.75,1}) {
             double last=-65;
             for(int y=-64;y<=1600;y++) {
