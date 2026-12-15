@@ -43,11 +43,10 @@ public final class PlateauBiome {
         }
     }
 
-    public static Holder<Biome> choose(MultiNoiseBiomeSource source,int x,int y,int z,Holder<Biome> original) {
+    public static Holder<Biome> choose(int x,int y,int z,Holder<Biome> original) {
         int h=QuartPos.toBlock(y);
         Planet planet=AtlasSettings.active.planet();
-        if (h<440 || planet==null || planet.zones()==null || !planet.zones().plateauPeaks()
-                || !source.stable(MultiNoiseBiomeSourceParameterLists.OVERWORLD)) return original;
+        if (h<440 || planet==null || planet.zones()==null || !planet.zones().plateauPeaks()) return original;
         var belt=CACHE.get().at(planet,x,z);
         if (belt==Belt.OUTSIDE || (h>760 && belt==Belt.TABLE)) return original;
         if (original.getKey()==null || !original.getKey().location().getNamespace().equals("minecraft")

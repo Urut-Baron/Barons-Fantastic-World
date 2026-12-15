@@ -7,22 +7,33 @@ import java.util.stream.Stream;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.*;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MultiNoiseBiomeSource.class)
 abstract class PlateauBiomeMixin {
+    // TerraBlender 生成区块前会浅拷贝源，再以直接参数表替换预设。保留原预设的身份。
+    @Unique private boolean bfw$overworld;
+
+    @Inject(method="<init>",at=@At("RETURN"))
+    private void bfw$preset(CallbackInfo ci) {
+        bfw$overworld=((MultiNoiseBiomeSource)(Object)this).stable(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
+    }
+
     // 先让区域模组完成选择，再判断返回的原版群系是否位于台面。
     @WrapMethod(method="getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;")
     private Holder<Biome> bfw$plateau(int x,int y,int z,Climate.Sampler sampler,Operation<Holder<Biome>> original) {
-        return PlateauBiome.choose((MultiNoiseBiomeSource)(Object)this,x,y,z,original.call(x,y,z,sampler));
+        var biome=original.call(x,y,z,sampler);
+        return bfw$overworld ? PlateauBiome.choose(x,y,z,biome) : biome;
     }
 
     @Inject(method="collectPossibleBiomes",at=@At("RETURN"),cancellable=true)
     private void bfw$possible(CallbackInfoReturnable<Stream<Holder<Biome>>> ci) {
         var source=(MultiNoiseBiomeSource)(Object)this;
-        if (!source.stable(MultiNoiseBiomeSourceParameterLists.OVERWORLD)) return;
+        if (!bfw$overworld) return;
         var lookup=source.parameters().values().getFirst().getSecond().unwrapLookup();
         if (lookup!=null) lookup.get(PlateauBiome.KEY).ifPresent(b->
                 ci.setReturnValue(Stream.concat(ci.getReturnValue(),Stream.of(b))));

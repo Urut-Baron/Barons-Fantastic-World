@@ -21,7 +21,9 @@ record AtlasBiomes(Lookup lookup, boolean estimated, String path, BiomeManager m
             try {
                 var params = multi.parameters();
                 var regions=RegionsPreview.create(params, climate, registries, seed);
-                return new AtlasBiomes((x,y,z)->PlateauBiome.choose(multi,x,y,z,regions.sample(x,y,z)), biolith, "TB", seed);
+                Lookup lookup=multi.stable(MultiNoiseBiomeSourceParameterLists.OVERWORLD)
+                        ? (x,y,z)->PlateauBiome.choose(x,y,z,regions.sample(x,y,z)) : regions;
+                return new AtlasBiomes(lookup, biolith, "TB", seed);
             } catch (Throwable t) {
                 com.mojang.logging.LogUtils.getLogger().warn("BFW atlas: TerraBlender region preview failed", t);
                 return new AtlasBiomes((x, y, z) -> multi.getNoiseBiome(x,y,z,climate), true, "TB失败", seed);
