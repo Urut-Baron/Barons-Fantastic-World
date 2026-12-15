@@ -38,8 +38,11 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         if (!detailed && snow<=0 && y<rockLine) return false;
 
         // 冰层在阴坡凹槽内成片出现，雪盖越厚，谷壁露出冰层所需的侵蚀越强。
-        double channel=drift.getValue(u*.78+243,41,v*.83+17)
-                +.48*veins.getValue(u*.67,76,v*.67)+.3*basin+.16*steep;
+        // 内陆高山保留积雪。新高原世界只在峡湾和极地开放冰舌。
+        boolean glacier=zones==null || zones.edge()==null || zones.fjord(x,z)>.1
+                || Math.abs((double)z)>=.74*planet.pole();
+        double channel=glacier ? drift.getValue(u*.78+243,41,v*.83+17)
+                +.48*veins.getValue(u*.67,76,v*.67)+.3*basin+.16*steep : Double.NEGATIVE_INFINITY;
         if (detailed)
             return exposed(pos,x,y,z,face,slope,basin,rockLine,snow,channel,dust,planted);
         double ice=fade(channel,.10,.56)*fade(snow,14,85);
@@ -94,8 +97,8 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             Block next;
             int inside=Math.max(0,d-face);
             if (inside<frost && (d<3 || d<snow)) {
-                double ice=channel+.59*FaceNoise.field(seed^0xf3a2L,x,h,z,18,27)
-                        +.23*FaceNoise.field(seed^0x64e2L,x,h,z,7,11)+.026*inside;
+                double ice=Double.isFinite(channel) ? channel+.59*FaceNoise.field(seed^0xf3a2L,x,h,z,18,27)
+                        +.23*FaceNoise.field(seed^0x64e2L,x,h,z,7,11)+.026*inside : 0;
                 if (ice>.38 && snow-d>14) next=ice>.94 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE;
                 else next=Blocks.SNOW_BLOCK;
                 if (d==0) snowyTop=next==Blocks.SNOW_BLOCK;

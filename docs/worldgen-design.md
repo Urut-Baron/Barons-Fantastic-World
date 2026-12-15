@@ -200,3 +200,11 @@
 表层用半径 2 和 6 的八向邻域计算坡度。森林线以下的陡壁也能露岩。草土留存量和临界坡度各用一组噪声。六种岩石各自计算强度，最高者占据该方块。冰层按实际高度判断，浅表矿簇取消固定格网。天然地表白名单、植物支撑和原有矿物仍受保护。
 
 设计参考了 [ReTerraForged 的坡度采样](https://github.com/racoonman2/ReTerraForged/blob/1.20.2/common/src/main/java/raccoonman/reterraforged/world/worldgen/tile/filter/Steepness.java) 与[山体构造](https://github.com/racoonman2/ReTerraForged/blob/1.20.2/common/src/main/java/raccoonman/reterraforged/world/worldgen/terrain/populator/Populators.java)，以及 [TerraFirmaCraft 的岩层偏移](https://github.com/TerraFirmaCraft/TerraFirmaCraft/blob/1.21.x/src/main/java/net/dries007/tfc/world/chunkdata/RegionChunkDataGenerator.java)。实现使用 BFW 自有的高度和采样逻辑，不依赖上述模组，未引入水滴侵蚀模拟。
+
+## alpha.61 高原外缘和山脉位置
+
+默认新世界开启 broadPlateaus。旧存档没有此键时保留历史布局。旧版用相对大陆大小的成本值同时决定高原和山带的位置。新版继续用通行成本划定每块大陆的一片高原，再根据边界与网格边的交点计算带符号的距离。距离随经度环绕，建图时缓存，生成时按列插值。小世界随比例缩小，默认及更大世界按格数控制山麓退距。
+
+非极地大陆默认用约 26.6%～34% 的面积作为台面目标。低地到 Y200 左右后，用约 5000 格爬升至高原。台面内侧通常保留 1000～3000 格开阔地，面向赤道一侧的山脊按种子改变弯曲、山口与支脊，峡湾另算。平坦内陆削弱地基起伏，保留主峡谷、减少零碎的支谷，暂停旧的盆地凹陷。地球仪和游戏使用同一套山带和抬升分区。
+
+BFW 的冰舌限于峡湾与极地。内陆雪山继续积雪，不影响原版和其他模组自行放置的冰。地貌远近取决于游戏可见范围，不改动客户端渲染距离或服务器视距。
