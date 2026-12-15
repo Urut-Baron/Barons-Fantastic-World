@@ -35,11 +35,19 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         // 陡峭凸脊露出整片岩面，雪线不再逐格追随坡面的小台阶。
         double rib=.78*mass.getValue(u,0,v)+.74*field+.28*grain-.36*basin;
         double snow=y-snowLine-430*fade(slope,1.2,3.3)*fade(rib,.32,.74);
+        SnowDrift deposit=null;
         if (zones!=null && zones.plateauPeaks() && plateau>.65 && y>=440
                 && Math.abs((double)z)<.74*planet.pole() && zones.fjord(x,z)<.10) {
-            // 雨带不铺永久雪。缓坡保留草皮，陡坡仍由岩层规则处理。
-            if (y<770 && world.getBiome(pos.set(x,y,z)).is(PlateauBiome.KEY)) {
-                if (slope<.48 && world.getBlockState(pos).is(Blocks.GRASS_BLOCK)) return false;
+            boolean meadow=y<770 && world.getBiome(pos.set(x,y,z)).is(PlateauBiome.KEY);
+            if (meadow && slope<.48 && world.getBlockState(pos).is(Blocks.GRASS_BLOCK)) return false;
+            if (zones.alpineChains() && detailed && plateau>.86 && y>=680) {
+                // 北半球朝北的坡更阴凉，南半球相反；用十二格剖面消除单格台阶。
+                double shade=(heights[k+6*side]-heights[k-6*side])/(12*Math.sqrt(1+slope*slope));
+                shade*=Math.tanh(-z/3500.);
+                deposit=SnowDrift.sample(y,slope,basin,shade,AlpineRidges.chute(planet.seed(),x,z),
+                        warmth,wind,grain,rib);
+                snow=deposit.reserve();
+            } else if (meadow) {
                 snow=-1;
             } else {
                 // 贴近山顶时，凸脊上的风蚀逐渐消失。下缘顺背风沟延伸，岩脊伸进雪冠。
@@ -60,7 +68,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         double channel=glacier ? drift.getValue(u*.78+243,41,v*.83+17)
                 +.48*veins.getValue(u*.67,76,v*.67)+.3*basin+.16*steep : Double.NEGATIVE_INFINITY;
         if (detailed)
-            return exposed(pos,x,y,z,face,slope,basin,rockLine,snow,channel,dust,planted);
+            return exposed(pos,x,y,z,face,slope,basin,rockLine,snow,channel,dust,planted,deposit);
         double ice=fade(channel,.10,.56)*fade(snow,14,85);
         int frost=snow<=0 ? 0 : 3+(int)(12*fade(snow,0,310)+4*Math.max(0,basin));
         int cover=frost==0 ? 0 : frost+(int)Math.ceil(face*(.5+.5*fade(snow,0,120)));
@@ -97,12 +105,13 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
 
     // 按真实露出的高度判断岩石和冰，土层在坡肩保留，接近直立时只剩零散土袋。
     private boolean exposed(BlockPos.MutableBlockPos pos,int x,int y,int z,int face,double slope,
-                            double basin,double rockLine,double snow,double channel,boolean dust,boolean planted) {
+                            double basin,double rockLine,double snow,double channel,boolean dust,boolean planted,SnowDrift deposit) {
         long seed=planet.seed();
         int soilDepth=snow>0 ? 0 : SlopeCover.soilDepth(seed,x,y,z,slope,rockLine);
         if (soilDepth<0) return false;
         if (planted) soilDepth=Math.max(1,soilDepth);
         int frost=snow<=0 ? 0 : 3+(int)(12*fade(snow,0,310)+4*Math.max(0,basin));
+        if (deposit!=null) frost=deposit.depth();
         int depth=face+Math.max(6,frost+2);
         boolean changed=false, snowyTop=false;
         for (int d=0;d<depth;d++) {
@@ -112,7 +121,12 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             if (d<soilDepth) continue;
             Block next;
             int inside=Math.max(0,d-face);
-            if (inside<frost && (d<3 || d<snow)) {
+            if (deposit!=null && d<frost) {
+                // 积雪从上往下计厚，悬崖下段保持岩壁，避免整面垂直涂白。
+                next=d<deposit.iceStart() ? Blocks.SNOW_BLOCK :
+                        deposit.blue() && d>=deposit.iceStart()+3 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE;
+                if (d==0) snowyTop=next==Blocks.SNOW_BLOCK;
+            } else if (deposit==null && inside<frost && (d<3 || d<snow)) {
                 double ice=Double.isFinite(channel) ? channel+.59*FaceNoise.field(seed^0xf3a2L,x,h,z,18,27)
                         +.23*FaceNoise.field(seed^0x64e2L,x,h,z,7,11)+.026*inside : 0;
                 if (ice>.38 && snow-d>14) next=ice>.94 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE;

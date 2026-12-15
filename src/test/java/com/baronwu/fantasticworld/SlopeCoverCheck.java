@@ -19,6 +19,14 @@ public final class SlopeCoverCheck {
             heights[center+z*13+x]=230-3*Math.abs(x);
         require(Math.abs(SlopeCover.slope(heights,center,13)-3)<1e-8,"ridge");
 
+        var valley=SnowDrift.sample(830,.60,.28,.64,.94,0,0,0,0);
+        var shoulder=SnowDrift.sample(830,.60,0,0,0,0,0,0,0);
+        var crest=SnowDrift.sample(1170,.30,0,0,0,0,0,0,0);
+        var bluff=SnowDrift.sample(1170,3.2,-.6,-.8,0,0,0,0,.64);
+        var pack=SnowDrift.sample(1140,.5,.38,.75,.98,0,0,0,0);
+        require(valley.depth()>=3 && shoulder.depth()==0,"snow tongue");
+        require(crest.depth()>=8 && bluff.depth()==0,"dark rock faces");
+        require(pack.depth()>crest.depth() && pack.iceStart()>0 && pack.iceStart()<pack.depth(),"packed core");
         for (long seed:new long[]{0,667,1162177667426015554L}) {
             int ore=0,paired=0,changed=0,matching=0,contacts=0;
             var pairs=new HashSet<Integer>();
