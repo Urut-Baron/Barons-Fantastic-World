@@ -34,6 +34,10 @@ final class FaceNoise {
         double groove=field(seed^0xc7d2L,u,h,v,13,40);
         double edge=field(seed^0xf46bL,v,h,-u,5.4,18);
         double chips=field(seed^0xf3ebL,x,y,z,2.7,7.6);
-        return strength*(1+.65*fade(slope,1.6,5))*(5*groove+2.6*edge+1.24*chips);
+        // 陡壁上相同的垂直位移几乎看不出水平变化。按坡度补偿，收窄的支脊沿坡面分叉。
+        double steep=fade(slope,.85,4.5);
+        double rib=.29-Math.abs(field(seed^0x947aL,u,h,v,6.6,31));
+        double rough=5*groove+2.6*edge+1.24*chips;
+        return strength*(rough+steep*(4*groove+4*edge+2.2*chips+9*rib));
     }
 }
