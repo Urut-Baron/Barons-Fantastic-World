@@ -17,6 +17,7 @@ final class ReliefZones {
     private final float[] distance=new float[N], equatorSide=new float[N], coast=new float[N];
     private final EarthLayout earth;
     private final boolean shaped, openValleys;
+    private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
     private final java.util.List<Center> centers=new java.util.ArrayList<>();
@@ -26,7 +27,8 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys) {
+    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad) {
+        this.edge=broad ? new PlateauEdge(earth,pole,options) : null;
         this.openValleys=shaped && openValleys && options.plateau().weight()>0;
         this.shaped=shaped;
         this.earth=earth;this.pole=pole;this.seed=seed;this.options=options;
@@ -81,16 +83,17 @@ final class ReliefZones {
             int count=flood(i,land,seen,queue);
             if(count>=MIN_CELLS) place(queue,count,depth,costs);
         }
+        if(edge!=null) edge.finish(distance,land);
         if(shaped && !centers.isEmpty()) {
             double[] surface=new double[N];
             for(int i=0;i<N;i++)if(land[i]) {
                 int x=x(i),z=z(i);
                 Zone zone=zone(x,z);
                 // 使用未下切的高原、山肩和盆底规划出水口，无需加载区块。
-                surface[i]=zone.plateau*(292-57*basin[i])+250*zone.range*Math.min(1,options.mountain().weight())
+                surface[i]=zone.plateau*(edge!=null ? 268 : 292-57*basin[i])+250*zone.range*Math.min(1,options.mountain().weight())
                         +10+9*noise(x,z,42,122);
             }
-            drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null,canyonValleys);
+            drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null,canyonValleys,edge!=null);
         } else drainage=null;
     }
     private int x(int i) {return (int)Math.round(((i%W+.5)/W-.5)*4*pole);}
@@ -168,7 +171,8 @@ final class ReliefZones {
         frontier.add(new Step(center,0));costs[center]=0;
         var band=options.plateau();
         // 默认覆盖约六分之一。权重只调面积，避免同一块大陆随机出现多个中心。
-        double share=Math.clamp(.155*Math.pow(band.size(),.85)*Math.sqrt(band.weight()),.025,.52);
+        double fraction=edge==null ? .155 : .303+.037*Planet.point(center%W,center/W,seed^0x664dL);
+        double share=Math.clamp(fraction*Math.pow(band.size(),.85)*Math.sqrt(band.weight()),.025,.52);
         int target=(int)Math.round(count*share);
         // 以每块大陆的台面半径为尺度。沿偏转的褶皱方向更易连成片，避开高阻力的岩带。
         double span=Math.sqrt(target/Math.PI);
@@ -205,9 +209,10 @@ final class ReliefZones {
         double offsetX=.32*Planet.point(center%W,center/W,seed^396);
         double offsetZ=.28*Planet.point(center%W,center/W,seed^397);
         centers.add(new Center(x(center),z(center),count,target));
+        if (edge!=null) edge.continent(cells,count,center,seed);
         for(int k=0;k<count;k++) {
             int i=cells[k];
-            if(shaped && costs[i]<limit*1.5) {
+            if(shaped && edge==null && costs[i]<limit*1.5) {
                 double dx=Math.IEEEremainder(i%W-center%W,W)/span-offsetX;
                 double dz=(i/W-center/W)/span-offsetZ;
                 double along=dx+tilt*dz,across=dz-tilt*dx;
@@ -220,6 +225,9 @@ final class ReliefZones {
     }
 
     private double grid(float[] field,int x,int z) {
+        return grid(field,x,z,pole);
+    }
+    static double grid(float[] field,int x,int z,int pole) {
         double u=(double)x*W/(4*pole)+W*.5-.5;
         double v=Math.clamp((double)z*H/(2*pole)+H*.5-.5,0,H-1);
         int a=(int)Math.floor(u),b=(int)v;
@@ -248,8 +256,9 @@ final class ReliefZones {
     }
     record Zone(double plateau,double range,double fjord) {}
     Zone zone(int x,int z) {
-        double d=grid(distance,x,z);
         double fjord=fjord(x,z);
+        if(edge!=null) return edge.zone(x,z,grid(equatorSide,x,z),fjord);
+        double d=grid(distance,x,z);
         if(d>=1.75)return new Zone(0,0,fjord);
         double side=grid(equatorSide,x,z);
         double offset=.16*noise(x,z,21,101)+.073*noise(x,z,63,102)+.026*noise(x,z,174,103);
@@ -278,6 +287,7 @@ final class ReliefZones {
 
     // alpha.54 海拔从 170 到 305 逐渐生效，低地、地下和旧存档保持原气候。
     double highland(int x,int y,int z) {
+        if(edge!=null) return y<=200 ? 0 : smooth((y-200)/140.)*zone(x,z).plateau();
         if(!shaped || y<=170 || grid(distance,x,z)>=1.6)return 0;
         return smooth((y-170)/135.)*zone(x,z).plateau();
     }
@@ -297,6 +307,8 @@ final class ReliefZones {
         double target=-.29+.43*valley(x,z)+.12*noise(x,z,56,188);
         return base+.68*high*(target-base);
     }
+
+    PlateauEdge edge() { return edge; }
 
     double basin(int x,int z) {return grid(basin,x,z);}
     double valley(int x,int z) {return drainage==null?0:drainage.valley(x,z);}
@@ -324,14 +336,25 @@ final class ReliefZones {
         // 平原仅保留低缓起伏。冰盖与高原另算基底，避免高峰在低地透出。
         double low=11+10*noise(x,z,95,121)+ice*110;
         // 低地原始地面常在 Y=65–120，台面中心目标约为 Y=350–430。
-        double table=292+38*noise(x,z,42,122)+16*noise(x,z,173,123);
-        if(shaped && zone.plateau>0)table-=57*basin(x,z);
-        double share=openValleys ? apron(zone.plateau,x,z) : zone.plateau;
+        double table;
+        if(edge!=null) {
+            table=270+28*noise(x,z,31,122)+5*noise(x,z,118,123);
+        } else {
+            table=292+38*noise(x,z,42,122)+16*noise(x,z,173,123);
+            if(shaped && zone.plateau>0)table-=57*basin(x,z);
+        }
+        double share=edge==null && openValleys ? apron(zone.plateau,x,z) : zone.plateau;
         double ground=low+(table-low)*share;
         double intensity=Math.min(1,options.mountain().weight());
         double p=Math.clamp(peak/900,0,1);
         // 主脊可接近旧版 900 格上限，海岸山带更低，重合处只取较高的一项。
         double ridge=intensity*zone.range*(250+425*p);
+        if(edge!=null && zone.range>0) {
+            // 让主脊跨过局部低峰，台面本身不再叠加原版山峰噪声。
+            ridge=intensity*zone.range*(269+370*p+52*noise(x,z,81,212));
+        }
+        double extra=p*26;
+        if(edge!=null) extra*=1-smooth(zone.plateau/.16)*(1-zone.fjord);
         double cliffs=intensity*zone.fjord*(155+405*p);
         if(shaped && zone.fjord>0) {
             // 冷海岸的宽谷底与陡峭谷壁。低频场沿岸分出山块，短尺度折线刻出岩壁。
@@ -344,7 +367,7 @@ final class ReliefZones {
             ValleyNetwork.Section valley=section(x,z);
             // 只切入高原及其主脊。峡湾、冰盖与低地不接受新的山体抬升。
             double cut=valley.weight()*(1-zone.fjord)*(1-ice);
-            double lift=ground+Math.max(ridge,cliffs)+p*26;
+            double lift=ground+Math.max(ridge,cliffs)+extra;
             lift-=cut*Math.max(0,lift-valley.rise());
             return Math.clamp(lift,0,900);
         }
@@ -353,6 +376,6 @@ final class ReliefZones {
             ground-=Math.min(143,.63*(table-low))*zone.plateau*cut;
             ridge*=1-.78*cut;
         }
-        return Math.clamp(ground+Math.max(ridge,cliffs)+p*26,0,900);
+        return Math.clamp(ground+Math.max(ridge,cliffs)+extra,0,900);
     }
 }

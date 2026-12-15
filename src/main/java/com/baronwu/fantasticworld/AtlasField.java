@@ -33,7 +33,16 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
             double factor = landFraction(islands, p);
             if (factor == 0) return 0;
             double peak=base.compute(p);
-            if (channel==3 && planet!=null) peak=planet.lift(p.blockX(),p.blockZ(),peak);
+            if (channel==3 && planet!=null) {
+                int x=p.blockX(),z=p.blockZ();
+                peak=planet.lift(x,z,peak);
+                // 大陆度还包含群系噪声。仅在远离海岸的高原恢复因它而丢失的抬升量。
+                if(factor<1 && s.geography().broad() && planet.zones()!=null) {
+                    double land=PeakHeight.fade(planet.earth().cachedMargin(x,z),.016,.036);
+                    double table=PeakHeight.fade(planet.zones().zone(x,z).plateau(),0,.30);
+                    factor+=(1-factor)*land*table;
+                }
+            }
             return mountain*factor*peak;
         }
         if (!s.enabled()) return base.compute(p);

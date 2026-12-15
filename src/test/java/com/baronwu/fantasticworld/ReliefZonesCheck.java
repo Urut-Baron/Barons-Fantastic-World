@@ -8,13 +8,20 @@ import java.util.SplittableRandom;
  * 检查跨经线、极地、小岛、大陆高原数量和最大输入下的低地抬升。
  */
 public final class ReliefZonesCheck {
+    // 固定历史谷线与旧面积回归测试，alpha.61 的新布局另测。
+    private static Geography previous() {
+        var props=new Properties();
+        Geography.DEFAULT.write(props);
+        props.remove("broadPlateaus");
+        return Geography.read(props,true,Geography.DEFAULT);
+    }
     static void require(boolean condition,long seed,String reason) {
         if(!condition)throw new AssertionError(seed+" "+reason);
     }
 
     // alpha.57 从台面盆地至平原的同一条主谷，不依赖地表材质或装饰。
     private static void valleyRoute() {
-        var zones=Planet.create(0,Geography.DEFAULT,TerrainOptions.DEFAULT).zones();
+        var zones=Planet.create(0,previous(),TerrainOptions.DEFAULT).zones();
         int[][] route={{9524,-1649},{15544,-5479},{15665,-7580},{15728,-7917},
                 {15837,-8300},{16340,-9197},{16332,-10375},{16539,-11792}};
         double previous=Double.POSITIVE_INFINITY;
@@ -67,7 +74,7 @@ public final class ReliefZonesCheck {
         final int w=ReliefZones.W,h=w/2,d=Geography.DEFAULT.pole();
         for(int n=0;n<64;n++) {
             long seed=n==0?0:n==1?667:rng.nextLong();
-            var planet=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
+            var planet=Planet.create(seed,previous(),TerrainOptions.DEFAULT);
             var zones=planet.zones();
             var rift=planet.rift();
             if(rift.strength()>0){
@@ -170,7 +177,7 @@ public final class ReliefZonesCheck {
         var prior=Geography.read(legacy,true,Geography.DEFAULT);
         require(!prior.canyonValleys() && prior.openValleys(),first,"alpha.57 migration");
         var oldValley=Planet.create(0,prior,TerrainOptions.DEFAULT).zones().section(10079,-2094);
-        var gorge=Planet.create(0,Geography.DEFAULT,TerrainOptions.DEFAULT).zones().section(10079,-2094);
+        var gorge=Planet.create(0,previous(),TerrainOptions.DEFAULT).zones().section(10079,-2094);
         require(oldValley.rise()-gorge.rise()>45,0,"head incision");
         require(RiftProfile.wall(0)==0 && RiftProfile.wall(1)==1,0,"rim continuity");
         for(int i=1;i<=100;i++)require(RiftProfile.wall(i*.01)>=RiftProfile.wall((i-1)*.01),0,"wall");

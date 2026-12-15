@@ -1,0 +1,105 @@
+package com.baronwu.fantasticworld;
+
+import java.util.Arrays;
+import static com.baronwu.fantasticworld.ReliefZones.*;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+
+/** 先规划台面，再按距边缘的实际格数安排外坡、草地、山麓与主脊。 */
+final class PlateauEdge {
+    private final EarthLayout earth;
+    private final int pole;
+    private final double cell, scale, width;
+    private final float[] inset=new float[N], style=new float[N], setback=new float[N];
+    private final boolean[] mainland=new boolean[N];
+
+    PlateauEdge(EarthLayout earth,int pole,TerrainOptions options) {
+        this.earth=earth;
+        this.pole=pole;
+        cell=4.*pole/W;
+        // 小世界同比缩小；大世界不把草原放大到几万格。
+        scale=Math.min(1,cell/1000);
+        width=1350*Math.pow(options.mountain().size(),.31);
+        Arrays.fill(inset,-12);
+    }
+
+    void continent(int[] cells,int count,int center,long seed) {
+        double variant=Planet.point(center%W,center/W,seed^0x41abL);
+        double roll=.5+.5*Planet.point(center%W,center/W,seed^0xd276L);
+        // 多数先穿过草原，少量主脊更靠近台面入口。
+        float gap=(float)(roll<.26 ? 1120+roll*1050 : 1620+705*(roll-.26)/.74);
+        for(int k=0;k<count;k++) {
+            int i=cells[k];
+            mainland[i]=true;
+            setback[i]=gap;
+            style[i]=(float)variant;
+        }
+    }
+
+    // 在成本等值线穿过网格边时记录交点。局部求最近距离，跨换日线取模。
+    // 建图后每列只插值，避免把大陆面积、海岸阻力误当作平地距离。
+    void finish(float[] cost,boolean[] land) {
+        double[] squared=new double[N];
+        Arrays.fill(squared,144);
+        for(int i=0;i<N;i++) for(int k=0;k<=2;k+=2) {
+            int j=neighbor(i,k);
+            if(j<0 || (cost[i]<=1)==(cost[j]<=1))continue;
+            double t=(1.-cost[i])/(cost[j]-cost[i]);
+            double x=i%W+(k==0?t:0), z=i/W+(k==2?t:0);
+            for(int b=Math.max(0,i/W-10);b<=Math.min(H-1,i/W+11);b++)
+                for(int a=i%W-10;a<=i%W+11;a++) {
+                    int p=b*W+Math.floorMod(a,W);
+                    squared[p]=Math.min(squared[p],(x-a)*(x-a)+(z-b)*(z-b));
+                }
+        }
+        for(int i=0;i<N;i++) {
+            double d=Math.sqrt(squared[i]);
+            if(land[i] && !mainland[i]) continue;
+            inset[i]=(float)(cost[i]<=1?d:-d);
+        }
+    }
+
+    private double noise(int x,int z,int f,long salt) {
+        return earth.noise((double)x/pole,(double)z/pole,f,salt);
+    }
+
+    double inside(int x,int z) {
+        double d=grid(inset,x,z,pole)*cell/scale;
+        if (d < -8000 || d>11000) return d;
+        return d+182*noise(x,z,64,220)+61*noise(x,z,160,221);
+    }
+
+    private double gap(int x,int z) {
+        return Math.clamp(grid(setback,x,z,pole)+235*noise(x,z,46,222),1080,2390);
+    }
+
+    Zone zone(int x,int z,double side,double fjord) {
+        double d=inside(x,z);
+        if (d<=-6900) return new Zone(0,0,fjord);
+        // 低地自然起伏至约 Y200，余下五千格缓升到台面。两端保留小坡度。
+        double plateau=1;
+        if (d< -5000) {
+            double t=(d+6900)/1900;
+            plateau=.30*t*t*(2.42-1.42*t);
+        } else if(d<0) {
+            double t=(d+5000)/5000;
+            plateau=.30+.70*t*(.65+t*(1.70-1.35*t));
+        }
+        if(d<1000 || d>10600) return new Zone(plateau,0,fjord);
+        double start=gap(x,z);
+        double inland=d-start;
+        if(inland<=0)return new Zone(plateau,0,fjord);
+
+        // 赤道侧主脊可沿高原延伸，或由低鞍部分成数段。内侧支脊始终留在山脚之后。
+        double mode=grid(style,x,z,pole);
+        double along=noise(x,z,28,223);
+        double reach=fade(side+.27*along+.22*mode,-.16,.43);
+        double bend=noise(x,z,90,224);
+        double span=width*(1+.19*bend+.1*noise(x,z,213,225));
+        double axis=inland/span;
+        double main=fade(axis,0,1)*(1-fade(axis,1,2.12));
+        double saddle=fade(noise(x,z,53,226)+.21*bend,-.59,.37);
+        double pass=1-(1-saddle)*(.21+.70*fade(mode,.08,.74));
+        double fork=fade(axis,1,1.83)*(1-fade(axis,1.83,2.96))*fade(along+.4*bend,-.25,.58);
+        return new Zone(plateau,reach*Math.max(main*pass,.60*fork),fjord);
+    }
+}

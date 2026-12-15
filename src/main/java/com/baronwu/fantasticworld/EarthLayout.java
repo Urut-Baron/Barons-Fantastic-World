@@ -168,8 +168,12 @@ final class EarthLayout {
         return Math.max(mainland(x,z)-shore,extras(x,z));
     }
 
+    double cachedMargin(int x,int z) {
+        return CACHE.get().get(this,x,z);
+    }
+
     double land(int x,int z,java.util.function.DoubleSupplier inland) {
-        double d=CACHE.get().get(this,x,z);
+        double d=cachedMargin(x,z);
         // 海岸阈值与原版海洋群系一致。内陆恢复原版大陆度变化，外海保留浅海带。
         if(d<=-.052) return DEEP;
         if(d<0) return COAST+(DEEP-COAST)*ease(-d/.052);

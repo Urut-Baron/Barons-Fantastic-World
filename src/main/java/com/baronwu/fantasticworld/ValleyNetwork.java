@@ -20,7 +20,7 @@ final class ValleyNetwork {
     private final boolean canyons;
 
     ValleyNetwork(int pole, EarthLayout earth, List<Center> centers, boolean[] land,
-                  double[] surface, double[] spill, int[] order, int[] outlet, double[] bendX, double[] bendZ, boolean canyons) {
+                  double[] surface, double[] spill, int[] order, int[] outlet, double[] bendX, double[] bendZ, boolean canyons,boolean broad) {
         this.canyons=canyons;
         this.pole=pole;
         this.earth=earth;
@@ -30,7 +30,7 @@ final class ValleyNetwork {
         for(Center c:centers) {
             int col=(int)Math.floor((c.x()+2.*pole)*W/(4*pole));
             int row=(int)Math.floor((c.z()+(double)pole)*H/(2*pole));
-            water[row*W+col]=18;
+            water[row*W+col]=broad ? 42 : 18;
         }
         for(int n=N-1;n>=0;n--) {
             int i=order[n],j=outlet[i];
@@ -54,7 +54,8 @@ final class ValleyNetwork {
             double target=Math.min(222,.74*spill[i])*smooth((spill[i]-14)/100);
             double rise=Math.clamp(target,below+length/Math.max(1000,cell),below+length*.085);
             double flow=Math.min(1,Math.log1p(water[i]/5)/Math.log(16));
-            double strength=smooth((water[i]-4)/14)*smooth(tail[i]/2.);
+            // 放宽高原后用更大的汇水量筛选支谷，避免台面切成一串窄脊。
+            double strength=(broad ? smooth((water[i]-15)/27) : smooth((water[i]-4)/14))*smooth(tail[i]/2.);
             points[i]=new Point(rise,flow,strength);
         }
         for(int i=0;i<N;i++) {

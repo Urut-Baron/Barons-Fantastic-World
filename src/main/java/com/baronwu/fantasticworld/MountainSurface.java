@@ -67,12 +67,19 @@ final class MountainSurface {
         double blend = fade(raw, FOOT, SLOPE);
         // 在裂谷肩部逐渐交还给原有裂谷密度，避免削掉出口和两侧谷肩。
         double rift = active.rift() == null ? 0 : active.rift().weight(x, z);
-        double fjord = planet.zones() == null ? 0 : planet.zones().fjord(x, z);
+        var zones=planet.zones();
+        boolean broad=zones!=null && active.geography().broad();
+        var profile=broad ? zones.zone(x,z) : null;
+        double fjord = zones==null ? 0 : broad ? profile.fjord() : zones.fjord(x,z);
+        // 让原版低地起伏在抵达 Y200 前淡出，山麓与台面共用连续地表。
+        if (broad && raw>12) {
+            double apron=fade(profile.plateau(),0,.155)*(1-fjord);
+            blend=Math.max(blend,apron*fade(raw,12,48));
+        }
         // 仅在峡湾核心完全启用海岸过渡，关闭山地权重时不干预海岸。
         double coast = fade(fjord, .15, .55) * Math.min(1, active.terrain().mountain().weight());
         if (rift >= .5) return UNCHANGED;
         // alpha.57 谷底按有向水路定高。海岸、峡湾和裂谷交还给原本的地形。
-        var zones=planet.zones();
         var valley=zones==null ? ValleyNetwork.NONE : zones.section(x,z);
         double bed=valley.floor()*(1-fjord);
         // 先降到潮线，再交还低地。岸边只能削低，不能把海底填到谷底高度。
@@ -124,20 +131,21 @@ final class MountainSurface {
                 double u=.87*x+.49*z, v=.87*z-.49*x;
                 double warp=34*Planet.noise(u/145,v/128,seed^0x88c1L)
                         +9*Planet.noise(u/44,v/36,seed^0x1981L);
-                double broad=Planet.noise((u+warp)/88,(v-warp)/132,seed^0xce26L);
+                double broadFold=Planet.noise((u+warp)/88,(v-warp)/132,seed^0xce26L);
                 double gullies=Planet.noise((u+warp)/26,v/76,seed^0x27afL);
-                folds+=body*(11*broad+5*(.34-Math.abs(gullies))-.32*folds);
+                folds+=body*(11*broadFold+5*(.34-Math.abs(gullies))-.32*folds);
             }
         }
         double inlandHeight = base + folds;
         if (zones!=null && (alpine || (active.geography().openValleys()
                 && active.geography().shapedHighlands() && raw>FOOT))) {
             // 降低原版地基和短波噪声对台面、台缘的影响。主峰与峡湾保留岩壁起伏。
-            var zone=zones.zone(x,z);
+            var zone=broad ? profile : zones.zone(x,z);
             plateau=zone.plateau()*(1-fjord);
-            double calm=fade(zone.plateau(),0,.48)*(1-fade(zone.range(),0,.28))*(1-fjord);
-            if (alpine) calm*=fade(raw,FOOT,SLOPE);
-            inlandHeight+=calm*((88-base)*.79-.78*folds);
+            double calm=fade(zone.plateau(),0,broad?.17:.48)*(1-fade(zone.range(),0,.28))*(1-fjord);
+            if (alpine) calm*=broad ? fade(raw,12,48) : fade(raw,FOOT,SLOPE);
+            if (broad) inlandHeight+=calm*((88-base)*.94-.89*folds);
+            else inlandHeight+=calm*((88-base)*.79-.78*folds);
         }
         double coastalHeight = SEA + shoreBase + land * folds;
         double height = rise + inlandHeight + shore * (coastalHeight - inlandHeight);
