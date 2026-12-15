@@ -13,6 +13,9 @@ public final class PlateauEdgeCheck {
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).peaks(),"new plateau peaks");
+        require(Geography.read(saved,true,Geography.LEGACY).chainsEnabled(),"new chains");
+        saved.remove("alpineChains");
+        require(!Geography.read(saved,true,Geography.DEFAULT).chainsEnabled(),"alpha.62 migration");
         saved.remove("plateauPeaks");
         require(!Geography.read(saved,true,Geography.DEFAULT).peaks(),"alpha.61 migration");
         require(Geography.read(saved,true,Geography.LEGACY).broad(),"new world");
@@ -30,7 +33,7 @@ public final class PlateauEdgeCheck {
             for(var c:zones.centers()) {
                 continents++;
                 double fraction=(double)c.target()/c.cells();
-                require(fraction>.25 && fraction<.35,"target "+seed);
+                require(fraction>.21 && fraction<.26,"target "+seed);
                 mainland+=c.cells();
                 require(zones.highland(c.x(),200,c.z())==0,"plain climate");
             }
@@ -61,7 +64,8 @@ public final class PlateauEdgeCheck {
         System.out.printf(Locale.ROOT,"plates=%d grid=%d/%d %.3f%% open=%.2f%% mountains=%.2f%% distances=%d/%d incomplete=%d p10/50/90=%d/%d/%d%n",
                 continents,area,mainland,100.*area/mainland,100.*open/area,100.*slopes/area,
                 ok,gaps.size(),miss,gaps.get(gaps.size()/10),gaps.get(gaps.size()/2),gaps.get(9*gaps.size()/10));
-        require(area>.25*mainland && area<.35*mainland && open>.65*area,"plateau area");
+        require(area>.22*mainland && area<.25*mainland && open>.48*area,"plateau area");
+        require(slopes>.32*area && slopes<.38*area,"mountain share");
         require(gaps.size()>500 && ok>.90*gaps.size() && miss<gaps.size()*.15,"setback");
         var off=new TerrainOptions.Band(0,1);
         var normal=TerrainOptions.DEFAULT;

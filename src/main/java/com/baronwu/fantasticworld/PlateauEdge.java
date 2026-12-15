@@ -8,17 +8,19 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 final class PlateauEdge {
     private final EarthLayout earth;
     private final int pole;
+    private final boolean chains;
     private final double cell, scale, width;
     private final float[] inset=new float[N], style=new float[N], setback=new float[N];
     private final boolean[] mainland=new boolean[N];
 
-    PlateauEdge(EarthLayout earth,int pole,TerrainOptions options) {
+    PlateauEdge(EarthLayout earth,int pole,TerrainOptions options,boolean chains) {
+        this.chains=chains;
         this.earth=earth;
         this.pole=pole;
         cell=4.*pole/W;
         // 小世界同比缩小；大世界不把草原放大到几万格。
         scale=Math.min(1,cell/1000);
-        width=1350*Math.pow(options.mountain().size(),.31);
+        width=(chains?1810:1350)*Math.pow(options.mountain().size(),.31);
         Arrays.fill(inset,-12);
     }
 
@@ -96,6 +98,19 @@ final class PlateauEdge {
         double bend=noise(x,z,90,224);
         double span=width*(1+.19*bend+.1*noise(x,z,213,225));
         double axis=inland/span;
+        if (chains) {
+            // 主脊向台面内侧分出起伏的副脊。两条脊线不共享宽度、鞍部或相位。
+            reach=fade(side+.42*along+.22*mode,-.63,.30);
+            double offset=.32*noise(x,z,71,236)+.14*noise(x,z,146,237);
+            double crest=1.02+offset;
+            double outer=fade(axis,0,crest)*(1-fade(axis,crest,crest+1.19));
+            double saddle=.52+.48*fade(noise(x,z,103,238)+.27*along,-.57,.21);
+            double innerAxis=2.17-.56*bend+.24*noise(x,z,57,239);
+            double inner=fade(axis,innerAxis-.95,innerAxis)*(1-fade(axis,innerAxis,innerAxis+1.12));
+            double branches=fade(along+.79*noise(x,z,81,240)-.24*mode,-.51,.40);
+            double height=Math.max(outer*saddle,inner*(.67+.27*branches)*branches);
+            return new Zone(plateau,reach*height*(1-fade(d,8800,10600)),fjord);
+        }
         double main=fade(axis,0,1)*(1-fade(axis,1,2.12));
         double saddle=fade(noise(x,z,53,226)+.21*bend,-.59,.37);
         double pass=1-(1-saddle)*(.21+.70*fade(mode,.08,.74));

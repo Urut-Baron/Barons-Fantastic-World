@@ -16,7 +16,7 @@ final class ReliefZones {
     private final TerrainOptions options;
     private final float[] distance=new float[N], equatorSide=new float[N], coast=new float[N];
     private final EarthLayout earth;
-    private final boolean shaped, openValleys, plateauPeaks;
+    private final boolean shaped, openValleys, plateauPeaks, alpineChains;
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
@@ -27,9 +27,10 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad,boolean plateauPeaks) {
+    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad,boolean plateauPeaks,boolean alpineChains) {
+        this.alpineChains=alpineChains;
         this.plateauPeaks=plateauPeaks;
-        this.edge=broad ? new PlateauEdge(earth,pole,options) : null;
+        this.edge=broad ? new PlateauEdge(earth,pole,options,alpineChains) : null;
         this.openValleys=shaped && openValleys && options.plateau().weight()>0;
         this.shaped=shaped;
         this.earth=earth;this.pole=pole;this.seed=seed;this.options=options;
@@ -94,7 +95,7 @@ final class ReliefZones {
                 surface[i]=zone.plateau*(edge!=null ? 268 : 292-57*basin[i])+250*zone.range*Math.min(1,options.mountain().weight())
                         +10+9*noise(x,z,42,122);
             }
-            drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null,canyonValleys,edge!=null);
+            drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null,canyonValleys,edge!=null,alpineChains);
         } else drainage=null;
     }
     private int x(int i) {return (int)Math.round(((i%W+.5)/W-.5)*4*pole);}
@@ -172,7 +173,8 @@ final class ReliefZones {
         frontier.add(new Step(center,0));costs[center]=0;
         var band=options.plateau();
         // 默认覆盖约六分之一。权重只调面积，避免同一块大陆随机出现多个中心。
-        double fraction=edge==null ? .155 : .303+.037*Planet.point(center%W,center/W,seed^0x664dL);
+        double variation=Planet.point(center%W,center/W,seed^0x664dL);
+        double fraction=edge==null ? .155 : alpineChains ? .237+.014*variation : .303+.037*variation;
         double share=Math.clamp(fraction*Math.pow(band.size(),.85)*Math.sqrt(band.weight()),.025,.52);
         int target=(int)Math.round(count*share);
         // 以每块大陆的台面半径为尺度。沿偏转的褶皱方向更易连成片，避开高阻力的岩带。
@@ -309,6 +311,7 @@ final class ReliefZones {
         return base+.68*high*(target-base);
     }
 
+    boolean alpineChains() { return alpineChains; }
     boolean plateauPeaks() { return plateauPeaks; }
     PlateauEdge edge() { return edge; }
 

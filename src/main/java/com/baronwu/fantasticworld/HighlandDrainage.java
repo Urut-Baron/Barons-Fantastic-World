@@ -23,7 +23,7 @@ final class HighlandDrainage {
     private final int pole;
     private final EarthLayout earth;
 
-    HighlandDrainage(int pole,EarthLayout earth,boolean[] land,double[] surface,java.util.List<Center> centers,boolean canyonValleys,boolean broad) {
+    HighlandDrainage(int pole,EarthLayout earth,boolean[] land,double[] surface,java.util.List<Center> centers,boolean canyonValleys,boolean broad,boolean chains) {
         this.pole=pole;
         this.earth=earth;
         int[] outlet=new int[N],order=new int[N],area=new int[N];
@@ -74,6 +74,20 @@ final class HighlandDrainage {
             if(a<0 || b<0)continue;
             bendX[i]=.26*(Math.IEEEremainder(a%W-i%W,W)+Math.IEEEremainder(b%W-i%W,W));
             bendZ[i]=.26*(a/W+b/W-2*(i/W));
+        }
+        if (chains) {
+            // 将主支流折角分摊给相邻节点。所有汇入同一河口的支谷使用同一个偏移。
+            for (int pass=0;pass<3;pass++) {
+                double[] bx=bendX.clone(),bz=bendZ.clone();
+                for (int i=0;i<N;i++) {
+                    int a=upstream[i],b=outlet[i];
+                    if(a<0 || b<0)continue;
+                    double dx=Math.IEEEremainder(a%W-i%W,W)+Math.IEEEremainder(b%W-i%W,W);
+                    double dz=a/W+b/W-2*(i/W);
+                    bendX[i]=Math.clamp(.50*bx[i]+.25*(bx[a]+bx[b]+dx),-.62,.62);
+                    bendZ[i]=Math.clamp(.50*bz[i]+.25*(bz[a]+bz[b]+dz),-.62,.62);
+                }
+            }
         }
         // 保持旧存档的谷槽算法与索引不变，新世界只保留新索引。
         if(centers!=null) {
