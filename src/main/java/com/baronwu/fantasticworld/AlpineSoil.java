@@ -1,0 +1,22 @@
+package com.baronwu.fantasticworld;
+
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+
+/** 下部连续草甸在较高处收束为数条土带，延伸到积雪下面。 */
+record AlpineSoil(int depth, double temperature, SnowDrift snow) {
+    static AlpineSoil sample(int y,double slope,double hollow,double shade,double chute,double trail,
+                             double warmth,double wind,double grain,double rib) {
+        double temp=warmth-.0029*(y-595)-.16*shade;
+        double shoulder=Math.sqrt(trail)*(1-fade(slope,1.24,2.13));
+        double stable=1-fade(slope,.34,1.65);
+        double line=695+65*stable+32*warmth+28*wind-21*shade+12*grain
+                +shoulder*(226+27*stable)+16*hollow-(148-93*shoulder)*fade(slope,.93,1.95);
+        double soil=fade(line-y,-8,81)*(1-fade(slope,1.14,1.96));
+        int depth=soil<.025 ? 0 : 1+(int)Math.round(soil*(2+3*stable+2*shoulder));
+        // 让草带沿背风沟逐步埋入雪中。冰沟仍可下切到较低处，台面不积雪。
+        double gully=Math.max(chute,shoulder*.48*fade(y,836,962));
+        double edge=684+fade(shoulder,.22,.88)*(196+48*warmth-34*shade+15*wind-41*chute);
+        var snow=SnowDrift.sample(y,slope,hollow,shade,gully,warmth,wind,grain,rib,edge);
+        return new AlpineSoil(depth,temp,snow);
+    }
+}

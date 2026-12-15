@@ -80,7 +80,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             var top = world.getBlockState(pos.set(x,y,z));
             boolean dust = top.is(Blocks.SNOW) && top.getValue(SnowLayerBlock.LAYERS) == 1;
             if (dust) top = world.getBlockState(pos.set(x,--y,z));
-            if (y < minY || !natural(top)) continue;
+            if (y < minY || !natural(top) && !(zones!=null && zones.alpineFlanks() && mountainMaterial(top))) continue;
             boolean planted=false;
             if (mantle!=null && !dust) {
                 var above=world.getBlockState(pos.set(x,y+1,z));
@@ -138,6 +138,10 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             if (dust && (!frozen || ice)) changed |= world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
         }
         return changed;
+    }
+
+    static boolean mountainMaterial(BlockState s) {
+        return natural(s) || s.is(Blocks.CALCITE) || s.is(Blocks.TUFF);
     }
 
     static boolean natural(BlockState s) {

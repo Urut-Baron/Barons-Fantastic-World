@@ -16,7 +16,12 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         int foot=Math.min(Math.min(heights[k-1],heights[k+1]),Math.min(heights[k-side],heights[k+side]));
         int face=Math.clamp(y-foot,0,64);
         var zones=planet.zones();
+        boolean flank=zones!=null && zones.alpineFlanks() && crown==0 && y>=495
+                && Math.abs((double)z)<.74*planet.pole() && zones.fjord(x,z)<.10
+                && (y>=674 || zones.zone(x,z).range()>.008) && zones.section(x,z).weight()<.1;
         double plateau=zones==null ? 0 : zones.highland(x,y,z);
+        flank &= plateau>.86;
+        if (!flank && !AlpineSurface.natural(world.getBlockState(pos.set(x,y,z)))) return false;
         double steep=fade(slope,.22,1.45);
         // 取低地气温计算当地雪线。海拔已体现在雪线之上的高度差中。
         double warmth=climate.compute(new DensityFunction.SinglePointContext(x,110,z));
@@ -38,6 +43,13 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         SnowDrift deposit=null;
         if (zones!=null && zones.plateauPeaks() && plateau>.65 && y>=440
                 && Math.abs((double)z)<.74*planet.pole() && zones.fjord(x,z)<.10) {
+            if (flank) {
+                double shade=(heights[k+6*side]-heights[k-6*side])/(12*Math.sqrt(1+slope*slope));
+                shade*=Math.tanh(-z/3500.);
+                var soil=AlpineSoil.sample(y,slope,basin,shade,AlpineRidges.chute(planet.seed(),x,z),
+                        zones.trail(x,z),warmth,wind,grain,rib);
+                return flank(pos,x,y,z,face,slope,dust,planted,soil);
+            }
             boolean meadow=y<770 && world.getBiome(pos.set(x,y,z)).is(PlateauBiome.KEY);
             if (meadow && slope<.48 && world.getBlockState(pos).is(Blocks.GRASS_BLOCK)) return false;
             if (zones.alpineChains() && detailed && plateau>.86 && y>=680) {
@@ -133,14 +145,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 else next=Blocks.SNOW_BLOCK;
                 if (d==0) snowyTop=next==Blocks.SNOW_BLOCK;
             } else {
-                next=switch (RockBody.at(seed,x,h,z)) {
-                    case STONE -> Blocks.STONE;
-                    case ANDESITE -> Blocks.ANDESITE;
-                    case DEEPSLATE -> Blocks.DEEPSLATE;
-                    case GRANITE -> Blocks.GRANITE;
-                    case DIORITE -> Blocks.DIORITE;
-                    case BLACKSTONE -> Blocks.BLACKSTONE;
-                };
+                next=block(RockBody.at(seed,x,h,z));
                 if (h>=350 && slope>.48 && d<=face+2)
                     next=withOre(next,Outcrop.vein(seed,x,h,z));
             }
@@ -149,6 +154,58 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         if (dust && soilDepth==0 && (!snowyTop || slope>1))
             changed|=world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
         return changed;
+    }
+
+    private boolean flank(BlockPos.MutableBlockPos pos,int x,int y,int z,int face,double slope,
+                          boolean dust,boolean planted,AlpineSoil soil) {
+        var beds=MountainBeds.column(planet.seed(),x,z);
+        var snow=soil.snow();
+        int cover=snow.depth();
+        int dirt=soil.depth();
+        if (planted && (cover>0 || dirt==0)) {
+            // 仅去掉生成在旧表面上的原版草本。保留模组地物、灌木和它们的承重方块。
+            var plant=world.getBlockState(pos.set(x,y+1,z));
+            if (plant.is(Blocks.SHORT_GRASS) || plant.is(Blocks.FERN) || plant.is(Blocks.TALL_GRASS)
+                    || plant.is(net.minecraft.tags.BlockTags.SMALL_FLOWERS)
+                    && net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(plant.getBlock()).getNamespace().equals("minecraft")) {
+                if (plant.is(Blocks.TALL_GRASS) && world.getBlockState(pos.set(x,y+2,z)).is(Blocks.TALL_GRASS))
+                    world.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
+                world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
+            } else return false;
+        }
+        boolean changed=false;
+        int depth=face+Math.max(36,cover+dirt+8);
+        for (int d=0;d<depth;d++) {
+            int h=y-d;
+            var old=world.getBlockState(pos.set(x,h,z));
+            if (!AlpineSurface.mountainMaterial(old)) break;
+            Block next;
+            if (d<cover) {
+                next=d<snow.iceStart() ? Blocks.SNOW_BLOCK :
+                        snow.blue() && d>=snow.iceStart()+3 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE;
+            } else if (d<cover+dirt) {
+                next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
+            } else {
+                next=block(beds.at(h));
+                if (slope>.48 && d<=face+2) next=withOre(next,Outcrop.vein(planet.seed(),x,h,z));
+            }
+            if (!old.is(next) || next==Blocks.GRASS_BLOCK && dust)
+                changed|=world.setBlock(pos,next.defaultBlockState(),2);
+        }
+        if (dust && (cover==0 || snow.iceStart()==0 || slope>1))
+            changed|=world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
+        return changed;
+    }
+
+    private static Block block(RockBody rock) {
+        return switch (rock) {
+            case STONE -> Blocks.STONE;
+            case ANDESITE -> Blocks.ANDESITE;
+            case DEEPSLATE -> Blocks.DEEPSLATE;
+            case GRANITE -> Blocks.GRANITE;
+            case DIORITE -> Blocks.DIORITE;
+            case BLACKSTONE -> Blocks.BLACKSTONE;
+        };
     }
 
     private static Block withOre(Block rock,Outcrop.Ore ore) {

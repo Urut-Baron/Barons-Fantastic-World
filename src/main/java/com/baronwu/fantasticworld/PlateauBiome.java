@@ -12,13 +12,14 @@ public final class PlateauBiome {
     public static final ResourceKey<Biome> KEY=ResourceKey.create(Registries.BIOME,
             ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"plateau"));
 
-    private enum Belt { OUTSIDE, TABLE, MOUNTAIN }
+    private enum Belt { OUTSIDE, TABLE, SHOULDER, MOUNTAIN }
     private static Belt classify(Planet planet,int x,int z) {
         if (Math.abs(z)>=.74*planet.pole()) return Belt.OUTSIDE;
         var zones=planet.zones();
         var zone=zones.zone(x,z);
         if (zone.plateau()<.87 || zone.fjord()>.02 || planet.earth().margin(x,z)<.02
                 || zones.section(x,z).weight()>.10) return Belt.OUTSIDE;
+        if (zones.alpineFlanks() && zone.range()>.008 && zones.trail(x,z)>.24) return Belt.SHOULDER;
         return zone.range()<.36 ? Belt.TABLE : Belt.MOUNTAIN;
     }
 
@@ -54,7 +55,7 @@ public final class PlateauBiome {
                 || original.is(Biomes.DEEP_DARK)) return original;
         ResourceKey<Biome> target;
         // 山脚与台面共用雨带。山腰交给石峰，上段进入雪峰气候。
-        if (h<=760) target=KEY;
+        if (h<=760 || belt==Belt.SHOULDER && h<=884) target=KEY;
         else target=h<840 ? Biomes.STONY_PEAKS : Biomes.JAGGED_PEAKS;
         var lookup=original.unwrapLookup();
         return lookup==null ? original : lookup.get(target).<Holder<Biome>>map(b->b).orElse(original);
