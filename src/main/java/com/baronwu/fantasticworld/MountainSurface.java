@@ -136,6 +136,11 @@ final class MountainSurface {
                 folds+=body*(11*broadFold+5*(.34-Math.abs(gullies))-.32*folds);
             }
         }
+        if (broad && zones.alpineChains() && profile.range()>.06 && fjord<.1 && Math.abs(z)<.74*planet.pole()) {
+            double strength=fade(profile.range(),.06,.46)*(1-floorMix)*(1-fade(fjord,0,.1))
+                    *(1-fade(Math.abs((double)z)/planet.pole(),.69,.74))*fade(rise,295,455);
+            folds+=strength*(6-25*AlpineRidges.chute(seed,x,z));
+        }
         double inlandHeight = base + folds;
         if (zones!=null && (alpine || (active.geography().openValleys()
                 && active.geography().shapedHighlands() && raw>FOOT))) {

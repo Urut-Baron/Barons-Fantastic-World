@@ -359,13 +359,18 @@ final class ReliefZones {
             double relief=269+370*p+52*noise(x,z,81,212);
             ridge=intensity*zone.range*relief;
             if(plateauPeaks && zone.fjord<.15 && lat<.74) {
-                // 提高弱主脊的基底，保留鞍部、山脚位置及原本已很高的峰。
-                double r=zone.range;
-                double backbone=r+.68*(1-r)*PeakHeight.fade(r,.41,.92);
-                double crest=536+99*p+32*noise(x,z,81,212)+18*noise(x,z,219,213);
-                double target=intensity*backbone*crest;
-                ridge+=PeakHeight.fade(r,.18,.72)*Math.max(0,target-ridge)
-                        *(1-PeakHeight.fade(zone.fjord,0,.15))*(1-PeakHeight.fade(lat,.69,.74));
+                double fadeIn=(1-PeakHeight.fade(zone.fjord,0,.15))*(1-PeakHeight.fade(lat,.69,.74));
+                if (alpineChains) {
+                    double chain=intensity*AlpineRidges.relief(earth,pole,x,z,zone.range,p);
+                    ridge+=fadeIn*(chain-ridge);
+                } else {
+                    // 提高弱主脊的基底，保留鞍部、山脚位置及原本已很高的峰。
+                    double r=zone.range;
+                    double backbone=r+.68*(1-r)*PeakHeight.fade(r,.41,.92);
+                    double crest=536+99*p+32*noise(x,z,81,212)+18*noise(x,z,219,213);
+                    double target=intensity*backbone*crest;
+                    ridge+=PeakHeight.fade(r,.18,.72)*Math.max(0,target-ridge)*fadeIn;
+                }
             }
         }
         double extra=p*26;
