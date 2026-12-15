@@ -10,7 +10,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 
 /** 一次处理一列。积雪、冰槽与岩性取不同尺度，陡壁深度按相邻裸露面延伸。 */
 record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate, NormalNoise drift,
-                     NormalNoise folds, NormalNoise mass, NormalNoise veins) {
+                     NormalNoise folds, NormalNoise mass, NormalNoise veins, AlpineFlora flora) {
     boolean paint(BlockPos.MutableBlockPos pos, int x,int y,int z, int[] heights,int k,int side,
                   double slope,double hollow,double crown,boolean dust,boolean detailed,boolean planted) {
         int foot=Math.min(Math.min(heights[k-1],heights[k+1]),Math.min(heights[k-side],heights[k+side]));
@@ -48,6 +48,8 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 shade*=Math.tanh(-z/3500.);
                 var soil=AlpineSoil.sample(y,slope,basin,shade,AlpineRidges.chute(planet.seed(),x,z),
                         zones.trail(x,z),warmth,wind,grain,rib);
+                if (flora!=null && soil.depth()>0 && soil.snow().depth()==0)
+                    flora.candidate(x,y,z,soil.temperature(),slope,soil.depth(),heights,k,side);
                 return flank(pos,x,y,z,face,slope,dust,planted,soil);
             }
             boolean meadow=y<770 && world.getBiome(pos.set(x,y,z)).is(PlateauBiome.KEY);

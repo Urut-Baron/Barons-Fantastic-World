@@ -22,6 +22,9 @@ final class FoothillTrees extends PlacementFilter {
         if (planet==null || planet.zones()==null || !planet.zones().alpineChains()) return meadow;
         int x=pos.getX(),y=pos.getY(),z=pos.getZ();
         if(y>=733)return false;
+        // 新山坡等草皮完成后按该列的温度种树，避免旧针叶林抢先覆盖暖坡。
+        if (planet.zones().alpineFlanks() && y>=495 && planet.zones().zone(x,z).range()>.008)
+            return false;
         if (!meadow) {
             double r=planet.zones().zone(x,z).range();
             double foot=fade(r,.012,.12)*(1-fade(y,645,733));

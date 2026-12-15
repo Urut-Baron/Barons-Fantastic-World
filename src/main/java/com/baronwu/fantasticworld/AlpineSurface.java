@@ -69,8 +69,10 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         var veins = state.getOrCreateNoise(OUTCROP);
         var rift = AtlasSettings.active.rift();
         var zones = planet==null?null:planet.zones();
+        var flora=zones!=null && zones.alpineFlanks() && chunk.getHighestFilledSectionIndex()>=chunk.getSectionIndex(495)
+                ? new AlpineFlora() : null;
         var mantle = planet!=null && settings.geography().alpine()
-                ? new AlpineMantle(world,planet,climate,drift,folds,mass,veins) : null;
+                ? new AlpineMantle(world,planet,climate,drift,folds,mass,veins,flora) : null;
         var pos = new BlockPos.MutableBlockPos();
         for (int z = z0; z < z0+16; z++) for (int x = x0; x < x0+16; x++) {
             // 林冠和枝叶能高出地面十余格。先找承重地面，树干、矿石、积水仍由白名单排除。
@@ -137,6 +139,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             // 只移走本列覆盖岩面或冰面的单层浮雪，不挖空山体。
             if (dust && (!frozen || ice)) changed |= world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
         }
+        if (flora!=null) changed|=flora.grow(world,context.chunkGenerator(),context.random(),planet.seed(),x0,z0);
         return changed;
     }
 
