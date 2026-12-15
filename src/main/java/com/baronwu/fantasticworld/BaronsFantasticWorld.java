@@ -25,6 +25,9 @@ public final class BaronsFantasticWorld {
         types.register("summit_relief", () -> SummitRelief.CODEC.codec());
         types.register("strata", () -> Strata.CODEC.codec());
         types.register(modBus);
+        var placements = DeferredRegister.create(Registries.PLACEMENT_MODIFIER_TYPE, ID);
+        placements.register("foothill_trees", () -> FoothillTrees.TYPE);
+        placements.register(modBus);
         var features = DeferredRegister.create(Registries.FEATURE, ID);
         features.register("icecrown_cap", IcecrownCap::new);
         features.register("alpine_surface", AlpineSurface::new);

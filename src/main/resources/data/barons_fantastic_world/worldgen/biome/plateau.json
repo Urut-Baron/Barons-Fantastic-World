@@ -86,7 +86,8 @@
       "minecraft:patch_tall_grass_2",
       "minecraft:patch_grass_plain",
       "minecraft:flower_meadow",
-      "minecraft:trees_meadow"
+      "barons_fantastic_world:plateau_trees",
+      "barons_fantastic_world:foothill_trees"
     ],
     []
   ],
