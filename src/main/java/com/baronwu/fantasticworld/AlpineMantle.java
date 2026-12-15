@@ -35,6 +35,22 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         // 陡峭凸脊露出整片岩面，雪线不再逐格追随坡面的小台阶。
         double rib=.78*mass.getValue(u,0,v)+.74*field+.28*grain-.36*basin;
         double snow=y-snowLine-430*fade(slope,1.2,3.3)*fade(rib,.32,.74);
+        if (zones!=null && zones.plateauPeaks() && plateau>.65 && y>=440
+                && Math.abs((double)z)<.74*planet.pole() && zones.fjord(x,z)<.10) {
+            // 雨带不铺永久雪。缓坡保留草皮，陡坡仍由岩层规则处理。
+            if (y<770 && world.getBiome(pos.set(x,y,z)).is(PlateauBiome.KEY)) {
+                if (slope<.48 && world.getBlockState(pos).is(Blocks.GRASS_BLOCK)) return false;
+                snow=-1;
+            } else {
+                // 贴近山顶时，凸脊上的风蚀逐渐消失。下缘顺背风沟延伸，岩脊伸进雪冠。
+                double gully=fade(.74*tongue+.38*basin-.43*rib,-.04,.57);
+                double spur=fade(rib,.05,.68)*fade(slope,.34,1.65);
+                double line=923+44*warmth-58*wind-29*field-13*grain
+                        -114*gully+126*spur*(1-fade(y,945,1080));
+                double capSnow=y-Math.clamp(line,782,1070);
+                snow+=fade(plateau,.65,.86)*(capSnow-snow);
+            }
+        }
         if (!detailed && snow<=0 && y<rockLine) return false;
 
         // 冰层在阴坡凹槽内成片出现，雪盖越厚，谷壁露出冰层所需的侵蚀越强。
