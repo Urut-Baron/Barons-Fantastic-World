@@ -192,3 +192,11 @@
 山面在 24 格间距的采样点间用三次样条插值。以不同尺度的弯曲褶皱和细沟调节山坡，谷心的额外起伏淡出。雪线由低地气温、风向噪声、凹凸与坡度决定，寒冷凹槽中的雪层逐渐露出下伏冰体。地表从不含树叶的承重高度开始处理，依据相邻列确定陡壁的外露深度。积雪与岩石只替换白名单内的天然地表，不重新启用岩鳞。
 
 仅为 Y350 及以上、坡度大于 0.48 的裸岩面补充少量煤、铜、铁露头。以世界种子决定矿簇中心、方向和倾角，矿簇最多延续至临空岩面背后约两格。原生矿物和其他模组方块不在替换白名单内。没有提高地下矿物生成频率。
+
+## alpha.60 陡坡和岩层
+
+新世界在 alpineRelief 的基础上启用 detailedSlopes。旧存档缺少该项时沿用原规则。根据抬升样条的导数选择起伏强度，按预估海拔在三维空间中取样。峰尖、谷心、平坦台面淡出。每列只调整一次地面高度，不在山体内挖空。
+
+表层用半径 2 和 6 的八向邻域计算坡度。森林线以下的陡壁也能露岩。草土留存量和临界坡度各用一组噪声。六种岩石各自计算强度，最高者占据该方块。冰层按实际高度判断，浅表矿簇取消固定格网。天然地表白名单、植物支撑和原有矿物仍受保护。
+
+设计参考了 [ReTerraForged 的坡度采样](https://github.com/racoonman2/ReTerraForged/blob/1.20.2/common/src/main/java/raccoonman/reterraforged/world/worldgen/tile/filter/Steepness.java) 与[山体构造](https://github.com/racoonman2/ReTerraForged/blob/1.20.2/common/src/main/java/raccoonman/reterraforged/world/worldgen/terrain/populator/Populators.java)，以及 [TerraFirmaCraft 的岩层偏移](https://github.com/TerraFirmaCraft/TerraFirmaCraft/blob/1.21.x/src/main/java/net/dries007/tfc/world/chunkdata/RegionChunkDataGenerator.java)。实现使用 BFW 自有的高度和采样逻辑，不依赖上述模组，未引入水滴侵蚀模拟。

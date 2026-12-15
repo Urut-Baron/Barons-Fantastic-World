@@ -49,7 +49,9 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             changed = CanyonSurface.place(world,planet,x0,z0);
             changed |= ShelteredCaves.place(world,chunk,planet);
         }
-        if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(MIN_Y)) return changed;
+        boolean detailed=planet!=null && settings.geography().alpine() && settings.geography().detailedSlopes();
+        int minY=detailed ? 110 : MIN_Y;
+        if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(minY)) return changed;
         int[] heights = new int[SIDE*SIDE];
         // 先取雕刻前的岩面，树冠和刚铺过的薄雪不能影响相邻列的坡度。
         for (int j = 0; j < SIDE; j++) for (int i = 0; i < SIDE; i++) {
@@ -74,25 +76,29 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             // 林冠和枝叶能高出地面十余格。先找承重地面，树干、矿石、积水仍由白名单排除。
             var surface = mantle==null ? Heightmap.Types.WORLD_SURFACE : Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
             int y = world.getHeight(surface, x, z) - 1;
-            if (y < MIN_Y) continue;
+            if (y < minY) continue;
             var top = world.getBlockState(pos.set(x,y,z));
             boolean dust = top.is(Blocks.SNOW) && top.getValue(SnowLayerBlock.LAYERS) == 1;
             if (dust) top = world.getBlockState(pos.set(x,--y,z));
-            if (y < MIN_Y || !natural(top)) continue;
+            if (y < minY || !natural(top)) continue;
+            boolean planted=false;
             if (mantle!=null && !dust) {
                 var above=world.getBlockState(pos.set(x,y+1,z));
                 dust=above.is(Blocks.SNOW) && above.getValue(SnowLayerBlock.LAYERS)==1;
-                if (!dust && !above.isAir() && !above.is(net.minecraft.tags.BlockTags.LEAVES)) continue;
+                planted=detailed && above.getBlock() instanceof net.minecraft.world.level.block.BushBlock;
+                if (!planted && !dust && !above.isAir() && !above.is(net.minecraft.tags.BlockTags.LEAVES)) continue;
             }
             int k = (z-z0+RADIUS)*SIDE + x-x0+RADIUS;
             int west = heights[k-RADIUS], east = heights[k+RADIUS];
             int north = heights[k-RADIUS*SIDE], south = heights[k+RADIUS*SIDE];
-            double slope = Math.hypot(east-west, south-north) / (2*RADIUS);
+            double slope = detailed ? SlopeCover.slope(heights,k,SIDE)
+                    : Math.hypot(east-west, south-north) / (2*RADIUS);
             // 凹沟蓄雪，凸脊易露岩。截断洞口或悬崖造成的极值，免得整圈出现亮边。
             double hollow = Math.clamp(((north+south+east+west)*0.25-heights[k])/RADIUS,-1,1);
             if (mantle!=null) {
+                if (y<MIN_Y && slope<=.64) continue;
                 double crown = rift==null ? 0 : rift.weight(x,z);
-                changed |= mantle.paint(pos,x,y,z,heights,k,SIDE,slope,hollow,crown,dust);
+                changed |= mantle.paint(pos,x,y,z,heights,k,SIDE,slope,hollow,crown,dust,detailed,planted);
                 continue;
             }
             double belt = drift.getValue(x,0,z);

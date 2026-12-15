@@ -1,10 +1,18 @@
 package com.baronwu.fantasticworld;
 
-/** 仅用于高山浅表的矿脉露头。每个包围盒随机选取倾角和中心，椭球不越界。 */
+/** 仅用于高山浅表的矿脉露头。旧存档使用原先的椭球。 */
 final class Outcrop {
     private Outcrop() {}
 
     enum Ore { IRON, COPPER, COAL }
+
+    // 同一条矿带有疏密和粗细变化，跨区块连续，不再按固定网格分配矿簇。
+    static Ore vein(long seed,int x,int y,int z) {
+        double body=FaceNoise.field(seed^0x7db65L,x,y,z,6.4,4.2);
+        if (body<=.56 || body+.38*FaceNoise.field(seed^0x56d42L,x,y,z,3.4,2.4)<=.94) return null;
+        double type=FaceNoise.field(seed^0xb81aL,x,y,z,39,29);
+        return type<-.34 ? Ore.COAL : type<-.02 ? Ore.COPPER : Ore.IRON;
+    }
 
     static Ore sample(long seed,int x,int y,int z) {
         int a=Math.floorDiv(x,24), b=Math.floorDiv(z,24), h=Math.floorDiv(y,12);

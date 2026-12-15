@@ -12,7 +12,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate, NormalNoise drift,
                      NormalNoise folds, NormalNoise mass, NormalNoise veins) {
     boolean paint(BlockPos.MutableBlockPos pos, int x,int y,int z, int[] heights,int k,int side,
-                  double slope,double hollow,double crown,boolean dust) {
+                  double slope,double hollow,double crown,boolean dust,boolean detailed,boolean planted) {
         int foot=Math.min(Math.min(heights[k-1],heights[k+1]),Math.min(heights[k-side],heights[k+side]));
         int face=Math.clamp(y-foot,0,64);
         var zones=planet.zones();
@@ -35,11 +35,13 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         // 陡峭凸脊露出整片岩面，雪线不再逐格追随坡面的小台阶。
         double rib=.78*mass.getValue(u,0,v)+.74*field+.28*grain-.36*basin;
         double snow=y-snowLine-430*fade(slope,1.2,3.3)*fade(rib,.32,.74);
-        if (snow<=0 && y<rockLine) return false;
+        if (!detailed && snow<=0 && y<rockLine) return false;
 
         // 冰层在阴坡凹槽内成片出现，雪盖越厚，谷壁露出冰层所需的侵蚀越强。
         double channel=drift.getValue(u*.78+243,41,v*.83+17)
                 +.48*veins.getValue(u*.67,76,v*.67)+.3*basin+.16*steep;
+        if (detailed)
+            return exposed(pos,x,y,z,face,slope,basin,rockLine,snow,channel,dust,planted);
         double ice=fade(channel,.10,.56)*fade(snow,14,85);
         int frost=snow<=0 ? 0 : 3+(int)(12*fade(snow,0,310)+4*Math.max(0,basin));
         int cover=frost==0 ? 0 : frost+(int)Math.ceil(face*(.5+.5*fade(snow,0,120)));
@@ -65,20 +67,64 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             }
             // 矿簇只在露岩的表面和背后两格延续。白名单已排除已有矿物与地物。
             if (cover==0 && h>=350 && slope>.48 && d<=face+2) {
-                var ore=Outcrop.sample(planet.seed(),x,h,z);
-                if (ore!=null) {
-                    boolean dark=next==Blocks.DEEPSLATE || next==Blocks.BLACKSTONE;
-                    next=switch (ore) {
-                        case IRON -> dark ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE;
-                        case COPPER -> dark ? Blocks.DEEPSLATE_COPPER_ORE : Blocks.COPPER_ORE;
-                        case COAL -> dark ? Blocks.DEEPSLATE_COAL_ORE : Blocks.COAL_ORE;
-                    };
-                }
+                next=withOre(next,Outcrop.sample(planet.seed(),x,h,z));
             }
             if(!old.is(next)) changed |= world.setBlock(pos,next.defaultBlockState(),2);
         }
         if (dust && (cap==0 || slope>1))
             changed |= world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
         return changed;
+    }
+
+    // 按真实露出的高度判断岩石和冰，土层在坡肩保留，接近直立时只剩零散土袋。
+    private boolean exposed(BlockPos.MutableBlockPos pos,int x,int y,int z,int face,double slope,
+                            double basin,double rockLine,double snow,double channel,boolean dust,boolean planted) {
+        long seed=planet.seed();
+        int soilDepth=snow>0 ? 0 : SlopeCover.soilDepth(seed,x,y,z,slope,rockLine);
+        if (soilDepth<0) return false;
+        if (planted) soilDepth=Math.max(1,soilDepth);
+        int frost=snow<=0 ? 0 : 3+(int)(12*fade(snow,0,310)+4*Math.max(0,basin));
+        int depth=face+Math.max(6,frost+2);
+        boolean changed=false, snowyTop=false;
+        for (int d=0;d<depth;d++) {
+            int h=y-d;
+            var old=world.getBlockState(pos.set(x,h,z));
+            if (!AlpineSurface.natural(old)) break;
+            if (d<soilDepth) continue;
+            Block next;
+            int inside=Math.max(0,d-face);
+            if (inside<frost && (d<3 || d<snow)) {
+                double ice=channel+.59*FaceNoise.field(seed^0xf3a2L,x,h,z,18,27)
+                        +.23*FaceNoise.field(seed^0x64e2L,x,h,z,7,11)+.026*inside;
+                if (ice>.38 && snow-d>14) next=ice>.94 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE;
+                else next=Blocks.SNOW_BLOCK;
+                if (d==0) snowyTop=next==Blocks.SNOW_BLOCK;
+            } else {
+                next=switch (RockBody.at(seed,x,h,z)) {
+                    case STONE -> Blocks.STONE;
+                    case ANDESITE -> Blocks.ANDESITE;
+                    case DEEPSLATE -> Blocks.DEEPSLATE;
+                    case GRANITE -> Blocks.GRANITE;
+                    case DIORITE -> Blocks.DIORITE;
+                    case BLACKSTONE -> Blocks.BLACKSTONE;
+                };
+                if (h>=350 && slope>.48 && d<=face+2)
+                    next=withOre(next,Outcrop.vein(seed,x,h,z));
+            }
+            if (!old.is(next)) changed|=world.setBlock(pos,next.defaultBlockState(),2);
+        }
+        if (dust && soilDepth==0 && (!snowyTop || slope>1))
+            changed|=world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
+        return changed;
+    }
+
+    private static Block withOre(Block rock,Outcrop.Ore ore) {
+        if (ore==null) return rock;
+        boolean dark=rock==Blocks.DEEPSLATE || rock==Blocks.BLACKSTONE;
+        return switch (ore) {
+            case IRON -> dark ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE;
+            case COPPER -> dark ? Blocks.DEEPSLATE_COPPER_ORE : Blocks.COPPER_ORE;
+            case COAL -> dark ? Blocks.DEEPSLATE_COAL_ORE : Blocks.COAL_ORE;
+        };
     }
 }
