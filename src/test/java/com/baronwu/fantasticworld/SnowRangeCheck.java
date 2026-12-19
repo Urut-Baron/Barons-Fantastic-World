@@ -16,6 +16,11 @@ public final class SnowRangeCheck {
         var props=new Properties();
         Geography.DEFAULT.write(props);
         check(Geography.read(props,true,Geography.LEGACY).snowyRanges(),"save");
+        check(Geography.read(props,true,Geography.LEGACY).snowcapDetail(),"detail save");
+        props.remove("snowcapDetail");
+        var previous=Geography.read(props,true,Geography.DEFAULT);
+        check(previous.snowyRanges() && !previous.snowcapDetail(),"alpha.72");
+        check(Geography.read(props,false,Geography.DEFAULT).snowcapDetail(),"new global defaults");
         props.remove("snowyRanges");
         var legacy=Geography.read(props,true,Geography.DEFAULT);
         check(!legacy.snowyRanges() && legacy.curvedFoothills(),"alpha.71");
@@ -24,12 +29,27 @@ public final class SnowRangeCheck {
         for(int pole:new int[]{16000,32000,64000}) {
             var geo=new Geography(true,pole,1,1,1,1,1,1);
             double old=0,now=0;
-            int groups=0;
+            int groups=0,open=0,groves=0,shoulders=0;
             for(int i=0;i<8;i++) {
                 var p=Planet.create(random.nextLong(),geo,TerrainOptions.DEFAULT);
-                check(p.zones().snowy() && p.zones().routes().isEmpty(),"new layout");
+                check(p.zones().snowy() && p.zones().snowcapDetail() && p.zones().routes().isEmpty(),"new layout");
                 for(var s:p.valleys()) {
                     groups++;
+                    // alpha.73 不能改动林线以下的山形。高处收窄峰肩，左右不能产生新的断层。
+                    double min=100,max=0;
+                    for(int v=-560;v<160;v+=4) {
+                        int x=s.x(-420,v),z=s.z(-420,v);
+                        double cut=AlpineRidges.summitCut(p.seed(),x,z,1220,.95);
+                        check(cut>=0 && cut<=78,"summit cut");
+                        check(Math.abs(cut-AlpineRidges.summitCut(p.seed(),x+1,z,1220,.95))<4,"step");
+                        check(AlpineRidges.summitCut(p.seed(),x,z,920,.95)==0,"lower slope");
+                        min=Math.min(min,cut);
+                        max=Math.max(max,cut);
+                        double grove=ConiferBelt.grove(p.seed(),s.x(-1110,v),s.z(-1110,v));
+                        if(grove<.08)open++;
+                        if(grove>.85)groves++;
+                    }
+                    if(max-min>20)shoulders++;
                     for(int v=-800;v<200;v+=12) {
                         int x=s.x(-280,v),z=s.z(-280,v);
                         old+=Math.abs(AlpineRidges.relief(p.earth(),pole,x,z,.8,.5)-
@@ -40,6 +60,8 @@ public final class SnowRangeCheck {
                 }
             }
             System.out.printf("pole %d groups %d ridge variation %.3f%n",pole,groups,now/old);
+            System.out.printf("shoulders %d/%d, dense %d, clear %d%n",shoulders,groups,groves,open);
+            check(shoulders>.92*groups && open>18*groups && groves>18*groups,"peak and forest variation");
             check(groups>0 && now>old*.05 && now<old*.86,"no broad ridges");
         }
         int before=0,after=0,bare=0,patch=0,glade=0;
@@ -61,6 +83,11 @@ public final class SnowRangeCheck {
         check(after>before+2400 && bare>240 && patch>1500 && glade>900,"snow and stand distribution");
         check(SnowDrift.snowfield(900,3.9,-.5,-.8,0,.2,0,0,.8).depth()==0,"exposed spur");
         check(SnowDrift.snowfield(816,1,.4,.7,.86,.3,0,0,.1).depth()>0,"snow tongue");
+        check(SnowDrift.snowfield(1180,1.6,0,-.5,0,0,0,0,.26,false).depth()>0,"old summit");
+        check(SnowDrift.snowfield(1180,1.6,0,-.5,0,0,0,0,.26,true).depth()==0,"windward rock");
+        check(SnowDrift.snowfield(1180,1.6,0,.5,.91,0,0,0,.26,true).depth()>0,"sheltered summit");
+        check(SnowDrift.snowfield(686,.7,0,.5,.53,.76,0,0,0,true).depth()>0,"low snow tongue");
+        check(SnowDrift.snowfield(640,.7,0,.5,.98,.76,0,0,0,true).depth()==0,"meadow below snow");
         check(ConiferBelt.suitability(590,-.53,.4,.2)>.9,"cold meadow");
         check(ConiferBelt.suitability(843,-.56,.7,.1)==0,"above tree line");
         check(ConiferBelt.suitability(590,-.56,.7,1.6)==0,"cliff");

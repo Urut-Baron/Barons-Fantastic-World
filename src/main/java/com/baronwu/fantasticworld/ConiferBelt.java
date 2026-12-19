@@ -6,6 +6,7 @@ import net.minecraft.data.worldgen.features.TreeFeatures;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
 import net.neoforged.neoforge.common.Tags;
+import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.UniformInt;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biomes;
@@ -36,11 +37,17 @@ final class ConiferBelt {
 
     // 林内树冠高而窄，间杂原版矮云杉和高干松。沿用原版树木生成器的碰撞、树叶距离和根部检查。
     private static final class Trees {
-        static final ConfiguredFeature<TreeConfiguration,?> SPIRE=new ConfiguredFeature<>(Feature.TREE,
+        static final ConfiguredFeature<TreeConfiguration,?> SPIRE=spruce(12);
+        // alpha.73 只有成片林子里出现少量更高的树冠，林缘保留矮树和原来的草甸。
+        static final ConfiguredFeature<TreeConfiguration,?> EMERGENT=spruce(18);
+
+        private static ConfiguredFeature<TreeConfiguration,?> spruce(int height) {
+            return new ConfiguredFeature<>(Feature.TREE,
                 new TreeConfiguration.TreeConfigurationBuilder(BlockStateProvider.simple(Blocks.SPRUCE_LOG),
-                        new StraightTrunkPlacer(12,6,4),BlockStateProvider.simple(Blocks.SPRUCE_LEAVES),
+                        new StraightTrunkPlacer(height,6,4),BlockStateProvider.simple(Blocks.SPRUCE_LEAVES),
                         new SpruceFoliagePlacer(UniformInt.of(2,3),UniformInt.of(0,1),UniformInt.of(3,6)),
                         new TwoLayersFeatureSize(3,0,1)).ignoreVines().build());
+        }
     }
 
     // 温度直接使用气候采样器的结果，其中已有海拔降温。寒带林线较低，过冷与过暖两端均淡出。
@@ -55,6 +62,12 @@ final class ConiferBelt {
         double bands=Planet.noise(x/136.,z/111.,seed^0x72f1L);
         double edge=Planet.noise((.8*x+.6*z)/33,(.8*z-.6*x)/27,seed^0x72f2L);
         return fade(bands+.46*edge,-.58,.37);
+    }
+
+    // 在百格级林带内再留出约一至三个区块宽的林隙，林团中心相应加密。
+    static double grove(long seed,int x,int z) {
+        double pocket=Planet.noise((.8*x-.6*z)/49,(.6*x+.8*z)/34,seed^0x7303L);
+        return fade(pocket,-.36,.30);
     }
 
     static double opening(double u,double v) {
@@ -130,12 +143,20 @@ final class ConiferBelt {
             pos.setY(y+1);
             // 空地边缘逐步变疏。让原版树木生成器检查枝叶空间，失败时还原地表。
             double density=high?.060:.028;
-            if(rand.nextDouble()<density*vitality*(.055+.945*patch)*(1-gap)) {
-                double choice=rand.nextDouble();
-                var tree=choice<.53*fade(vitality,.14,.65)?Trees.SPIRE:
+            boolean layered=high && planet.zones().snowcapDetail();
+            double grove=layered ? grove(planet.seed(),x,z) : 0;
+            if(layered)density*=.035+1.81*grove;
+            // 每棵候选树独立取样，别处放树失败或其他地物消耗随机数时，林隙和高树的位置不随之平移。
+            double roll=layered ? .5+.5*Planet.point(x,z,planet.seed()^0x7304L) : rand.nextDouble();
+            if(roll<density*vitality*(.055+.945*patch)*(1-gap)) {
+                var treeRandom=layered ? RandomSource.create(planet.seed()^pos.asLong()^0x7305L) : rand;
+                double choice=treeRandom.nextDouble();
+                double tall=fade(vitality,.14,.65);
+                var tree=choice<.33*grove*tall ? Trees.EMERGENT :
+                        choice<.53*tall?Trees.SPIRE:
                         configured.getOrThrow(choice<.72?TreeFeatures.SPRUCE:TreeFeatures.PINE);
                 if(!above.isAir())world.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
-                if(tree.place(world,ctx.chunkGenerator(),rand,pos.immutable())) {
+                if(tree.place(world,ctx.chunkGenerator(),treeRandom,pos.immutable())) {
                     changed=true;
                     continue;
                 }
