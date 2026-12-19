@@ -4,9 +4,12 @@ import java.util.Properties;
 
 /**
  * alpha.65 独立几何检查。遍历多种子选址，沿谷轴检查岩顶、悬挑、湖岸和峡谷接缝。
+ * 只覆盖旧式汇水网布局的支谷；alpha.68 新布局冰崖由 CliffDetailCheck 检验。
  * 不加载游戏，不替代 NeoForge 完整区块验证。
  */
 public final class HangingValleyCheck {
+    // alpha.69 前的历史默认极距。旧版选址回归钉住它，新默认由 CliffDetailCheck 覆盖。
+    private static final Geography HISTORICAL=new Geography(true,64000,1,1,1,1,1,1);
     private static void check(boolean ok,String message) {if(!ok)throw new AssertionError(message);}
     public static void main(String[] args) {
         var flags=new Properties();
@@ -15,14 +18,14 @@ public final class HangingValleyCheck {
         flags.remove("hangingValleys");
         var old=Geography.read(flags,true,Geography.DEFAULT);
         check(Planet.create(0,old,TerrainOptions.DEFAULT).valleys().isEmpty(),"old world");
-        var normal=TerrainOptions.DEFAULT;
-        var off=new TerrainOptions(normal.plateau(),normal.grassland(),new TerrainOptions.Band(0,1),normal.ocean(),normal.rift());
+        var normal=TerrainOptions.LEGACY;
+        var off=new TerrainOptions(normal.plateau(),normal.grassland(),new TerrainOptions.Band(0,1),normal.ocean(),normal.rift(),normal.transition());
         check(Planet.create(0,Geography.DEFAULT,off).valleys().isEmpty(),"disabled mountains");
         // 校验升级时的旧版支谷选址与汇入点。
         var legacy=new Properties();
-        Geography.DEFAULT.write(legacy);
+        HISTORICAL.write(legacy);
         legacy.remove("deepRavines");
-        var before=Geography.read(legacy,true,Geography.DEFAULT);
+        var before=Geography.read(legacy,true,HISTORICAL);
         int total=0, lakes=0, worlds=0;
         for(int n=0;n<32;n++) {
             long seed=n==1?667:n==2?1162177667426015554L:n;

@@ -15,15 +15,15 @@ final class TerrainScreen extends Screen {
     private final AtlasScreen parent;
     private final boolean earth=AtlasSettings.active.planet()!=null && AtlasSettings.active.geography().earth();
     private final boolean zones=earth && AtlasSettings.active.geography().reliefZones();
-    private final String[] names={"高原","草原","山脉","海洋","裂谷","寒冷群系","大陆","岛屿","群岛"};
+    private final String[] names={"高原","草原","山脉","海洋","裂谷","寒冷群系","大陆","岛屿","群岛","过渡"};
     private final String[] hints={zones?"每块非极地大陆一个主高原，权重为零时关闭":"高原覆盖范围与连片大小",
             "增加开阔草地倾向，仍受温度影响",zones?"高原边缘与寒冷海岸的山系强度和尺度":"额外山地覆盖与山系大小",
             "权重调整海陆占比，大小调整海湾跨度","权重为零时关闭裂谷","调整冷暖分布，两极仍保持寒冷",
             "提高权重增加大陆数量，增大尺寸使陆地更集中","权重为零关闭散岛和群岛，保留自然离岸碎片",
-            "权重调节岛链密度，大小调节成群范围"};
-    private static final int[] GLOBAL={6,7,8,3}, LOCAL={0,1,2,4,5}, OLD={0,1,2,3,4,5};
+            "权重调节岛链密度，大小调节成群范围","拉长高原边缘到平原的坡面，越大过渡越缓，仅新布局生效"};
+    private static final int[] GLOBAL={6,7,8,3}, LOCAL={0,9,1,2,4,5}, OLD={0,1,2,3,4,5};
     private static final int[] DISTANCES={16000,32000,64000,128000,256000};
-    private final double[][] values=new double[9][2];
+    private final double[][] values=new double[10][2];
     private int start,step,pole;
     private boolean global=earth, travel=AtlasSettings.active.globeTravel();
     private Component travelText() {
@@ -44,13 +44,15 @@ final class TerrainScreen extends Screen {
         values[6]=new double[]{geo.continents(),geo.size()};
         values[7]=new double[]{geo.islands(),geo.islandSize()};
         values[8]=new double[]{geo.chains(),geo.chainSize()};
+        // alpha.69: 过渡倍率只有权重列一条滑条，随应用写入 TerrainOptions。
+        values[9][0]=t.transition();
         pole=geo.pole();
     }
     private TerrainOptions.Band band(int i) {
         return new TerrainOptions.Band(values[i][0],values[i][1]);
     }
     private void slider(int x,int y,int i,int j) {
-        double min=j==1 || i==3 || i==5 || i==6 ? .25 : 0;
+        double min=i==9 ? .5 : j==1 || i==3 || i==5 || i==6 ? .25 : 0;
         int max=i==6 && j==1 ? 8 : 4;
         int slots=(int)((max-min)*4);
         var slider=new AbstractSliderButton(x,y,110,18,Component.empty(),(values[i][j]-min)/(max-min)) {
@@ -84,7 +86,8 @@ final class TerrainScreen extends Screen {
         for(int r=0;r<rows.length;r++) {
             int i=rows[r],y=start+r*step;
             slider(x+60,y,i,0);
-            if(i!=5) slider(x+178,y,i,1);
+            // alpha.69: 过渡与寒冷群系一样只有权重列一条滑条。
+            if(i!=5 && i!=9) slider(x+178,y,i,1);
         }
         if(global) {
             addRenderableWidget(Button.builder(Component.literal("海陆预览"),b->{
@@ -109,7 +112,7 @@ final class TerrainScreen extends Screen {
         }).bounds(x,height-26,92,20).build());
         addRenderableWidget(Button.builder(Component.literal("取消"),b->onClose()).bounds(x+98,height-26,92,20).build());
         addRenderableWidget(Button.builder(Component.literal("应用"),b->{
-            parent.applyOptions(new TerrainOptions(band(0),band(1),band(2),band(3),band(4)),values[5][0],travel,geography());
+            parent.applyOptions(new TerrainOptions(band(0),band(1),band(2),band(3),band(4),values[9][0]),values[5][0],travel,geography());
             onClose();
         }).bounds(x+196,height-26,92,20).build());
     }

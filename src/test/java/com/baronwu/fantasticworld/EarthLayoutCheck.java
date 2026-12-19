@@ -54,11 +54,13 @@ public final class EarthLayoutCheck {
             }
             require(moist>dry,seed,"marine gradient");
             boolean fullNorth=true,fullSouth=true;
+            // alpha.69: 极地采样步长随极距缩放，保持约最内 5% 纬度覆盖（64000 时即原 9 格）。
+            int polarStep=Math.max(1,d/7111);
             for(int i=0;i<360;i++) {
                 int x=random.nextInt(-2*d,2*d), z=random.nextInt(-d,d);
                 require(earth.margin(x,z)==earth.margin(x+4*d,z),seed,"longitude");
-                fullNorth &= earth.margin(x,-d+i*9)>0;
-                fullSouth &= earth.margin(x,d-i*9)>0;
+                fullNorth &= earth.margin(x,-d+i*polarStep)>0;
+                fullSouth &= earth.margin(x,d-i*polarStep)>0;
             }
             require(fullNorth || fullSouth,seed,"polar cap");
             if(fullNorth) north++;
@@ -66,7 +68,8 @@ public final class EarthLayoutCheck {
         System.out.println("64 seeds min="+min+" max="+max+" north="+north);
         for(double w:new double[]{.25, .5,1,2,4}) {
             var test=new EarthLayout(start,Geography.DEFAULT,w,1);
-            double actual=share(test,64000);
+            // alpha.69: 按布局自身极距采样，避免默认极距变化后高纬度被当作界外。
+            double actual=share(test,Geography.DEFAULT.pole());
             System.out.println("oceanWeight="+w+" land="+actual);
             require(Math.abs(actual-EarthLayout.landShare(w))<.02,start,"ocean weight");
         }

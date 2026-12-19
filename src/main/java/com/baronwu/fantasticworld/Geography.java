@@ -15,7 +15,8 @@ record Geography(boolean earth, int pole, double continents, double size, double
               double islandSize,double chains,double chainSize) {
         this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth);
     }
-    static final Geography DEFAULT = new Geography(true,64000,1,1,1,1,1,1);
+    // alpha.69: 默认极距减半，世界 128000×64000。海陆与气候按纬度比例同步收缩，旧存档沿用各自极距。
+    static final Geography DEFAULT = new Geography(true,32000,1,1,1,1,1,1);
     static final Geography LEGACY = new Geography(false,16000,1,1,0,1,1,1);
 
     boolean alpine() { return alpineRelief && earth && smoothMountains && tallPeaks; }

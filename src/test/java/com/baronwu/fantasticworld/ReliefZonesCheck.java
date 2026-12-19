@@ -8,12 +8,14 @@ import java.util.SplittableRandom;
  * 检查跨经线、极地、小岛、大陆高原数量和最大输入下的低地抬升。
  */
 public final class ReliefZonesCheck {
+    // alpha.69 前的历史默认极距。固定坐标的历史回归钉住它。
+    private static final Geography HISTORICAL=new Geography(true,64000,1,1,1,1,1,1);
     // 固定历史谷线与旧面积回归测试，alpha.61 的新布局另测。
     private static Geography previous() {
         var props=new Properties();
-        Geography.DEFAULT.write(props);
+        HISTORICAL.write(props);
         props.remove("broadPlateaus");
-        return Geography.read(props,true,Geography.DEFAULT);
+        return Geography.read(props,true,HISTORICAL);
     }
     static void require(boolean condition,long seed,String reason) {
         if(!condition)throw new AssertionError(seed+" "+reason);
@@ -21,7 +23,7 @@ public final class ReliefZonesCheck {
 
     // alpha.57 从台面盆地至平原的同一条主谷，不依赖地表材质或装饰。
     private static void valleyRoute() {
-        var zones=Planet.create(0,previous(),TerrainOptions.DEFAULT).zones();
+        var zones=Planet.create(0,previous(),TerrainOptions.LEGACY).zones();
         int[][] route={{9524,-1649},{15544,-5479},{15665,-7580},{15728,-7917},
                 {15837,-8300},{16340,-9197},{16332,-10375},{16539,-11792}};
         double previous=Double.POSITIVE_INFINITY;
@@ -71,10 +73,10 @@ public final class ReliefZonesCheck {
         int continents=0,rifts=0,total=0,plateaus=0,low=0,coasts=0;
         double min=1,max=0;
         int valleys=0,basins=0;
-        final int w=ReliefZones.W,h=w/2,d=Geography.DEFAULT.pole();
+        final int w=ReliefZones.W,h=w/2,d=HISTORICAL.pole();
         for(int n=0;n<64;n++) {
             long seed=n==0?0:n==1?667:rng.nextLong();
-            var planet=Planet.create(seed,previous(),TerrainOptions.DEFAULT);
+            var planet=Planet.create(seed,previous(),TerrainOptions.LEGACY);
             var zones=planet.zones();
             var rift=planet.rift();
             if(rift.strength()>0){
@@ -145,23 +147,23 @@ public final class ReliefZonesCheck {
         require(min>.09 && max<.22 && coasts>0 && low>0,first,"area");
         var legacy=new Properties();
         legacy.setProperty("earthLayout","true");legacy.setProperty("sculptedCoasts","true");
-        var geo=Geography.read(legacy,true,Geography.DEFAULT);
-        require(Planet.create(first,geo,TerrainOptions.DEFAULT).zones()==null,first,"alpha.52 migration");
+        var geo=Geography.read(legacy,true,HISTORICAL);
+        require(Planet.create(first,geo,TerrainOptions.LEGACY).zones()==null,first,"alpha.52 migration");
         System.out.println("basin cells="+basins+" valley cells="+valleys);
         require(basins>0 && valleys>0,first,"missing cuts");
         legacy.setProperty("reliefZones","true");
-        var old=Planet.create(0,Geography.read(legacy,true,Geography.DEFAULT),TerrainOptions.DEFAULT);
+        var old=Planet.create(0,Geography.read(legacy,true,HISTORICAL),TerrainOptions.LEGACY);
         require(old.zones()!=null && old.zones().basin(9500,-1500)==0 &&
                 old.zones().valley(9500,-1500)==0,0,"alpha.53 migration");
         require(old.zones().temperature(9500,350,-1500,.35)==.35,0,"legacy climate");
         legacy.setProperty("shapedHighlands","true");
-        require(!Geography.read(legacy,true,Geography.DEFAULT).smoothMountains(),first,"alpha.54 migration");
-        require(Geography.read(legacy,false,Geography.DEFAULT).smoothMountains(),first,"new world mountain default");
+        require(!Geography.read(legacy,true,HISTORICAL).smoothMountains(),first,"alpha.54 migration");
+        require(Geography.read(legacy,false,HISTORICAL).smoothMountains(),first,"new world mountain default");
         legacy.setProperty("smoothMountains","false");
-        require(!Geography.read(legacy,false,Geography.DEFAULT).smoothMountains(),first,"explicit mountain opt-out");
+        require(!Geography.read(legacy,false,HISTORICAL).smoothMountains(),first,"explicit mountain opt-out");
         legacy.setProperty("smoothMountains","true");
-        require(!Geography.read(legacy,true,Geography.DEFAULT).tallPeaks(),first,"alpha.55 migration");
-        require(Geography.read(legacy,false,Geography.DEFAULT).tallPeaks(),first,"new world peaks");
+        require(!Geography.read(legacy,true,HISTORICAL).tallPeaks(),first,"alpha.55 migration");
+        require(Geography.read(legacy,false,HISTORICAL).tallPeaks(),first,"new world peaks");
         double previous = -65;
         for (int y=-64; y<=1600; y++) {
             double altitude=PeakHeight.shape(y);
@@ -171,21 +173,21 @@ public final class ReliefZonesCheck {
         }
         require(PeakHeight.shape(950)>1400,first,"summit height");
         legacy.setProperty("tallPeaks","true");
-        require(!Geography.read(legacy,true,Geography.DEFAULT).openValleys(),first,"alpha.56 migration");
-        require(Geography.read(legacy,false,Geography.DEFAULT).openValleys(),first,"new world valleys");
+        require(!Geography.read(legacy,true,HISTORICAL).openValleys(),first,"alpha.56 migration");
+        require(Geography.read(legacy,false,HISTORICAL).openValleys(),first,"new world valleys");
         legacy.setProperty("openValleys","true");
-        var prior=Geography.read(legacy,true,Geography.DEFAULT);
+        var prior=Geography.read(legacy,true,HISTORICAL);
         require(!prior.canyonValleys() && prior.openValleys(),first,"alpha.57 migration");
-        var oldValley=Planet.create(0,prior,TerrainOptions.DEFAULT).zones().section(10079,-2094);
-        var gorge=Planet.create(0,previous(),TerrainOptions.DEFAULT).zones().section(10079,-2094);
+        var oldValley=Planet.create(0,prior,TerrainOptions.LEGACY).zones().section(10079,-2094);
+        var gorge=Planet.create(0,previous(),TerrainOptions.LEGACY).zones().section(10079,-2094);
         require(oldValley.rise()-gorge.rise()>45,0,"head incision");
         require(RiftProfile.wall(0)==0 && RiftProfile.wall(1)==1,0,"rim continuity");
         for(int i=1;i<=100;i++)require(RiftProfile.wall(i*.01)>=RiftProfile.wall((i-1)*.01),0,"wall");
         legacy.setProperty("canyonValleys","true");
-        require(!Geography.read(legacy,true,Geography.DEFAULT).alpineRelief(),first,"alpha.58 migration");
+        require(!Geography.read(legacy,true,HISTORICAL).alpineRelief(),first,"alpha.58 migration");
         legacy.setProperty("alpineRelief","true");
-        require(!Geography.read(legacy,true,Geography.DEFAULT).detailedSlopes(),first,"alpha.59 migration");
-        require(Geography.read(legacy,false,Geography.DEFAULT).detailedSlopes(),first,"new slopes");
+        require(!Geography.read(legacy,true,HISTORICAL).detailedSlopes(),first,"alpha.59 migration");
+        require(Geography.read(legacy,false,HISTORICAL).detailedSlopes(),first,"new slopes");
         for(double table:new double[]{0,.25,.5,.75,1}) {
             double last=-65;
             for(int y=-64;y<=1600;y++) {
@@ -199,9 +201,9 @@ public final class ReliefZonesCheck {
         var saved=new Properties();
         Geography.DEFAULT.write(saved);
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");
-        require(Geography.read(legacy,false,Geography.DEFAULT).reliefZones(),first,"old global config");
+        require(Geography.read(legacy,false,HISTORICAL).reliefZones(),first,"old global config");
         var t=TerrainOptions.DEFAULT;
-        var large=new TerrainOptions(new TerrainOptions.Band(1,2),t.grassland(),t.mountain(),t.ocean(),t.rift());
+        var large=new TerrainOptions(new TerrainOptions.Band(1,2),t.grassland(),t.mountain(),t.ocean(),t.rift(),t.transition());
         var normal=Planet.create(first,Geography.DEFAULT,t).zones().centers();
         var wider=Planet.create(first,Geography.DEFAULT,large).zones().centers();
         require(!normal.isEmpty() && normal.size()==wider.size(),first,"resizing changes count");
@@ -210,7 +212,7 @@ public final class ReliefZonesCheck {
             require(a.x()==b.x() && a.z()==b.z() && a.target()<b.target(),first,"plateau size");
         }
         var none=new TerrainOptions.Band(0,1);
-        var flat=new TerrainOptions(none,t.grassland(),none,t.ocean(),t.rift());
+        var flat=new TerrainOptions(none,t.grassland(),none,t.ocean(),t.rift(),t.transition());
         var off=Planet.create(first,Geography.DEFAULT,flat);
         require(off.zones().centers().isEmpty(),first,"plateau off");
         require(off.lift(0,0,0)<30,first,"mountains off");

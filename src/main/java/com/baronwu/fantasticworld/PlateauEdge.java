@@ -5,11 +5,12 @@ import static com.baronwu.fantasticworld.ReliefZones.*;
 import static com.baronwu.fantasticworld.PeakHeight.fade;
 
 /** 先规划台面，再按距边缘的实际格数安排外坡、草地、山麓与主脊。 */
+// alpha.69: 读取 plateauTransition，把台面到平原的坡面水平长度按倍率拉长；1× 时与旧版逐格一致。
 final class PlateauEdge {
     private final EarthLayout earth;
     private final int pole;
     private final boolean chains, asymmetric;
-    private final double cell, scale, width;
+    private final double cell, scale, width, transition;
     private final float[] inset=new float[N], style=new float[N], setback=new float[N];
     private final boolean[] mainland=new boolean[N];
 
@@ -22,7 +23,8 @@ final class PlateauEdge {
         // 小世界同比缩小；大世界不把草原放大到几万格。
         scale=Math.min(1,cell/1000);
         width=(chains?1810:1350)*Math.pow(options.mountain().size(),.31);
-        Arrays.fill(inset,-12);
+        transition=options.transition();
+        Arrays.fill(inset,(float)(-12*transition));
     }
 
     void continent(int[] cells,int count,int center,long seed) {
@@ -41,15 +43,18 @@ final class PlateauEdge {
     // 在成本等值线穿过网格边时记录交点。局部求最近距离，跨换日线取模。
     // 建图后每列只插值，避免把大陆面积、海岸阻力误当作平地距离。
     void finish(float[] cost,boolean[] land) {
+        // alpha.69: 搜索半径与距离上限随过渡倍率扩张，拉长后的坡尾仍能平滑收束到零。
+        int reach=(int)Math.ceil(10*transition);
+        double cap=12*transition;
         double[] squared=new double[N];
-        Arrays.fill(squared,144);
+        Arrays.fill(squared,cap*cap);
         for(int i=0;i<N;i++) for(int k=0;k<=2;k+=2) {
             int j=neighbor(i,k);
             if(j<0 || (cost[i]<=1)==(cost[j]<=1))continue;
             double t=(1.-cost[i])/(cost[j]-cost[i]);
             double x=i%W+(k==0?t:0), z=i/W+(k==2?t:0);
-            for(int b=Math.max(0,i/W-10);b<=Math.min(H-1,i/W+11);b++)
-                for(int a=i%W-10;a<=i%W+11;a++) {
+            for(int b=Math.max(0,i/W-reach);b<=Math.min(H-1,i/W+reach+1);b++)
+                for(int a=i%W-reach;a<=i%W+reach+1;a++) {
                     int p=b*W+Math.floorMod(a,W);
                     squared[p]=Math.min(squared[p],(x-a)*(x-a)+(z-b)*(z-b));
                 }
@@ -67,7 +72,7 @@ final class PlateauEdge {
 
     double inside(int x,int z) {
         double d=grid(inset,x,z,pole)*cell/scale;
-        if (d < -8000 || d>11000) return d;
+        if (d < -8000*transition || d>11000) return d;
         return d+182*noise(x,z,64,220)+61*noise(x,z,160,221);
     }
 
@@ -77,11 +82,12 @@ final class PlateauEdge {
 
     Zone zone(int x,int z,double side,double fjord) {
         double d=inside(x,z);
-        if (d<=-6900) return new Zone(0,0,fjord);
+        if (d<=-6900*transition) return new Zone(0,0,fjord);
         if(asymmetric) {
             // 朝赤道的一侧是近山前缘，背侧留给台面和长缓坡。坡脚、山麓、峰脊共用同一法线。
             double front=fade(side+.13*noise(x,z,37,233),-.14,.55);
-            double ramp=6800-5310*front;
+            // alpha.69: 坡面水平长度乘过渡倍率，同样的高差摊到更长的距离上。
+            double ramp=(6800-5310*front)*transition;
             double table=fade(d,-ramp,0);
             if(front<=0 || d< -ramp*.56 || d>6800)return new Zone(table,0,fjord);
             double tilt=noise(x,z,82,234);
@@ -94,12 +100,14 @@ final class PlateauEdge {
             return new Zone(table,front*Math.max(main*saddle,spur*branches)*(1-fade(d,5200,6800)),fjord);
         }
         // 低地自然起伏至约 Y200，余下五千格缓升到台面。两端保留小坡度。
+        // alpha.69: 旧式宽高原的缓升段同样按过渡倍率拉长。
         double plateau=1;
-        if (d< -5000) {
-            double t=(d+6900)/1900;
+        double rise=5000*transition, skirt=1900*transition;
+        if (d< -rise) {
+            double t=(d+rise+skirt)/skirt;
             plateau=.30*t*t*(2.42-1.42*t);
         } else if(d<0) {
-            double t=(d+5000)/5000;
+            double t=(d+rise)/rise;
             plateau=.30+.70*t*(.65+t*(1.70-1.35*t));
         }
         if(d<1000 || d>10600) return new Zone(plateau,0,fjord);

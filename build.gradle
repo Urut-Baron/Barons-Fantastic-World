@@ -2,7 +2,7 @@ plugins {
     id 'java'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '1.21.1-0.2.0-alpha.68'
+version = '1.21.1-0.2.0-alpha.69'
 group = 'com.baronwu.fantasticworld'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
@@ -31,7 +31,8 @@ tasks.named('test') { failOnNoDiscoveredTests = false }
 ['EarthLayoutCheck', 'GlobeViewCheck', 'ReliefZonesCheck', 'PlateauEdgeCheck', 'SlopeCoverCheck', 'HangingValleyCheck', 'CliffDetailCheck', 'RavineCheck'].each { checkName ->
     def probe = tasks.register("run${checkName}", JavaExec) {
         dependsOn testClasses
-        classpath = sourceSets.test.runtimeClasspath
+        // 场景检查引用 Minecraft 运行时类；test 配置只有 TerraBlender，补上主运行时类路径。
+        classpath = sourceSets.test.runtimeClasspath + sourceSets.main.runtimeClasspath
         mainClass = "com.baronwu.fantasticworld.${checkName}"
         if (checkName == 'EarthLayoutCheck') args '-5137922922640890445'
     }

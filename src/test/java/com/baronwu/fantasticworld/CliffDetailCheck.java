@@ -74,17 +74,27 @@ public final class CliffDetailCheck {
     }
 
     public static void main(String[] args) {
-        int total=0,blades=0,points=0;
+        int total=0,blades=0,points=0,worlds=0,lakes=0;
         for(int i=0;i<32;i++) {
             long seed=i==1?667:i==2?1162177667426015554L:i;
-            var sites=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT).valleys();
+            var planet=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
+            var sites=planet.valleys();
+            if(!sites.isEmpty())worlds++;
             for(var site:sites) {
                 total++;
+                if(site.lake())lakes++;
+                // alpha.69: 新默认（极距 32000、高原 0.6×、过渡 1.5×）下复核 fronts 选址保证。
+                check(planet.zones().zone(site.x(),site.z()).range()>.35,"ridge "+seed);
+                int tx=site.x(site.length(),0),tz=site.z(site.length(),0);
+                check(planet.earth().margin(tx,tz)>=.017,"outlet land "+seed);
+                check(Ravine.at(planet.zones().routes(),tx,tz)==null,"outlet ravine "+seed);
+                check(CliffProfile.at(site,site.x(site.length()+310,0),site.z(site.length()+310,0))==null,"end "+seed);
                 blades+=spires(site);
                 points+=floating(site);
             }
         }
         check(total>0,"no sites");
-        System.out.printf("sites=%d blades=%d connected shelf columns=%d%n",total,blades,points);
+        check(worlds>=12,"alpha.69 distribution worlds="+worlds);
+        System.out.printf("sites=%d blades=%d connected shelf columns=%d worlds=%d/32 lakes=%d%n",total,blades,points,worlds,lakes);
     }
 }

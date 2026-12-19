@@ -52,7 +52,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
         AtlasSettings defaults = server.isDedicatedServer() ? preview() : forSeed(server.getWorldData().worldGenOptions().seed());
         choice=null;
         if (server.getWorldData().overworldData().isInitialized())
-            defaults = new AtlasSettings(1, Geography.LEGACY, false, false, 1, false, false, null,false,TerrainOptions.DEFAULT,null,false);
+            defaults = new AtlasSettings(1, Geography.LEGACY, false, false, 1, false, false, null,false,TerrainOptions.LEGACY,null,false);
         var stored = readOrCreate(world.resolve("serverconfig").resolve(FILE), defaults, true);
         active = stored.layout(server.getWorldData().worldGenOptions().seed(),stored.terrain());
     }
@@ -75,7 +75,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
                 Path tmp = Files.createTempFile(path.getParent(), "bfw-", ".tmp");
                 try {
                     try (var out = Files.newOutputStream(tmp)) {
-                        p.store(out,"biomeSize/continentSize: 0.25..8; islandFrequency: 0..4; equatorToPoleBlocks: 1000..1000000");
+                        p.store(out,"biomeSize/continentSize: 0.25..8; islandFrequency: 0..4; equatorToPoleBlocks: 1000..1000000; plateauTransition: 0.5..4");
                     }
                     Files.move(tmp, path);
                 } finally { Files.deleteIfExists(tmp); }
@@ -90,7 +90,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
                     // 已生成世界的旧配置沿用循环纬度，避免新旧区块交界突然变成冻洋。
                     Boolean.parseBoolean(p.getProperty("fixedPoles",world ? "false" : "true")),null,
                     Boolean.parseBoolean(p.getProperty("planetLayout",world ? "false" : "true")),
-                    TerrainOptions.read(p),null,Boolean.parseBoolean(p.getProperty("globeTravel","false")));
+                    TerrainOptions.read(p,world),null,Boolean.parseBoolean(p.getProperty("globeTravel","false")));
         } catch (IOException | IllegalArgumentException ex) {
             throw new IllegalStateException("Cannot read atlas settings: " + path, ex);
         }
