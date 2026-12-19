@@ -4,6 +4,26 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 
 /** 以地势决定积雪余量，压实冰只在高处深雪槽内出现。 */
 record SnowDrift(double reserve,int depth,int iceStart,boolean blue) {
+    // alpha.72 雪线按地区温度和坡向起伏，背风雪舌能越过林线。保留突出岩脊的层理。
+    // 在陡坡上累计到足够厚才覆盖，避免整片岩壁刷白。积雪深度有界，下面仍由 MountainBeds 定岩性。
+    static SnowDrift snowfield(int y,double slope,double hollow,double shade,double chute,
+                              double warmth,double wind,double grain,double rib) {
+        double lee=Math.clamp(.55*shade+.32*hollow-.34*rib,-1,1);
+        double wall=fade(slope,1.25,3.54);
+        double scour=wall*(115+238*fade(rib,-.14,.75))*(1-.72*chute);
+        // 峰顶迎风的岩肋仍会失雪，保留局部深色断面。背风的凹沟与平顶不受影响。
+        double crest=fade(y,948,1090)*fade(slope,.97,2.13)*fade(rib-.36*shade,.19,.72);
+        scour+=crest*485*(1-.86*chute);
+        double line=734+48*warmth-65*wind-15*grain-65*lee-92*chute;
+        double reserve=y-Math.max(656,line+scour-24*hollow);
+        if(reserve<=0)return new SnowDrift(reserve,0,0,false);
+        double snowpack=fade(reserve,0,158);
+        int depth=2+(int)Math.round(snowpack*(6+6*chute+3*Math.max(0,lee))*(1-.67*wall));
+        // 冰保留在深槽雪层之下，远处以连续的积雪面为主。
+        int ice=chute+.24*lee>.76 && depth>=8 ? (depth+1)/2 : depth;
+        return new SnowDrift(reserve,depth,ice,chute>.88 && y>1000);
+    }
+
     static SnowDrift sample(int y,double slope,double hollow,double shade,double chute,
                             double warmth,double wind,double grain,double rib) {
         return sample(y,slope,hollow,shade,chute,warmth,wind,grain,rib,684);

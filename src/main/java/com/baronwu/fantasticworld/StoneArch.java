@@ -55,7 +55,7 @@ final class StoneArch {
         return List.copyOf(selected);
     }
 
-    static ReliefZones.Zone zone(Site s,int x,int z,ReliefZones.Zone old,double size) {
+    static ReliefZones.Zone zone(Site s,int x,int z,ReliefZones.Zone old,double size,boolean snowy) {
         double u=s.along(x,z), v=s.across(x,z);
         double area=fade(u,-1540,-1090)*(1-fade(u,1360,1740))*(1-fade(Math.abs(v),770,1290));
         double rim=94*s.noise(u/332,v/268,904);
@@ -63,6 +63,8 @@ final class StoneArch {
         double plateau=old.plateau()+area*(table-old.plateau());
         double axis=-273+121*s.noise(0,v/374,905)+63*s.noise(0,v/142,906);
         double width=Math.clamp(665*Math.pow(size,.26),460,795);
+        // 高原一侧把雪坡横向展开五分之一，崖唇方向保留原本的坡宽和晶体锚点。
+        if(snowy)width*=1+.21*fade(axis-u,0,255);
         double peak=1-fade(Math.abs(u-axis),53,width);
         double pass=.79+.21*fade(s.noise(u/271,v/179,907),-.76,.11);
         double range=peak*pass*fade(v,-1160,-535)*(1-fade(v,180,498));

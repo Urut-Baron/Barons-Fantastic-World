@@ -142,7 +142,9 @@ final class MountainSurface {
         if (broad && zones.alpineChains() && profile.range()>.06 && fjord<.1 && Math.abs(z)<.74*planet.pole()) {
             double strength=fade(profile.range(),.06,.46)*(1-floorMix)*(1-fade(fjord,0,.1))
                     *(1-fade(Math.abs((double)z)/planet.pole(),.69,.74))*fade(rise,295,455);
-            folds+=strength*(6-25*AlpineRidges.chute(seed,x,z));
+            // 雪坡以宽面为主，避免把细沟放大成遍布山顶的锯齿。
+            if(zones.snowy())folds*=1-.48*strength;
+            folds+=strength*(zones.snowy()?.50:1)*(6-25*AlpineRidges.chute(seed,x,z));
             if (zones.alpineFlanks()) {
                 double bench=zones.trail(x,z)*fade(profile.range(),.06,.17)*(1-fade(profile.range(),.46,.72));
                 folds*=1-.68*bench;
@@ -167,7 +169,11 @@ final class MountainSurface {
         shore=Math.max(shore,floorMix);
         if (active.geography().tallPeaks())
             height = alpine ? PeakHeight.balanced(height,plateau) : PeakHeight.shape(height);
-        if (detailed) height+=FaceNoise.relief(seed,x,height,z,Math.hypot(gx,gz),floorMix);
+        if (detailed) {
+            double details=FaceNoise.relief(seed,x,height,z,Math.hypot(gx,gz),floorMix);
+            if(broad && zones.snowy())details*=1-.56*fade(profile.range(),.07,.48);
+            height+=details;
+        }
         blend = Math.max(blend, shore * fade(raw, 0, FOOT));
         double keep = 1 - fade(rift, 0, .5);
         if(ravine!=null) {

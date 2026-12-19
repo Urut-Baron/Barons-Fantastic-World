@@ -20,11 +20,12 @@ final class ReliefZones {
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
-    private final boolean asymmetric, linked, curved;
+    private final boolean asymmetric, linked, curved, snowy;
     private final java.util.List<HangingValleys.Site> mountainSites;
     java.util.List<HangingValleys.Site> mountainSites() {return mountainSites;}
     boolean linked() {return linked;}
     boolean curved() {return curved;}
+    boolean snowy() {return snowy;}
     private final java.util.List<Ravine.Route> routes;
     java.util.List<Ravine.Route> routes() {return routes;}
     boolean asymmetric() {return asymmetric;}
@@ -43,6 +44,7 @@ final class ReliefZones {
         plateauPeaks=geo.peaks();
         boolean fronts=alpineFlanks && geo.canyonValleys() && geo.openValleys();
         curved=fronts && geo.curvedFoothills();
+        snowy=curved && geo.snowyRanges();
         linked=curved || (fronts && geo.archedCliffs());
         asymmetric=linked || (fronts && geo.deepRavines());
         edge=geo.broad()?new PlateauEdge(earth,pole,options,alpineChains,asymmetric):null;
@@ -282,7 +284,7 @@ final class ReliefZones {
             var q=edge.zone(x,z,grid(equatorSide,x,z),fjord,linked);
             if(!linked)return q;
             var site=HangingValleys.at(mountainSites,x,z);
-            return site==null ? q : StoneArch.zone(site,x,z,q,options.mountain().size());
+            return site==null ? q : StoneArch.zone(site,x,z,q,options.mountain().size(),snowy);
         }
         double d=grid(distance,x,z);
         if(d>=1.75)return new Zone(0,0,fjord);
@@ -401,9 +403,12 @@ final class ReliefZones {
             if(plateauPeaks && zone.fjord<.15 && lat<.74) {
                 double fadeIn=(1-PeakHeight.fade(zone.fjord,0,.15))*(1-PeakHeight.fade(lat,.69,.74));
                 if (alpineChains) {
-                    double chain=AlpineRidges.relief(earth,pole,x,z,zone.range,p);
+                    double chain=snowy ? AlpineRidges.snowRange(seed,pole,x,z,zone.range,p)
+                            : AlpineRidges.relief(earth,pole,x,z,zone.range,p);
                     if (alpineFlanks && zone.range<.72) {
-                        chain=AlpineFlanks.relief(earth,pole,x,z,zone.range,chain);
+                        double shoulder=AlpineFlanks.relief(earth,pole,x,z,zone.range,chain);
+                        // 雪山下方留出连续的林地，保留部分旧支脊作为草甸间的分隔。
+                        chain=snowy ? chain+.42*(shoulder-chain) : shoulder;
                     }
                     ridge+=fadeIn*(intensity*chain-ridge);
                 } else {

@@ -22,6 +22,24 @@ final class AlpineRidges {
         return Math.max(0,mass*crest+rough*cut);
     }
 
+    // alpha.72 新山群已经远离换日线。按方块确定峰距，小世界也保留几百格宽的雪坡。
+    // 宽脊和侧脊在交点抬高，交点之间形成鞍部。只处理原有山带，不移动冰崖和台面。
+    static double snowRange(long seed,int pole,int x,int z,double r,double peak) {
+        // 以小世界为下限。极距变大时拉开峰距，大陆继续扩大也不让一条脊占满山带。
+        double scale=Math.clamp(.4+.6*pole/16000.,1,3.2);
+        double u=(.8*x+.6*z)/scale, v=(.8*z-.6*x)/scale;
+        double a=u+56*Planet.noise(u/341,v/244,seed^0x7200L);
+        double b=v+42*Planet.noise(u/227,v/319,seed^0x7201L);
+        double spine=Math.abs(Planet.noise(a/292,b/216,seed^0x7202L)
+                +.21*Planet.noise(b/97,a/158,seed^0x7203L));
+        double spur=Math.abs(Planet.noise((b+.54*a)/138,(a-.54*b)/254,seed^0x7204L));
+        double shoulder=Planet.noise(a/394,b/348,seed^0x7205L);
+        double mass=r+.17*(1-r)*fade(r,.29,.89);
+        double crest=536+53*peak+63*shoulder;
+        double cut=204*(.32-spine)+73*(.34-spur);
+        return Math.max(0,mass*crest+fade(r,.13,.74)*cut);
+    }
+
     // 复用同一个凹槽场来侵蚀岩床、引导积雪。两级沟槽在交点处汇合。
     static double chute(long seed,int x,int z) {
         double a=x+26*FaceNoise.field(seed^0xc254L,x,0,z,143,1)
