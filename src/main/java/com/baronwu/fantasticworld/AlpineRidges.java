@@ -43,11 +43,18 @@ final class AlpineRidges {
     // alpha.73 高度曲线压平了相邻的峰肩。仅在雪山上部沿斜交的岩脊收窄山顶，
     // 两脊交汇点保留原高，向山肩逐渐侵蚀。限制切深，避免出现第二条陡坎。
     static double summitCut(long seed,int x,int z,double y,double range) {
+        return summitCut(seed,x,z,y,range,false);
+    }
+
+    static double summitCut(long seed,int x,int z,double y,double range,boolean bands) {
         if(y<=920 || range<=.35)return 0;
         double a=.8*x+.6*z, b=.8*z-.6*x;
         double rib=Planet.noise(a/179,b/135,seed^0x7301L);
         double spur=Planet.noise((a+.6*b)/91,(b-.6*a)/154,seed^0x7302L);
-        double cut=68*Math.abs(rib+.24*spur)+22*Math.abs(spur);
+        double flank=Math.abs(rib+.24*spur);
+        double cut=68*flank+22*Math.abs(spur);
+        // alpha.74 脊线交点不动，宽峰肩多退让约半数剩余切深，避免相邻峰顶连成平桌。
+        if(bands)cut+=.51*(78-cut)*fade(flank,0,.46);
         return Math.min(78,cut)*fade(y,920,1200)*fade(range,.35,.80);
     }
 

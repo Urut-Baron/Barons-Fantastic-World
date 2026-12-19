@@ -13,6 +13,11 @@ record SnowDrift(double reserve,int depth,int iceStart,boolean blue) {
 
     static SnowDrift snowfield(int y,double slope,double hollow,double shade,double chute,
                               double warmth,double wind,double grain,double rib,boolean detail) {
+        return snowfield(y,slope,hollow,shade,chute,warmth,wind,grain,rib,detail,false);
+    }
+
+    static SnowDrift snowfield(int y,double slope,double hollow,double shade,double chute,
+                              double warmth,double wind,double grain,double rib,boolean detail,boolean bands) {
         double lee=Math.clamp(.55*shade+.32*hollow-.34*rib,-1,1);
         double wall=fade(slope,1.25,3.54);
         double scour=wall*(115+238*fade(rib,-.14,.75))*(1-.72*chute);
@@ -22,13 +27,24 @@ record SnowDrift(double reserve,int depth,int iceStart,boolean blue) {
         double line=734+48*warmth-65*wind-15*grain-65*lee-92*chute;
         if(detail) {
             // alpha.73 风蚀沿凸出的岩肋连成面，平顶、阴坡与深沟仍存雪。
-            double exposure=fade(rib-.47*shade-.21*hollow,-.11,.48)*(1-.91*chute);
-            double summit=fade(y,946,1120);
-            scour+=summit*fade(slope,.48,1.52)*exposure*482;
+            double face=rib-.47*shade-.21*hollow;
+            // alpha.74 山腰开始按风向和岩纹打散露岩，避免在同一高度出现一整圈岩带。
+            double exposure=bands ? fade(face-.84*grain-.36*wind,-.30,.32) : fade(face,-.11,.48);
+            exposure*=1-.91*chute;
+            double summit=bands ? fade(y,890,1050) : fade(y,946,1120);
+            double erosion=summit*fade(slope,.48,1.52)*exposure*(bands ? 540 : 482);
+            // alpha.74 同一面岩壁上的两种风蚀有重叠。凸脊仍能露岩，细槽里积雪穿过峰肩。
+            scour+=bands ? erosion*(1-.84*crest) : erosion;
             // 小凹槽内的雪能穿过成片裸岩，复用已有岩面噪声，不增加三维采样。
             scour*=1-.60*summit*fade(.45*grain+.36*hollow+.75*chute,.13,.47);
             // 让背风雪舌延伸到林线上方，向阳坡保留草甸，避免统一拉低整条雪线。
             line-=fade(lee+.63*chute,.06,.76)*68;
+            if(bands) {
+                double shelter=fade(.58*grain+.46*hollow+.6*chute,-.02,.37);
+                scour*=1-.58*shelter;
+                // 林线附近只让有遮蔽的沟谷进一步存雪，原有的草甸下界不变。
+                line-=58*shelter*(1-fade(y,780,945));
+            }
         }
         double reserve=y-Math.max(656,line+scour-24*hollow);
         if(reserve<=0)return new SnowDrift(reserve,0,0,false);

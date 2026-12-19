@@ -6,11 +6,11 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 record AlpineSoil(int depth, double temperature, SnowDrift snow) {
     static AlpineSoil sample(int y,double slope,double hollow,double shade,double chute,double trail,
                              double warmth,double wind,double grain,double rib) {
-        return sample(y,slope,hollow,shade,chute,trail,warmth,wind,grain,rib,false,false);
+        return sample(y,slope,hollow,shade,chute,trail,warmth,wind,grain,rib,false,false,false);
     }
 
     static AlpineSoil sample(int y,double slope,double hollow,double shade,double chute,double trail,
-                             double warmth,double wind,double grain,double rib,boolean snowy,boolean detail) {
+                             double warmth,double wind,double grain,double rib,boolean snowy,boolean detail,boolean bands) {
         double temp=warmth-.0029*(y-595)-.16*shade;
         double shoulder=Math.sqrt(trail)*(1-fade(slope,1.24,2.13));
         double stable=1-fade(slope,.34,1.65);
@@ -22,7 +22,7 @@ record AlpineSoil(int depth, double temperature, SnowDrift snow) {
         double gully=Math.max(chute,shoulder*.48*fade(y,836,962));
         double edge=684+fade(shoulder,.22,.88)*(196+48*warmth-34*shade+15*wind-41*chute);
         if(snowy) {
-            var snow=SnowDrift.snowfield(y,slope,hollow,shade,chute,warmth,wind,grain,rib,detail);
+            var snow=SnowDrift.snowfield(y,slope,hollow,shade,chute,warmth,wind,grain,rib,detail,bands);
             // 高处无雪的风蚀脊露出原岩，草甸不能沿旧山道一直爬到峰顶。
             return new AlpineSoil(y>768+35*wind+26*shoulder?0:depth,temp,snow);
         }
