@@ -20,7 +20,7 @@ record FrostSpire(long key, int tier, double u0, double v0, double height, doubl
     record Slice(int bottom,int top,double mid,double side,double half) {}
 
     static List<FrostSpire> plan(Site site,double cold) {
-        if(site.arched())return crystals(site,cold);
+        if(site.linked())return crystals(site,cold);
         var list=new ArrayList<FrostSpire>();
         for(int layer=0;layer<3;layer++) {
             if(cold<=(layer==2?-.31:.20))continue;
@@ -104,7 +104,7 @@ record FrostSpire(long key, int tier, double u0, double v0, double height, doubl
         double r=Math.max(1.22,radius*(1-t)*fade(t,0,.18));
         if(Math.abs(across)>r)return null;
         double side=Math.abs(across)/r;
-        if(c.site().arched()) {
+        if(c.site().linked()) {
             double mid=elevation(t);
             double half=Math.max(1.4,1.33*(r-.83*Math.abs(across)));
             return new Slice((int)Math.ceil(mid-half),(int)Math.floor(mid+half),mid,side,half);

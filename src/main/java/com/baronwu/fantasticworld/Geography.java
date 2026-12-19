@@ -10,10 +10,10 @@ import static com.baronwu.fantasticworld.AtlasSettings.number;
 record Geography(boolean earth, int pole, double continents, double size, double islands,
                  double islandSize, double chains, double chainSize,boolean sculpted,boolean reliefZones, boolean shapedHighlands,
                  boolean smoothMountains, boolean tallPeaks, boolean openValleys, boolean canyonValleys, boolean alpineRelief,
-                 boolean detailedSlopes, boolean broadPlateaus,boolean plateauPeaks,boolean alpineChains,boolean alpineFlanks,boolean hangingValleys,boolean deepRavines,boolean archedCliffs) {
+                 boolean detailedSlopes, boolean broadPlateaus,boolean plateauPeaks,boolean alpineChains,boolean alpineFlanks,boolean hangingValleys,boolean deepRavines,boolean archedCliffs,boolean curvedFoothills) {
     Geography(boolean earth,int pole,double continents,double size,double islands,
               double islandSize,double chains,double chainSize) {
-        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,false,earth);
+        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,false,false,earth);
     }
     // alpha.69: 默认极距减半，世界 128000×64000。海陆与气候按纬度比例同步收缩，旧存档沿用各自极距。
     static final Geography DEFAULT = new Geography(true,32000,1,1,1,1,1,1);
@@ -50,10 +50,12 @@ record Geography(boolean earth, int pole, double continents, double size, double
                 Boolean.parseBoolean(p.getProperty("alpineFlanks",world?"false":"true")),
                 Boolean.parseBoolean(p.getProperty("hangingValleys",world?"false":"true")),
                 Boolean.parseBoolean(p.getProperty("deepRavines","false")),
-                Boolean.parseBoolean(p.getProperty("archedCliffs",world?"false":"true")));
+                Boolean.parseBoolean(p.getProperty("archedCliffs","false")),
+                Boolean.parseBoolean(p.getProperty("curvedFoothills",world?"false":"true")));
     }
 
     void write(Properties p) {
+        p.setProperty("curvedFoothills",Boolean.toString(curvedFoothills));
         p.setProperty("archedCliffs",Boolean.toString(archedCliffs));
         p.setProperty("deepRavines",Boolean.toString(deepRavines));
         p.setProperty("hangingValleys",Boolean.toString(hangingValleys));

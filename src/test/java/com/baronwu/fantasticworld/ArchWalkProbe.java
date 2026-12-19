@@ -16,9 +16,9 @@ public final class ArchWalkProbe {
     private ArchWalkProbe() {}
 
     public static void run(ServerLevel level) {
-        var site=AtlasSettings.active.planet().zones().archSites().getFirst();
+        var site=AtlasSettings.active.planet().zones().mountainSites().getFirst();
         route(level,site,true);
-        route(level,site,false);
+        if(site.arched())route(level,site,false);
     }
 
     private static long key(int x,int z) {return ((long)x<<32) ^ Integer.toUnsignedLong(z);}
@@ -39,20 +39,22 @@ public final class ArchWalkProbe {
         var start=new HashSet<Long>();
         var finish=new HashSet<Long>();
         var pos=new BlockPos.MutableBlockPos();
-        int first=top?StoneArch.START:-155, last=top?StoneArch.END:155;
-        // 旋转后只按整格采样会漏掉部分对角列。在轴线两边取 11 格，允许绕开零星树木。
+        int first=site.curved()?MountainApron.START:top?StoneArch.START:-155;
+        int last=site.curved()?MountainApron.END:top?StoneArch.END:155;
+        // 旋转后只按整格采样会漏掉部分对角列。上坡两侧各取 11 格，到平地后允许沿岸绕过湿地。
         for(int step=first*3;step<=last*3;step++) {
             double i=step/3.;
-            double u=top?i:StoneArch.BEND, v=StoneArch.axis(site,u)+(top?0:i);
-            for(double j=-11;j<=11;j+=.5) {
+            double u=top?i:StoneArch.BEND, v=site.curved()?MountainApron.axis(site,u):StoneArch.axis(site,u)+(top?0:i);
+            int radius=site.curved() && u>770?36:11;
+            for(double j=-radius;j<=radius;j+=.5) {
                 int x=site.x(u+(top?0:j),v+(top?j:0)), z=site.z(u+(top?0:j),v+(top?j:0));
                 long k=key(x,z);
                 if(i<first+3)start.add(k);
                 if(i>last-3)finish.add(k);
                 if(ground.containsKey(k))continue;
                 var chunk=level.getChunk(x>>4,z>>4);
-                var col=StoneArch.column(site,site.along(x,z),site.across(x,z));
-                int guess=(int)Math.floor(top?col.surface():col.ground());
+                var profile=CliffProfile.at(site,x,z);
+                int guess=(int)Math.floor(top?profile.top(580):profile.arch().ground());
                 for(int y=guess+2;y>=guess-2;y--)if(canStand(level,chunk,pos,x,y,z)) {
                     ground.put(k,y);
                     break;
@@ -62,7 +64,7 @@ public final class ArchWalkProbe {
         var queue=new ArrayDeque<Long>();
         var steps=new HashMap<Long,Integer>();
         for(long k:start)if(ground.containsKey(k)) {queue.add(k);steps.put(k,0);}
-        String name=top?"ridge":"arch";
+        String name=site.curved()?"slope":top?"ridge":"arch";
         while(!queue.isEmpty()) {
             long k=queue.remove();
             if(finish.contains(k)) {

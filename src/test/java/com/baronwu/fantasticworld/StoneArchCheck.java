@@ -63,7 +63,7 @@ public final class StoneArchCheck {
     public static void main(String[] args) {
         var props=new Properties();
         check(!Geography.read(props,true,Geography.DEFAULT).archedCliffs(),"legacy save");
-        check(Geography.read(props,false,Geography.DEFAULT).archedCliffs(),"global migration");
+        check(Geography.read(props,false,Geography.DEFAULT).curvedFoothills(),"global migration");
         check(TerrainOptions.read(props,true).equals(TerrainOptions.LEGACY),"old defaults");
         check(TerrainOptions.read(props,false).equals(TerrainOptions.DEFAULT),"new defaults");
         var random=new SplittableRandom(482107);
@@ -71,6 +71,10 @@ public final class StoneArchCheck {
             int groups=0,worlds=0;
             for(int i=0;i<32;i++) {
                 var geo=new Geography(true,pole,1,1,1,1,1,1);
+                geo.write(props);
+                props.remove("curvedFoothills");
+                props.setProperty("archedCliffs","true");
+                geo=Geography.read(props,true,Geography.LEGACY);
                 var p=Planet.create(random.nextLong(),geo,TerrainOptions.DEFAULT);
                 check(p.zones().routes().isEmpty(),"ravine");
                 if(!p.valleys().isEmpty())worlds++;

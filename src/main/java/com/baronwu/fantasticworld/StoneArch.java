@@ -8,13 +8,14 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 
 /**
  * alpha.70 由 ReliefZones 一次选定台面、主脊、岩拱与平原，CliffProfile 按列求解。
+ * alpha.71 复用选址与山脊，只有旧布局再调用 column 构造石拱。
  * u 沿出山方向，v 横切山谷。保留台面纵深和两侧余量，不让过渡倍率淘汰冰崖。
  */
 final class StoneArch {
     private StoneArch() {}
     private record Choice(Site site,double score) {}
 
-    static List<Site> plan(ReliefZones zones,EarthLayout earth,int pole,long seed,IcecrownRift rift) {
+    static List<Site> plan(ReliefZones zones,EarthLayout earth,int pole,long seed,IcecrownRift rift,boolean curved) {
         var choices=new ArrayList<Choice>();
         var edge=zones.edge();
         int step=Math.clamp(pole/64,145,760);
@@ -29,7 +30,7 @@ final class StoneArch {
             for(int turn=-2;turn<=2;turn++) {
                 double angle=normal+.38*turn;
                 var site=new Site(key,x,z,Math.cos(angle),Math.sin(angle),1380,207+19*Planet.point(5,7,key),
-                        Planet.point(3,7,key)>.36,true,true);
+                        Planet.point(3,7,key)>.36,true,!curved,curved);
                 // 台面必须有实际纵深。前方只要求地势向外降低，不再用坡长决定能否放置断崖。
                 double back=edge.inside(site.x(-950,0),site.z(-950,0));
                 double plain=edge.inside(site.x(1330,0),site.z(1330,0));

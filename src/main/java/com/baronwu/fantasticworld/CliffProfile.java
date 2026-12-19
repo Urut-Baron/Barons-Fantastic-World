@@ -8,10 +8,13 @@ import com.baronwu.fantasticworld.HangingValleys.Site;
  * 洞口和岩檐只从最高面下方向内掏，地球仪仍能二分查找最高面。
  */
 record CliffProfile(Site site,double u,double v,double front,double side,double weight,
-                    double floor,double shore,double lip,double groove,double bridge,Ravine.Gallery gallery,StoneArch.Column arch) {
-    double blend(){return arch==null?weight:Math.max(weight,arch.weight());}
+                    double floor,double shore,double lip,double groove,double bridge,Ravine.Gallery gallery,StoneArch.Column arch,MountainApron slope) {
+    double blend(){
+        if(slope!=null)return slope.influence();
+        return arch==null?weight:Math.max(weight,arch.weight());
+    }
     static final int LAKE_DEPTH=53;
-    int waterline() {return (int)Math.round(site.bed()+78);}
+    int waterline() {return site.curved()?MountainApron.LAKE:(int)Math.round(site.bed()+78);}
     // 地图在装饰前采样。湖床低于水线才标水，岩檐上方仍按陆地处理。
     static int waterTop(int x,int z,int ground) {
         var planet=AtlasSettings.active.planet();
@@ -26,6 +29,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
 
     static CliffProfile at(Site s,int x,int z) {
         double u=s.along(x,z), v=s.across(x,z);
+        if(s.curved())return MountainApron.profile(s,u,v);
         double t=fade(u,0,s.length());
         // 支谷往外舒展，在接入旧谷前收回扰动，避免两条谷线错位。
         double curve=fade(u,100,820)*(1-fade(t,.54,1));
@@ -96,7 +100,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         }
         // 崖底的护坡在中央让出内凹洞厅，坡两侧保留通向洞口的台地。
         floor+=fade(-wall,20,150)*(82+33*g)*(1-.78*(1-fade(side,65,154)));
-        return new CliffProfile(s,u,v,front,side,weight,Math.max(s.escarpment()?69:85,floor),shore,lip,groove,bridge,gallery,arch);
+        return new CliffProfile(s,u,v,front,side,weight,Math.max(s.escarpment()?69:85,floor),shore,lip,groove,bridge,gallery,arch,null);
     }
 
     // 支谷源头的裂缝中心。在融水落点附近谷轴的横向摆幅很小。
@@ -118,6 +122,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
     }
 
     double top(double old) {
+        if(slope!=null)return slope.top(this,old);
         // 向外最后十余格是悬崖。山背与两翼保留原山峰，岩唇下方才容许额外的空气段。
         double cap=lip+10*groove+(old-lip)*fade(-wall(),0,268);
         // 在崖尖直接切到谷床，防止把薄薄的顶板沿崖口向下拉成悬浮碎片。

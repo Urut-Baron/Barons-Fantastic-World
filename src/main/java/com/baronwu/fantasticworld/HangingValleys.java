@@ -11,9 +11,10 @@ final class HangingValleys {
     private HangingValleys() {}
     record End(int x,int z,double depth,double rise) {}
     record Candidate(int x,int z,End end,double score) {}
-    record Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment,boolean arched) {
+    record Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment,boolean arched,boolean curved) {
+        boolean linked(){return arched || curved;}
         Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment) {
-            this(seed,x,z,dx,dz,length,bed,lake,escarpment,false);
+            this(seed,x,z,dx,dz,length,bed,lake,escarpment,false,false);
         }
         int x(double u,double v) {return x+(int)Math.round(u*dx-v*dz);}
         int z(double u,double v) {return z+(int)Math.round(u*dz+v*dx);}
@@ -139,7 +140,7 @@ final class HangingValleys {
             var s=sites.get(i);
             if(Math.abs(x-s.x)>s.length+1200 || Math.abs(z-s.z)>s.length+1200)continue;
             double u=s.along(x,z);
-            if(s.arched) {
+            if(s.linked()) {
                 if(u>=-1550 && u<1750 && Math.abs(s.across(x,z))<1300)return s;
             } else if(u>=-600&&u<s.length+320&&Math.abs(s.across(x,z))<1000)return s;
         }

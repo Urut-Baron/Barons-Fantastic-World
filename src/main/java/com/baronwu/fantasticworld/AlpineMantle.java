@@ -15,7 +15,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                   double slope,double hollow,double crown,boolean dust,boolean detailed,boolean planted) {
         int foot=Math.min(Math.min(heights[k-1],heights[k+1]),Math.min(heights[k-side],heights[k+side]));
         var zones=planet.zones();
-        int face=Math.clamp(y-foot,0,zones!=null && zones.arched()?Math.max(64,y-90):64);
+        int face=Math.clamp(y-foot,0,zones!=null && zones.linked()?Math.max(64,y-90):64);
         boolean flank=zones!=null && zones.alpineFlanks() && crown==0 && y>=495
                 && Math.abs((double)z)<.74*planet.pole() && zones.fjord(x,z)<.10
                 && (y>=674 || zones.zone(x,z).range()>.008) && zones.section(x,z).weight()<.1;
@@ -121,7 +121,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
     private boolean exposed(BlockPos.MutableBlockPos pos,int x,int y,int z,int face,double slope,
                             double basin,double rockLine,double snow,double channel,boolean dust,boolean planted,SnowDrift deposit) {
         long seed=planet.seed();
-        var beds=planet.zones()!=null && planet.zones().arched() && planet.zones().fjord(x,z)<.1
+        var beds=planet.zones()!=null && planet.zones().linked() && planet.zones().fjord(x,z)<.1
                 ? MountainBeds.column(seed,x,z) : null;
         int soilDepth=snow>0 ? 0 : SlopeCover.soilDepth(seed,x,y,z,slope,rockLine);
         if (soilDepth<0) return false;
@@ -186,7 +186,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             int h=y-d;
             var old=world.getBlockState(pos.set(x,h,z));
             if (!AlpineSurface.mountainMaterial(old)) {
-                if(planet.zones().arched() && d>0 && d<face && !old.isAir())continue;
+                if(planet.zones().linked() && d>0 && d<face && !old.isAir())continue;
                 break;
             }
             Block next;

@@ -14,6 +14,7 @@ public final class RavineCheck {
         var props=new Properties();
         new Geography(true,pole,1,1,1,1,1,1).write(props);
         props.remove("archedCliffs");
+        props.remove("curvedFoothills");
         props.setProperty("deepRavines","true");
         return Geography.read(props,true,Geography.LEGACY);
     }
@@ -51,7 +52,7 @@ public final class RavineCheck {
         Geography.DEFAULT.write(properties);
         properties.remove("deepRavines");
         require(!Geography.read(properties,true,Geography.DEFAULT).deepRavines(),"old save");
-        require(Geography.read(properties,false,Geography.DEFAULT).archedCliffs(),"existing global config");
+        require(Geography.read(properties,false,Geography.DEFAULT).curvedFoothills(),"existing global config");
         var random=new SplittableRandom(19887);
         // alpha.69: 历史极距钉住旧地形默认；32000 用新默认（高原 0.6×、过渡 1.5×）检验。
         for(int pole:new int[]{16000,64000,32000}) {

@@ -20,10 +20,11 @@ final class ReliefZones {
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
-    private final boolean asymmetric, arched;
-    private final java.util.List<HangingValleys.Site> archSites;
-    java.util.List<HangingValleys.Site> archSites() {return archSites;}
-    boolean arched() {return arched;}
+    private final boolean asymmetric, linked, curved;
+    private final java.util.List<HangingValleys.Site> mountainSites;
+    java.util.List<HangingValleys.Site> mountainSites() {return mountainSites;}
+    boolean linked() {return linked;}
+    boolean curved() {return curved;}
     private final java.util.List<Ravine.Route> routes;
     java.util.List<Ravine.Route> routes() {return routes;}
     boolean asymmetric() {return asymmetric;}
@@ -41,8 +42,9 @@ final class ReliefZones {
         alpineChains=geo.chainsEnabled();
         plateauPeaks=geo.peaks();
         boolean fronts=alpineFlanks && geo.canyonValleys() && geo.openValleys();
-        arched=fronts && geo.archedCliffs();
-        asymmetric=arched || (fronts && geo.deepRavines());
+        curved=fronts && geo.curvedFoothills();
+        linked=curved || (fronts && geo.archedCliffs());
+        asymmetric=linked || (fronts && geo.deepRavines());
         edge=geo.broad()?new PlateauEdge(earth,pole,options,alpineChains,asymmetric):null;
         shaped=geo.shapedHighlands();
         openValleys=shaped && geo.openValleys() && options.plateau().weight()>0;
@@ -91,7 +93,7 @@ final class ReliefZones {
                 }
             }
         } else Arrays.fill(coast,10);
-        if(options.plateau().weight()==0){drainage=null;archSites=java.util.List.of();routes=java.util.List.of();return;}
+        if(options.plateau().weight()==0){drainage=null;mountainSites=java.util.List.of();routes=java.util.List.of();return;}
         var costs=new double[N];
         Arrays.fill(costs,Double.POSITIVE_INFINITY);
         for(int i=0;i<N;i++) if(land[i] && !seen[i]) {
@@ -99,9 +101,9 @@ final class ReliefZones {
             if(count>=MIN_CELLS) place(queue,count,depth,costs);
         }
         if(edge!=null) edge.finish(distance,land);
-        archSites=arched && geo.hangingValleys() && options.mountain().weight()>0 && options.plateau().weight()>0
-                ? StoneArch.plan(this,earth,pole,seed,rift(IcecrownRift.place(seed,1),scale)) : java.util.List.of();
-        routes=asymmetric && !arched ? Ravine.plan(this,earth,pole,seed) : java.util.List.of();
+        mountainSites=linked && geo.hangingValleys() && options.mountain().weight()>0 && options.plateau().weight()>0
+                ? StoneArch.plan(this,earth,pole,seed,rift(IcecrownRift.place(seed,1),scale),curved) : java.util.List.of();
+        routes=asymmetric && !linked ? Ravine.plan(this,earth,pole,seed) : java.util.List.of();
         if(!asymmetric && shaped && !centers.isEmpty()) {
             double[] surface=new double[N];
             for(int i=0;i<N;i++)if(land[i]) {
@@ -277,9 +279,9 @@ final class ReliefZones {
     Zone zone(int x,int z) {
         double fjord=fjord(x,z);
         if(edge!=null) {
-            var q=edge.zone(x,z,grid(equatorSide,x,z),fjord,arched);
-            if(!arched)return q;
-            var site=HangingValleys.at(archSites,x,z);
+            var q=edge.zone(x,z,grid(equatorSide,x,z),fjord,linked);
+            if(!linked)return q;
+            var site=HangingValleys.at(mountainSites,x,z);
             return site==null ? q : StoneArch.zone(site,x,z,q,options.mountain().size());
         }
         double d=grid(distance,x,z);

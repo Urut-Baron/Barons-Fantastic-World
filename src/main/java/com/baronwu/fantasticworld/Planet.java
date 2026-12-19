@@ -19,8 +19,8 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
         var base=new Planet(seed,pole,options,random.nextBoolean(),width,length,random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
                 layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null,zones,java.util.List.of());
         if(zones==null || !geo.hangingValleys() || !geo.flanksEnabled() || !geo.openValleys() || !geo.canyonValleys()
-                || (!zones.arched() && options.mountain().weight()<.5) || options.plateau().weight()==0)return base;
-        var sites=zones.arched() ? zones.archSites() : HangingValleys.plan(zones,layout,pole,seed,base.rift());
+                || (!zones.linked() && options.mountain().weight()<.5) || options.plateau().weight()==0)return base;
+        var sites=zones.linked() ? zones.mountainSites() : HangingValleys.plan(zones,layout,pole,seed,base.rift());
         return new Planet(seed,pole,options,base.north,base.halfWidth,base.halfLength,base.southAngle,
                 base.northAngle,layout,base.marine,base.zones,sites);
     }
