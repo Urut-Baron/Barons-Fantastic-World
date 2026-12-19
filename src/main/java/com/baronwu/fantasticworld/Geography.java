@@ -10,10 +10,10 @@ import static com.baronwu.fantasticworld.AtlasSettings.number;
 record Geography(boolean earth, int pole, double continents, double size, double islands,
                  double islandSize, double chains, double chainSize,boolean sculpted,boolean reliefZones, boolean shapedHighlands,
                  boolean smoothMountains, boolean tallPeaks, boolean openValleys, boolean canyonValleys, boolean alpineRelief,
-                 boolean detailedSlopes, boolean broadPlateaus,boolean plateauPeaks,boolean alpineChains,boolean alpineFlanks,boolean hangingValleys,boolean deepRavines,boolean archedCliffs,boolean curvedFoothills,boolean snowyRanges) {
+                 boolean detailedSlopes, boolean broadPlateaus,boolean plateauPeaks,boolean alpineChains,boolean alpineFlanks,boolean hangingValleys,boolean deepRavines,boolean archedCliffs,boolean curvedFoothills,boolean snowyRanges,boolean snowcapDetail) {
     Geography(boolean earth,int pole,double continents,double size,double islands,
               double islandSize,double chains,double chainSize) {
-        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,false,false,earth,earth);
+        this(earth,pole,continents,size,islands,islandSize,chains,chainSize,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,earth,false,false,earth,earth,earth);
     }
     // alpha.69: 默认极距减半，世界 128000×64000。海陆与气候按纬度比例同步收缩，旧存档沿用各自极距。
     static final Geography DEFAULT = new Geography(true,32000,1,1,1,1,1,1);
@@ -52,10 +52,12 @@ record Geography(boolean earth, int pole, double continents, double size, double
                 Boolean.parseBoolean(p.getProperty("deepRavines","false")),
                 Boolean.parseBoolean(p.getProperty("archedCliffs","false")),
                 Boolean.parseBoolean(p.getProperty("curvedFoothills",world?"false":"true")),
-                Boolean.parseBoolean(p.getProperty("snowyRanges",world?"false":"true")));
+                Boolean.parseBoolean(p.getProperty("snowyRanges",world?"false":"true")),
+                Boolean.parseBoolean(p.getProperty("snowcapDetail",world?"false":"true")));
     }
 
     void write(Properties p) {
+        p.setProperty("snowcapDetail",Boolean.toString(snowcapDetail));
         p.setProperty("snowyRanges",Boolean.toString(snowyRanges));
         p.setProperty("curvedFoothills",Boolean.toString(curvedFoothills));
         p.setProperty("archedCliffs",Boolean.toString(archedCliffs));

@@ -47,7 +47,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 double shade=(heights[k+6*side]-heights[k-6*side])/(12*Math.sqrt(1+slope*slope));
                 shade*=Math.tanh(-z/3500.);
                 var soil=AlpineSoil.sample(y,slope,basin,shade,AlpineRidges.chute(planet.seed(),x,z),
-                        zones.trail(x,z),warmth,wind,grain,rib,zones.snowy());
+                        zones.trail(x,z),warmth,wind,grain,rib,zones.snowy(),zones.snowcapDetail());
                 if (flora!=null && soil.depth()>0 && soil.snow().depth()==0)
                     flora.candidate(x,y,z,soil.temperature(),slope,soil.depth(),heights,k,side);
                 return flank(pos,x,y,z,face,slope,dust,planted,soil);

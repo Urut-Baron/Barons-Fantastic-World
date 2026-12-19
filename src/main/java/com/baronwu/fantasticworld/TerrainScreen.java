@@ -76,7 +76,8 @@ final class TerrainScreen extends Screen {
                 AtlasSettings.active.geography().detailedSlopes(),AtlasSettings.active.geography().broadPlateaus(),
                 AtlasSettings.active.geography().plateauPeaks(),AtlasSettings.active.geography().alpineChains(),
                 AtlasSettings.active.geography().alpineFlanks(),AtlasSettings.active.geography().hangingValleys(),AtlasSettings.active.geography().deepRavines(),AtlasSettings.active.geography().archedCliffs(),AtlasSettings.active.geography().curvedFoothills(),
-                AtlasSettings.active.geography().snowyRanges()):AtlasSettings.active.geography();
+                AtlasSettings.active.geography().snowyRanges(),
+                AtlasSettings.active.geography().snowcapDetail()):AtlasSettings.active.geography();
     }
     private int[] rows() { return global?GLOBAL:earth?LOCAL:OLD; }
     @Override protected void init() {

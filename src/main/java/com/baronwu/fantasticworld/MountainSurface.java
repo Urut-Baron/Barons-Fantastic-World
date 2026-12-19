@@ -173,6 +173,11 @@ final class MountainSurface {
             double details=FaceNoise.relief(seed,x,height,z,Math.hypot(gx,gz),floorMix);
             if(broad && zones.snowy())details*=1-.56*fade(profile.range(),.07,.48);
             height+=details;
+            // 高原背侧的雪峰从原有高度向下收，避开冰崖、弧坡与峡湾。
+            if(broad && zones.snowcapDetail() && height>920) {
+                double keep=(1-fade(fjord,0,.10))*(cliff==null ? 1 : 1-fade(cliff.blend(),0,.35));
+                height-=keep*AlpineRidges.summitCut(seed,x,z,height,profile.range());
+            }
         }
         blend = Math.max(blend, shore * fade(raw, 0, FOOT));
         double keep = 1 - fade(rift, 0, .5);

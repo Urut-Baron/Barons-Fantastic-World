@@ -8,6 +8,11 @@ record SnowDrift(double reserve,int depth,int iceStart,boolean blue) {
     // 在陡坡上累计到足够厚才覆盖，避免整片岩壁刷白。积雪深度有界，下面仍由 MountainBeds 定岩性。
     static SnowDrift snowfield(int y,double slope,double hollow,double shade,double chute,
                               double warmth,double wind,double grain,double rib) {
+        return snowfield(y,slope,hollow,shade,chute,warmth,wind,grain,rib,false);
+    }
+
+    static SnowDrift snowfield(int y,double slope,double hollow,double shade,double chute,
+                              double warmth,double wind,double grain,double rib,boolean detail) {
         double lee=Math.clamp(.55*shade+.32*hollow-.34*rib,-1,1);
         double wall=fade(slope,1.25,3.54);
         double scour=wall*(115+238*fade(rib,-.14,.75))*(1-.72*chute);
@@ -15,6 +20,16 @@ record SnowDrift(double reserve,int depth,int iceStart,boolean blue) {
         double crest=fade(y,948,1090)*fade(slope,.97,2.13)*fade(rib-.36*shade,.19,.72);
         scour+=crest*485*(1-.86*chute);
         double line=734+48*warmth-65*wind-15*grain-65*lee-92*chute;
+        if(detail) {
+            // alpha.73 风蚀沿凸出的岩肋连成面，平顶、阴坡与深沟仍存雪。
+            double exposure=fade(rib-.47*shade-.21*hollow,-.11,.48)*(1-.91*chute);
+            double summit=fade(y,946,1120);
+            scour+=summit*fade(slope,.48,1.52)*exposure*482;
+            // 小凹槽内的雪能穿过成片裸岩，复用已有岩面噪声，不增加三维采样。
+            scour*=1-.60*summit*fade(.45*grain+.36*hollow+.75*chute,.13,.47);
+            // 让背风雪舌延伸到林线上方，向阳坡保留草甸，避免统一拉低整条雪线。
+            line-=fade(lee+.63*chute,.06,.76)*68;
+        }
         double reserve=y-Math.max(656,line+scour-24*hollow);
         if(reserve<=0)return new SnowDrift(reserve,0,0,false);
         double snowpack=fade(reserve,0,158);
