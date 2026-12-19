@@ -70,6 +70,11 @@ final class ConiferBelt {
         return fade(pocket,-.36,.30);
     }
 
+    // alpha.74 林团内增加约一半的补植机会，疏林边缘仍明显比林内稀疏。
+    static double densityFactor(double grove,boolean bands) {
+        return bands ? .13+2.65*grove : .035+1.81*grove;
+    }
+
     static double opening(double u,double v) {
         // 高原定位点正对山脊。近景留出林间草甸，较远处再合拢成林带。
         return 1-fade(Math.hypot((u+1035)/88,v/47),.57,1.18);
@@ -145,15 +150,17 @@ final class ConiferBelt {
             double density=high?.060:.028;
             boolean layered=high && planet.zones().snowcapDetail();
             double grove=layered ? grove(planet.seed(),x,z) : 0;
-            if(layered)density*=.035+1.81*grove;
+            boolean bands=layered && planet.zones().alpineBands();
+            if(layered)density*=densityFactor(grove,bands);
             // 每棵候选树独立取样，别处放树失败或其他地物消耗随机数时，林隙和高树的位置不随之平移。
             double roll=layered ? .5+.5*Planet.point(x,z,planet.seed()^0x7304L) : rand.nextDouble();
             if(roll<density*vitality*(.055+.945*patch)*(1-gap)) {
                 var treeRandom=layered ? RandomSource.create(planet.seed()^pos.asLong()^0x7305L) : rand;
                 double choice=treeRandom.nextDouble();
                 double tall=fade(vitality,.14,.65);
+                // 中等高度的云杉比例增加十个百分点，高树仍只在林团中常见。
                 var tree=choice<.33*grove*tall ? Trees.EMERGENT :
-                        choice<.53*tall?Trees.SPIRE:
+                        choice<(bands ? .63 : .53)*tall?Trees.SPIRE:
                         configured.getOrThrow(choice<.72?TreeFeatures.SPRUCE:TreeFeatures.PINE);
                 if(!above.isAir())world.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
                 if(tree.place(world,ctx.chunkGenerator(),treeRandom,pos.immutable())) {

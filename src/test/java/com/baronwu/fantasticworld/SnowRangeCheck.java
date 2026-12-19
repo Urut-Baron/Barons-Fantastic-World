@@ -17,6 +17,14 @@ public final class SnowRangeCheck {
         Geography.DEFAULT.write(props);
         check(Geography.read(props,true,Geography.LEGACY).snowyRanges(),"save");
         check(Geography.read(props,true,Geography.LEGACY).snowcapDetail(),"detail save");
+        // alpha.74 已保存的世界、缺键的旧世界和全局配置分开检查。
+        check(Geography.read(props,true,Geography.LEGACY).alpineBands(),"bands save");
+        props.setProperty("alpineBands","false");
+        check(!Geography.read(props,false,Geography.DEFAULT).alpineBands(),"bands off");
+        props.remove("alpineBands");
+        var alpha73=Geography.read(props,true,Geography.DEFAULT);
+        check(alpha73.snowcapDetail() && !alpha73.alpineBands(),"alpha.73");
+        check(Geography.read(props,false,Geography.DEFAULT).alpineBands(),"bands default");
         props.remove("snowcapDetail");
         var previous=Geography.read(props,true,Geography.DEFAULT);
         check(previous.snowyRanges() && !previous.snowcapDetail(),"alpha.72");
@@ -32,7 +40,7 @@ public final class SnowRangeCheck {
             int groups=0,open=0,groves=0,shoulders=0;
             for(int i=0;i<8;i++) {
                 var p=Planet.create(random.nextLong(),geo,TerrainOptions.DEFAULT);
-                check(p.zones().snowy() && p.zones().snowcapDetail() && p.zones().routes().isEmpty(),"new layout");
+                check(p.zones().snowy() && p.zones().snowcapDetail() && p.zones().alpineBands() && p.zones().routes().isEmpty(),"new layout");
                 for(var s:p.valleys()) {
                     groups++;
                     // alpha.73 不能改动林线以下的山形。高处收窄峰肩，左右不能产生新的断层。
@@ -43,6 +51,11 @@ public final class SnowRangeCheck {
                         check(cut>=0 && cut<=78,"summit cut");
                         check(Math.abs(cut-AlpineRidges.summitCut(p.seed(),x+1,z,1220,.95))<4,"step");
                         check(AlpineRidges.summitCut(p.seed(),x,z,920,.95)==0,"lower slope");
+                        double revised=AlpineRidges.summitCut(p.seed(),x,z,1220,.95,true);
+                        check(revised>=cut && revised<=78,"bounded shoulder");
+                        check(Math.abs(revised-AlpineRidges.summitCut(p.seed(),x+1,z,1220,.95,true))<4,"cross step");
+                        check(Math.abs(revised-AlpineRidges.summitCut(p.seed(),x,z+1,1220,.95,true))<4,"along step");
+                        check(AlpineRidges.summitCut(p.seed(),x,z,920,.95,true)==0,"unchanged base");
                         min=Math.min(min,cut);
                         max=Math.max(max,cut);
                         double grove=ConiferBelt.grove(p.seed(),s.x(-1110,v),s.z(-1110,v));
@@ -88,6 +101,13 @@ public final class SnowRangeCheck {
         check(SnowDrift.snowfield(1180,1.6,0,.5,.91,0,0,0,.26,true).depth()>0,"sheltered summit");
         check(SnowDrift.snowfield(686,.7,0,.5,.53,.76,0,0,0,true).depth()>0,"low snow tongue");
         check(SnowDrift.snowfield(640,.7,0,.5,.98,.76,0,0,0,true).depth()==0,"meadow below snow");
+        check(SnowDrift.snowfield(1060,2,0,-.4,0,.3,0,-.6,.5,true,true).depth()==0,"bare rib");
+        check(SnowDrift.snowfield(1060,2,0,-.4,.9,.3,0,-.6,.5,true,true).depth()>0,"snow channel");
+        check(SnowDrift.snowfield(704,.7,0,0,0,0,0,.7,0,true).depth()==0,"old snow edge");
+        check(SnowDrift.snowfield(704,.7,0,0,0,0,0,.7,0,true,true).depth()>0,"sheltered edge");
+        check(SnowDrift.snowfield(656,.7,0,.6,.7,0,0,.7,0,true,true).depth()==0,"meadow protected");
+        check(ConiferBelt.densityFactor(1,true)>ConiferBelt.densityFactor(1,false),"denser stand");
+        check(ConiferBelt.densityFactor(0,true)<.1*ConiferBelt.densityFactor(1,true),"sparse edge");
         check(ConiferBelt.suitability(590,-.53,.4,.2)>.9,"cold meadow");
         check(ConiferBelt.suitability(843,-.56,.7,.1)==0,"above tree line");
         check(ConiferBelt.suitability(590,-.56,.7,1.6)==0,"cliff");

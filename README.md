@@ -4,7 +4,9 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
-默认主世界可在 Y=-64～1599 建造。alpha.73 新世界从高原向主峰望去，前景是草甸与高矮交错的云杉林，林线上方是宽阔的雪坡，迎风陡脊仍能看到成层岩石。冷凉的针叶林、雪原和部分模组寒林也会补植云杉、蕨和甜浆果丛。暖湿低地保留原来的植被。
+默认主世界可在 Y=-64～1599 建造。alpha.74 新世界从高原向主峰望去，前景是草甸与高矮交错的云杉林，林线上方是宽阔的雪坡，迎风陡脊仍能看到成层岩石。冷凉的针叶林、雪原和部分模组寒林也会补植云杉、蕨和甜浆果丛。暖湿低地保留原来的植被。
+
+alpha.74 让宽峰肩再退低一些，迎风山脊露岩，沟内积雪向林线延伸。山前的云杉林更密，观景草甸仍留空。已创建的世界沿用保存的布局。想在新世界沿用 alpha.73，可在创建前把 `config/barons-fantastic-world.properties` 中的 `alpineBands` 设为 `false`，保留 `snowcapDetail=true`。不要中途切换存档里的地形规则。
 
 alpha.73 收窄部分峰肩，让迎风处露出岩肋，背风沟里的雪延伸到更低的山坡。高原林团之间留出草地，林内有少量更高的云杉。旧存档沿用原规则。若要在新世界使用 alpha.72 的山形与林带，可在创建前将全局配置中的 `snowcapDetail` 设为 `false`，保留 `snowyRanges=true` 和 `curvedFoothills=true`。改全局配置不会改动已有区块。
 
@@ -18,6 +20,8 @@ alpha.73 收窄部分峰肩，让迎风处露出岩肋，背风沟里的雪延�
 | `/bfw go grove` | 从崖脚林地回望冰锥 |
 | `/bfw go plateau` | 从高原林间空地仰望主峰。主峰距落点约 800 格，视距有限时可沿正前方靠近 |
 | `/bfw go ice` | 在悬空岩台上看冰锥 |
+
+远景验证可在允许命令的新世界里使用 `/gamemode spectator`、`/weather clear` 和 `/time set noon`。用 `/bfw go plateau` 到达草甸，朝初始方向接近山脚和山肩。使用远景模组时，先让沿途区块生成并完成远景缓存，再返回草甸。普通视距 8 个区块约为 128 格，无法直接看到八百格外的主峰。
 
 新版停用贯穿高原与平原的裂缝。独立冰冠地形仍由原设置控制。请新建默认世界体验雪山与针叶林。旧存档沿用各自的地形规则，alpha.70 的石拱仍可用 `/bfw go arch` 和 `/bfw go ridge` 定位。世界范围很小、没有足够内陆空间或关闭了相关地形时，可能没有完整的一组。
 
@@ -73,6 +77,7 @@ alpha.69 将默认极距减半到 32000（世界 128000 × 64000），高原默�
 | singleContinent | true | true / false | 历史兼容开关，开启后使用 Planet，具体海陆算法由 earthLayout 决定。关闭后回退到区域噪声。 |
 | regionalContinents | true | true / false | 关闭 singleContinent 后可使用旧区域大陆和岛群分布 |
 | coldBiomeWeight | 1 | 0.25–4 | 寒冷群系相对权重。出生地图 → 地形权重 → 应用后，可在温度图层查看变化。权重影响气候选取，山体高度由地形决定。 |
+| alpineBands | true | true / false | 细化峰肩、露岩和低处雪沟，补密高原针叶林。需启用 snowcapDetail。旧存档缺键时关闭。 |
 | snowcapDetail | true | true / false | 在 snowyRanges 布局中调整峰肩、风蚀积雪与高原林团。旧存档缺键时关闭。 |
 | snowyRanges | true | true / false | 配合 curvedFoothills 使用，启用宽雪脊、随坡向变化的积雪和寒地补植。旧存档缺少此项时关闭。 |
 | plateauTransition | 1.5 | 0.5–4 | alpha.69 新增。拉长高原边缘到平原的坡面，越大过渡越缓。「地形与气候」页的「过渡」滑条即此参数。旧存档缺少此键时保持原坡度。 |
