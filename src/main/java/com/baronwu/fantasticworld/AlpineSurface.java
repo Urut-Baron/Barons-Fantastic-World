@@ -51,7 +51,10 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         }
         boolean detailed=planet!=null && settings.geography().alpine() && settings.geography().detailedSlopes();
         int minY=detailed ? 110 : MIN_Y;
-        if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(minY)) return changed;
+        boolean conifers=detailed && planet.zones()!=null && planet.zones().snowy();
+        // 低地只在有针叶林候选群系的区块计算周边坡度，避免给海洋多读一整圈高度。
+        if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(minY) &&
+                (!conifers || !ConiferBelt.lowland(world,x0,z0)))return changed;
         int[] heights = new int[SIDE*SIDE];
         // 先取雕刻前的岩面，树冠和刚铺过的薄雪不能影响相邻列的坡度。
         for (int j = 0; j < SIDE; j++) for (int i = 0; i < SIDE; i++) {
@@ -144,6 +147,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             if(site!=null)changed|=FoothillFlora.grow(context,site,x0,z0,state);
         }
         if (flora!=null) changed|=flora.grow(world,context.chunkGenerator(),context.random(),planet.seed(),x0,z0);
+        if(conifers)changed|=ConiferBelt.grow(context,planet,x0,z0,state,heights,SIDE);
         if (planet!=null && !planet.valleys().isEmpty()) changed|=CliffGarden.place(world,planet,x0,z0,climate);
         return changed;
     }

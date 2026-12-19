@@ -98,7 +98,8 @@ final class TerrainLocator {
                 foot=target(site,"arch",StoneArch.BEND,side-232,StoneArch.BEND,side+231,"从平原穿过石拱");
                 shoulder=target(site,"ridge",StoneArch.BEND,side,StoneArch.BEND+155,StoneArch.axis(site,StoneArch.BEND+155),"沿拱背下山");
             }
-            if(site.linked())table=target(site,"plateau",-1060,0,-230,0,"从高原望向主峰");
+            if(site.linked())table=target(site,"plateau",-1060,0,-230,0,
+                    planet.zones().snowy()?"从林间草甸望向雪峰":"从高原望向主峰");
             ice=new Target("ice",x,z,shelf.top()+1,detail,site.x(),site.z());
             nearest=distance;
         }
@@ -119,7 +120,10 @@ final class TerrainLocator {
         for(var t:new Target[]{ice,foot,shoulder,table,head,exit}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!name.isEmpty()){
-                AtlasTeleport.request(source.getPlayerOrException(),new AtlasProtocol.Jump(level.dimension().location(),t.x,t.z),t.yaw());
+                // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
+                float pitch=planet.zones().snowy() && t.name().equals("plateau") ? -15f : 20f;
+                AtlasTeleport.request(source.getPlayerOrException(),
+                        new AtlasProtocol.Jump(level.dimension().location(),t.x,t.z),t.yaw(),pitch);
             }
             say(source,"/bfw go "+t.name+"　预计 X "+t.x+(t.y>0?" Y "+t.y:"")+" Z "+t.z+" · "+t.detail);
             count++;
