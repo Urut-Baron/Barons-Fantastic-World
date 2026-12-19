@@ -8,7 +8,7 @@ import net.minecraft.world.level.levelgen.DensityFunctions;
 
 public record AtlasField(int channel, DensityFunction base, DensityFunction islands, DensityFunction regional) implements DensityFunction {
     public static final KeyDispatchDataCodec<AtlasField> CODEC = KeyDispatchDataCodec.of(
-        RecordCodecBuilder.mapCodec(i -> i.group(Codec.intRange(0,5).fieldOf("channel").forGetter(AtlasField::channel),
+        RecordCodecBuilder.mapCodec(i -> i.group(Codec.intRange(0,6).fieldOf("channel").forGetter(AtlasField::channel),
             DensityFunction.HOLDER_HELPER_CODEC.fieldOf("base").forGetter(AtlasField::base),
             DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("islands", DensityFunctions.zero()).forGetter(AtlasField::islands),
             DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("regional", DensityFunctions.zero()).forGetter(AtlasField::regional)
@@ -17,6 +17,17 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
     @Override public double compute(FunctionContext p) {
         var s = AtlasSettings.active;
         var planet=s.planet();
+        // alpha.65 岩檐与空气间没有地下水压。只排除崖面附近的高空含水格，
+        // 否则原版会在檐下每隔几十格生成水平水片和挡水石板。
+        if(channel==6) {
+            if(planet!=null && p.blockY()>64) {
+                int x=p.blockX(),z=p.blockZ();
+                var site=HangingValleys.at(planet.valleys(),x,z);
+                if(site!=null && Math.abs(site.across(x,z))<710
+                        && Math.abs(site.along(x,z))<499)return -1;
+            }
+            return base.compute(p);
+        }
         if (channel == 5) {
             if (planet==null) return base.compute(p);
             var band=s.terrain().mountain();

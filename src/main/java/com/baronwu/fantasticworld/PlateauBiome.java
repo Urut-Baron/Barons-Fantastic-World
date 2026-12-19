@@ -47,7 +47,20 @@ public final class PlateauBiome {
     public static Holder<Biome> choose(int x,int y,int z,Holder<Biome> original) {
         int h=QuartPos.toBlock(y);
         Planet planet=AtlasSettings.active.planet();
-        if (h<440 || planet==null || planet.zones()==null || !planet.zones().plateauPeaks()) return original;
+        if (planet==null || planet.zones()==null || !planet.zones().plateauPeaks()) return original;
+        if(h<440) {
+            if(h<80||planet.valleys().isEmpty())return original;
+            int bx=QuartPos.toBlock(x),bz=QuartPos.toBlock(z);
+            var site=HangingValleys.at(planet.valleys(),bx,bz);
+            if(site==null || Math.abs(site.across(bx,bz))>145 || Math.abs(site.along(bx,bz))>208)
+                return original;
+            var c=CliffProfile.at(site,bx,bz);
+            if(c==null||c.wall()>-18||c.wall()< -115||h<c.floor()-10||h>c.floor()+72
+                    ||original.getKey()==null||!original.getKey().location().getNamespace().equals("minecraft")
+                    ||original.is(Biomes.DEEP_DARK)||original.is(Biomes.DRIPSTONE_CAVES))return original;
+            var lookup=original.unwrapLookup();
+            return lookup==null ? original : lookup.get(Biomes.LUSH_CAVES).<Holder<Biome>>map(b->b).orElse(original);
+        }
         var belt=CACHE.get().at(planet,x,z);
         if (belt==Belt.OUTSIDE || (h>760 && belt==Belt.TABLE)) return original;
         if (original.getKey()==null || !original.getKey().location().getNamespace().equals("minecraft")

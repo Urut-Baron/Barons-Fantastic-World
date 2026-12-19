@@ -38,13 +38,16 @@ public final class IcecrownCap extends Feature<NoneFeatureConfiguration> {
         if (rift == null || world.getLevel().dimension() != Level.OVERWORLD
                 || !(context.chunkGenerator() instanceof NoiseBasedChunkGenerator noise) || !noise.stable(NoiseGeneratorSettings.OVERWORLD)) return false;
         int startX = context.origin().getX() & ~15, startZ = context.origin().getZ() & ~15;
+        // 与冰冠同在植被前铺水，避免先长出树木、再给树冠留出竖直气穴。
+        var planet=AtlasSettings.active.planet();
+        boolean pond=planet!=null && CliffGarden.fillBasin(world,planet,startX,startZ);
         double reach = 1450*rift.size()+16;
-        if (Math.abs(startX-(double)rift.x())>reach || Math.abs(startZ-(double)rift.z())>reach) return false;
+        if (Math.abs(startX-(double)rift.x())>reach || Math.abs(startZ-(double)rift.z())>reach) return pond;
         var state = world.getLevel().getChunkSource().randomState();
         var folds = state.getOrCreateNoise(FOLDS);
         var scree = state.getOrCreateNoise(SCREE);
         var pos = new BlockPos.MutableBlockPos();
-        boolean changed = false;
+        boolean changed = pond;
         for (int z=startZ; z<startZ+16; z++) for (int x=startX; x<startX+16; x++) {
             double influence = rift.weight(x,z);
             if (influence <= 0) continue;

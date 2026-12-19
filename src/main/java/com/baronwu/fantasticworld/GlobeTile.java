@@ -44,18 +44,20 @@ final class GlobeTile {
                 var pos=view.block(p);
                 int x=pos.x(),z=pos.z();
                 int h=relief!=null?relief.height(x,z):heights.height(x,z);
+                int bed=h;
+                h=CliffProfile.waterTop(x,z,h);
                 int y=Math.max(h+1,sea);
                 int rgb;
                 if(layer==AtlasRelief.Layer.TERRAIN) {
-                    rgb=terrain(h-sea,Math.abs(p.lat())*2/Math.PI);
-                    if(h>=sea && i>0 && j>0) {
+                    rgb=terrain(h>bed?bed-h:h-sea,Math.abs(p.lat())*2/Math.PI);
+                    if(h==bed && h>=sea && i>0 && j>0) {
                         double slope=(left*.6+above[i]*.4-h)/Math.max(36,scale*.7);
                         rgb=tone(rgb,1+.23*Math.tanh(slope));
                     }
                 } else {
                     double temp=climate.temperature().compute(new DensityFunction.SinglePointContext(x,y,z));
                     var biome=layer==AtlasRelief.Layer.BIOMES && h>=sea?biomes.sample(x,y,z):null;
-                    rgb=AtlasRelief.color(sea,x,z,h,h,h,scale,layer,biome,h,y,h<sea,temp)&0xffffff;
+                    rgb=AtlasRelief.color(sea,x,z,h,h,h,scale,layer,biome,bed,y,h<sea||h>bed,temp)&0xffffff;
                 }
                 // 独立服务端没有客户端草色纹理，空色表会返回纯黑。按纬度补色。
                 if(layer==AtlasRelief.Layer.BIOMES && rgb==0)

@@ -8,12 +8,13 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 final class PlateauEdge {
     private final EarthLayout earth;
     private final int pole;
-    private final boolean chains;
+    private final boolean chains, asymmetric;
     private final double cell, scale, width;
     private final float[] inset=new float[N], style=new float[N], setback=new float[N];
     private final boolean[] mainland=new boolean[N];
 
-    PlateauEdge(EarthLayout earth,int pole,TerrainOptions options,boolean chains) {
+    PlateauEdge(EarthLayout earth,int pole,TerrainOptions options,boolean chains,boolean asymmetric) {
+        this.asymmetric=asymmetric;
         this.chains=chains;
         this.earth=earth;
         this.pole=pole;
@@ -77,6 +78,21 @@ final class PlateauEdge {
     Zone zone(int x,int z,double side,double fjord) {
         double d=inside(x,z);
         if (d<=-6900) return new Zone(0,0,fjord);
+        if(asymmetric) {
+            // 朝赤道的一侧是近山前缘，背侧留给台面和长缓坡。坡脚、山麓、峰脊共用同一法线。
+            double front=fade(side+.13*noise(x,z,37,233),-.14,.55);
+            double ramp=6800-5310*front;
+            double table=fade(d,-ramp,0);
+            if(front<=0 || d< -ramp*.56 || d>6800)return new Zone(table,0,fjord);
+            double tilt=noise(x,z,82,234);
+            double crest=(.61+.15*tilt+.11*noise(x,z,37,235))*width;
+            double main=fade(d,-ramp*.56,crest)*(1-fade(d,crest,crest+1.45*width));
+            double saddle=.68+.32*fade(noise(x,z,97,236),-.55,.29);
+            double spur=fade(d,crest+.18*width,crest+1.07*width)
+                    *(1-fade(d,crest+1.07*width,crest+2.23*width));
+            double branches=.56*fade(noise(x,z,56,237)+.28*tilt,-.40,.40);
+            return new Zone(table,front*Math.max(main*saddle,spur*branches)*(1-fade(d,5200,6800)),fjord);
+        }
         // 低地自然起伏至约 Y200，余下五千格缓升到台面。两端保留小坡度。
         double plateau=1;
         if (d< -5000) {

@@ -41,6 +41,13 @@ final class GlobeRaster {
                             *(1-PeakHeight.fade(zone.range(),0,.28))*PeakHeight.fade(h,94,200);
                 }
                 h=settings.geography().alpine()?PeakHeight.balanced(h,table):PeakHeight.shape(h);
+                if(zones!=null && zones.asymmetric()) {
+                    var valley=Ravine.at(zones.routes(),x,z);
+                    if(valley!=null)h-=valley.cut()*Math.max(0,h-valley.bed());
+                    var site=HangingValleys.at(settings.planet().valleys(),x,z);
+                    var cliff=site==null?null:CliffProfile.at(site,x,z);
+                    if(cliff!=null)h=cliff.top(h);
+                }
             }
             return (int)Math.round(Math.clamp(h,sea,sea+depth-1));
         }

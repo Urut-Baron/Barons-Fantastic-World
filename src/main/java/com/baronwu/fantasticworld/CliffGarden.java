@@ -1,0 +1,163 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.levelgen.DensityFunction;
+
+/**
+ * alpha.67 只处理当前区块。按山壁坐标系布置冰刺、岩台和湖盆，
+ * 让色带、洞厅与悬挑的实际表面相交。不给相邻区块写方块。
+ */
+final class CliffGarden {
+    private CliffGarden() {}
+
+    static boolean fillBasin(WorldGenLevel world,Planet planet,int x0,int z0) {
+        var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
+        if(s==null||Math.abs(s.across(x0+8,z0+8))>285
+                ||Math.abs(s.along(x0+8,z0+8)-190)>380)return false;
+        var p=new BlockPos.MutableBlockPos();
+        if(!s.lake()) {
+            if(Math.abs(s.along(x0+8,z0+8)-142)>43||Math.abs(s.across(x0+8,z0+8))>81)return false;
+            var climate=world.getLevel().getChunkSource().randomState().sampler().temperature();
+            for(var f:FrostSpire.plan(s,cold(s,climate)))
+                if(f.melt())return splash(world,p,s,f,x0,z0);
+            return false;
+        }
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            var c=CliffProfile.at(s,x,z);
+            if(c!=null&&c.weight()>=.85&&c.shore()<1.09)
+                changed|=lake(world,p,c,x,z);
+        }
+        return changed;
+    }
+
+    // 先在落点铺一小片冲刷裸岩，避免邻区的树从水柱下方长出。水在植被阶段后再落下。
+    private static boolean splash(WorldGenLevel world,BlockPos.MutableBlockPos p,HangingValleys.Site s,
+                                  FrostSpire tip,int x0,int z0) {
+        boolean changed=false;
+        for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++) {
+            double distance=Math.hypot(x-tip.tipX(),z-tip.tipZ());
+            if(distance>14)continue;
+            double patch=s.noise(x/5.,z/5.,864);
+            if(distance>10+3*patch+Planet.point(x,z,s.seed()))continue;
+            int y=world.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG,x,z)-1;
+            var bed=world.getBlockState(p.set(x,y,z));
+            if(!bed.is(Blocks.MUD)&&!bed.is(Blocks.DIRT)&&!bed.is(Blocks.GRASS_BLOCK)
+                    && !bed.is(Blocks.PODZOL)&&!bed.is(Blocks.COARSE_DIRT)&&!bed.is(Blocks.CLAY))continue;
+            var rock=patch<-.3?Blocks.ANDESITE:patch>.28?Blocks.TUFF:Blocks.STONE;
+            changed|=world.setBlock(p,rock.defaultBlockState(),2);
+        }
+        return changed;
+    }
+
+    private static double cold(HangingValleys.Site s,DensityFunction climate) {
+        return -climate.compute(new DensityFunction.SinglePointContext(s.x(),810,s.z()));
+    }
+
+    static boolean place(WorldGenLevel world,Planet planet,int x0,int z0,DensityFunction climate) {
+        var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
+        if(s==null || s.along(x0+8,z0+8)>551 || s.along(x0+8,z0+8)<-310
+                || Math.abs(s.across(x0+8,z0+8))>470)return false;
+        // 整面崖用同一处的气候分型，防止相邻区块在晶体中段截断。
+        var spires=FrostSpire.plan(s,cold(s,climate));
+        var trail=CliffTrail.plan(s);
+        var p=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            var c=CliffProfile.at(s,x,z);
+            if(c==null)continue;
+            for(var spire:spires)changed|=spire.place(world,p,c,x,z);
+            for(var spire:spires)changed|=spire.finish(world,p,c,x,z);
+            changed|=trail.place(world,p,c,x,z);
+            if(c.weight()<.85)continue;
+            double wall=c.wall();
+            // 末阶段只对被邻区植被或雪层抢占的浅水边缘补水。
+            if(c.shore()<1.09 && c.floor()<=c.waterline()
+                    && world.isEmptyBlock(p.set(x,c.waterline(),z)))changed|=lake(world,p,c,x,z);
+            if(c.shore()<1.30 && wall>16 && c.floor()>c.waterline() && c.floor()<c.waterline()+13)
+                changed|=bank(world,p,c,x,z);
+            if(wall>=-209&&wall<14) {
+                changed|=face(world,p,c,x,z);
+            }
+        }
+        return changed;
+    }
+
+    // 岸边由贴水的卵石滩逐渐过渡为苔藓和蕨丛，不把整圈湖岸染成同色。
+    private static boolean bank(WorldGenLevel world,BlockPos.MutableBlockPos p,CliffProfile c,int x,int z) {
+        int y=world.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+        if(y<c.waterline()||y>c.waterline()+13 || !AlpineSurface.natural(world.getBlockState(p.set(x,y,z))))
+            return false;
+        double patch=c.site().noise(x/21.,z/21.,87)+.38*c.groove();
+        var b=y<=c.waterline()+2? (patch<0?Blocks.ANDESITE:Blocks.TUFF):
+                patch<-.32?Blocks.COARSE_DIRT:patch>.14?Blocks.MOSS_BLOCK:Blocks.GRASS_BLOCK;
+        boolean changed=world.setBlock(p,b.defaultBlockState(),2);
+        if(b==Blocks.MOSS_BLOCK && Planet.point(x,z,c.site().seed())>.38 && world.isEmptyBlock(p.set(x,y+1,z))) {
+            var fern=patch>.70 ? Blocks.FLOWERING_AZALEA : Blocks.FERN;
+            if(fern.defaultBlockState().canSurvive(world,p))changed|=world.setBlock(p,fern.defaultBlockState(),2);
+        }
+        return changed;
+    }
+
+    private static boolean lake(WorldGenLevel world,BlockPos.MutableBlockPos p,CliffProfile c,int x,int z) {
+        int line=c.waterline();
+        // 只填预测谷床以上的空格，保留已有结构和矿物。不能根据树冠猜湖底。
+        boolean changed=false;
+        for(int y=(int)c.floor();y<=line;y++) {
+            var b=world.getBlockState(p.set(x,y,z));
+            if(b.isAir()||b.getBlock() instanceof BushBlock||b.is(Blocks.SNOW)
+                    ||b.is(Blocks.MOSS_CARPET)||b.is(Blocks.CAVE_VINES)||b.is(Blocks.CAVE_VINES_PLANT))
+                changed|=world.setBlock(p,Blocks.WATER.defaultBlockState(),2);
+        }
+        return changed;
+    }
+
+    private static boolean face(WorldGenLevel world,BlockPos.MutableBlockPos p,CliffProfile c,int x,int z) {
+        var s=c.site();
+        var beds=MountainBeds.column(s.seed(),x,z);
+        boolean changed=false;
+        int floor=(int)c.floor();
+        double join=PeakHeight.fade(c.wall()+15*c.groove(),-205,-146);
+        if(join<=0)return false;
+        // 上层露出随褶皱弯曲的岩层，避开已有矿脉、结构与人工方块。
+        for(int y=floor+2;y<=c.lip()+15;y++) {
+            var b=world.getBlockState(p.set(x,y,z));
+            if(!b.is(Blocks.STONE))continue;
+            // 让岩层的交界沿褶皱破碎，防止涂色范围末端留下垂直切线。
+            if(join<1 && .5+.5*FaceNoise.field(s.seed()^0xa22,x,y,z,8,11)>join)continue;
+            double joint=FaceNoise.field(s.seed()^0xd81,x,y,z,13,21);
+            var rock=AlpineMantle.block(beds.at(y+(int)Math.round(9*joint+3*c.groove())));
+            if(joint>.61)rock=Blocks.TUFF;
+            if(rock!=Blocks.STONE)changed|=world.setBlock(p,rock.defaultBlockState(),2);
+        }
+        if(c.wall()>-17||c.wall()< -120||Math.abs(c.v())>151||floor<c.waterline()&&s.lake())return changed;
+        double patch=s.noise(x/18.,z/18.,64)+.31*s.noise(x/5.,z/5.,65);
+        if(patch<-.32)return changed;
+        for(int y=floor+6;y>=floor-4;y--) {
+            if(!world.isEmptyBlock(p.set(x,y+1,z)))continue;
+            if(!AlpineSurface.natural(world.getBlockState(p.set(x,y,z))))continue;
+            changed|=world.setBlock(p,Blocks.MOSS_BLOCK.defaultBlockState(),2);
+            double pick=Planet.point(x,z,s.seed());
+            var plant=pick>.955?Blocks.FLOWERING_AZALEA:pick>.73?Blocks.FERN:pick>.02?Blocks.MOSS_CARPET:null;
+            if(plant!=null&&plant.defaultBlockState().canSurvive(world,p.set(x,y+1,z)))
+                changed|=world.setBlock(p,plant.defaultBlockState(),2);
+            break;
+        }
+        if(Planet.point(x,z,s.seed()^54)>.89) {
+            int roof=floor+15;
+            while(roof<c.lip()&&world.isEmptyBlock(p.set(x,roof,z)))roof++;
+            if(!AlpineSurface.mountainMaterial(world.getBlockState(p)))return changed;
+            int length=2+(int)(8*(1+patch));
+            for(int i=1;i<=length&&roof-i>floor+4;i++) {
+                if(!world.isEmptyBlock(p.set(x,roof-i,z)))break;
+                var vine=(i==length||roof-i==floor+5?Blocks.CAVE_VINES:Blocks.CAVE_VINES_PLANT)
+                        .defaultBlockState().setValue(CaveVines.BERRIES,i==length||i%5==0);
+                changed|=world.setBlock(p,vine,2);
+            }
+        }
+        return changed;
+    }
+
+}

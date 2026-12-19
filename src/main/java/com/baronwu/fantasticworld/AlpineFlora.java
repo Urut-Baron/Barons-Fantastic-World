@@ -29,6 +29,8 @@ final class AlpineFlora {
     boolean grow(WorldGenLevel world,ChunkGenerator gen,RandomSource random,long seed,int x0,int z0) {
         var pos=new BlockPos.MutableBlockPos();
         boolean changed=false;
+        var planet=AtlasSettings.active.planet();
+        var site=planet==null?null:HangingValleys.at(planet.valleys(),x0+8,z0+8);
         for (int k=0;k<ground.length;k++) {
             int y=ground[k];
             if (y==0) continue;
@@ -36,11 +38,18 @@ final class AlpineFlora {
             if (!world.getBlockState(pos.set(x,y,z)).is(Blocks.GRASS_BLOCK)
                     || !world.isEmptyBlock(pos.set(x,y+1,z))) continue;
             double t=temperatures[k];
-            if (stable[k] && random.nextDouble()<.042*fade(t,-.53,-.14)*(1-fade(y,776,865))) {
+            // 以缓坡和背风侧为主，谷口之外保留既有疏林。林间空地仍由原本的树群噪声分割。
+            double forest=0;
+            if(site!=null && stable[k]) {
+                double u=site.along(x,z),v=Math.abs(site.across(x,z));
+                forest=fade(v,132,352)*(1-fade(v,592,880))*fade(u,-510,-142)
+                        *(1-fade(u,260,1140))*fade(y,498,616);
+            }
+            if (stable[k] && random.nextDouble()<(.042+.039*forest)*fade(t,-.53,-.14)*(1-fade(y,776,865))) {
                 double grove=FaceNoise.field(seed^0x112cL,x,0,z,123,1)
                         +.32*FaceNoise.field(seed^0x719L,x,0,z,37,1);
                 if (random.nextDouble()<fade(grove,-.35,.37)) {
-                    double mix=t+.29*(random.nextDouble()-.5);
+                    double mix=t+.29*(random.nextDouble()-.5)-.60*forest;
                     var tree=mix>.55 ? TreeFeatures.OAK : mix>.315 ? TreeFeatures.BIRCH : TreeFeatures.SPRUCE;
                     var feature=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getOrThrow(tree);
                     if (feature.place(world,gen,random,pos.immutable())) {

@@ -20,6 +20,11 @@ final class ReliefZones {
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
+    private final boolean asymmetric;
+    private final java.util.List<Ravine.Route> routes;
+    java.util.List<Ravine.Route> routes() {return routes;}
+    boolean asymmetric() {return asymmetric;}
+    double aspect(int x,int z) {return grid(equatorSide,x,z);}
     private final java.util.List<Center> centers=new java.util.ArrayList<>();
     record Center(int x,int z,int cells,int target) {}
     java.util.List<Center> centers() {return java.util.List.copyOf(centers);}
@@ -27,11 +32,12 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad,boolean plateauPeaks,boolean alpineChains,boolean alpineFlanks) {
+    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad,boolean plateauPeaks,boolean alpineChains,boolean alpineFlanks,boolean asymmetric) {
+        this.asymmetric=asymmetric;
         this.alpineFlanks=alpineFlanks;
         this.alpineChains=alpineChains;
         this.plateauPeaks=plateauPeaks;
-        this.edge=broad ? new PlateauEdge(earth,pole,options,alpineChains) : null;
+        this.edge=broad ? new PlateauEdge(earth,pole,options,alpineChains,asymmetric) : null;
         this.openValleys=shaped && openValleys && options.plateau().weight()>0;
         this.shaped=shaped;
         this.earth=earth;this.pole=pole;this.seed=seed;this.options=options;
@@ -79,7 +85,7 @@ final class ReliefZones {
                 }
             }
         } else Arrays.fill(coast,10);
-        if(options.plateau().weight()==0){drainage=null;return;}
+        if(options.plateau().weight()==0){drainage=null;routes=java.util.List.of();return;}
         var costs=new double[N];
         Arrays.fill(costs,Double.POSITIVE_INFINITY);
         for(int i=0;i<N;i++) if(land[i] && !seen[i]) {
@@ -87,7 +93,8 @@ final class ReliefZones {
             if(count>=MIN_CELLS) place(queue,count,depth,costs);
         }
         if(edge!=null) edge.finish(distance,land);
-        if(shaped && !centers.isEmpty()) {
+        routes=asymmetric ? Ravine.plan(this,earth,pole,seed) : java.util.List.of();
+        if(!asymmetric && shaped && !centers.isEmpty()) {
             double[] surface=new double[N];
             for(int i=0;i<N;i++)if(land[i]) {
                 int x=x(i),z=z(i);
@@ -319,9 +326,16 @@ final class ReliefZones {
     PlateauEdge edge() { return edge; }
 
     double basin(int x,int z) {return grid(basin,x,z);}
-    double valley(int x,int z) {return drainage==null?0:drainage.valley(x,z);}
+    double valley(int x,int z) {
+        if(asymmetric)return section(x,z).weight();
+        return drainage==null?0:drainage.valley(x,z);
+    }
 
     ValleyNetwork.Section section(int x,int z) {
+        if(asymmetric) {
+            var r=Ravine.at(routes,x,z);
+            return r==null ? ValleyNetwork.NONE : new ValleyNetwork.Section(r.bed()-69,r.core(),r.cut(),r);
+        }
         return !openValleys || drainage==null ? ValleyNetwork.NONE : drainage.section(x,z);
     }
 
@@ -397,7 +411,7 @@ final class ReliefZones {
             lift-=cut*Math.max(0,lift-valley.rise());
             return Math.clamp(lift,0,900);
         }
-        if(shaped && (zone.plateau>0 || ridge>0)) {
+        if(!asymmetric && shaped && (zone.plateau>0 || ridge>0)) {
             double cut=valley(x,z);
             ground-=Math.min(143,.63*(table-low))*zone.plateau*cut;
             ridge*=1-.78*cut;

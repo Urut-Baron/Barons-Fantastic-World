@@ -140,6 +140,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             if (dust && (!frozen || ice)) changed |= world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
         }
         if (flora!=null) changed|=flora.grow(world,context.chunkGenerator(),context.random(),planet.seed(),x0,z0);
+        if (planet!=null && !planet.valleys().isEmpty()) changed|=CliffGarden.place(world,planet,x0,z0,climate);
         return changed;
     }
 

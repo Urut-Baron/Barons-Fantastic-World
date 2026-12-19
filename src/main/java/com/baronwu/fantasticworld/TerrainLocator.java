@@ -1,0 +1,122 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.DensityFunction;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+
+import static net.minecraft.commands.Commands.literal;
+
+/** 只查当前存档的方案与已加载区块。主动跳转才申请区块票。 */
+final class TerrainLocator {
+    private TerrainLocator() {}
+    record Target(String name,int x,int z,int y,String detail,int lookX,int lookZ) {
+        float yaw(){return (float)Math.toDegrees(Math.atan2(x-lookX,lookZ-z));}
+    }
+
+    static void register(RegisterCommandsEvent event) {
+        var go=literal("go");
+        for(String name:new String[]{"ice","ravine","outlet"})
+            go.then(literal(name).executes(c->run(c.getSource(),name)));
+        event.getDispatcher().register(literal("bfw")
+                .then(literal("locate").executes(c->run(c.getSource(),"")))
+                .then(go));
+    }
+
+    static boolean active(ServerLevel level) {
+        var source=level.getChunkSource();
+        if(!(source.getGenerator() instanceof NoiseBasedChunkGenerator noise)
+                || !noise.stable(NoiseGeneratorSettings.OVERWORLD))return false;
+        boolean[] found={false};
+        source.randomState().router().finalDensity().mapAll(f->{
+            if(f instanceof ColumnLift lift && lift.carve() && lift.mountainDepth().isPresent())found[0]=true;
+            return f;
+        });
+        return found[0];
+    }
+
+    private static void say(CommandSourceStack source,String message) {
+        source.sendSuccess(()->Component.literal(message),false);
+    }
+
+    private static int run(CommandSourceStack source,String name) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var level=source.getLevel();
+        var settings=AtlasSettings.active;
+        var planet=settings.planet();
+        if(level.dimension()!=Level.OVERWORLD) {
+            source.sendFailure(Component.literal("请回主世界查询。"));return 0;
+        }
+        if(planet==null||planet.zones()==null||!settings.geography().flanksEnabled()) {
+            source.sendFailure(Component.literal("该存档没有启用 BFW 高原山系，请检查存档的 serverconfig 配置。"));return 0;
+        }
+        if(!active(level)) {
+            source.sendFailure(Component.literal("当前主世界未使用 BFW 悬崖密度函数。请检查世界类型及覆盖主世界噪声设置的模组或数据包。"));return 0;
+        }
+        if(name.isEmpty())say(source,"BFW · 当前世界　冰崖候选 "+planet.valleys().size()+"　高原裂谷 "
+                +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
+        var pos=source.getPosition();
+        var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
+        Target ice=null;
+        double nearest=Double.MAX_VALUE;
+        for(var site:planet.valleys()) {
+            double cold=-level.getChunkSource().randomState().sampler().temperature().compute(
+                    new DensityFunction.SinglePointContext(site.x(),810,site.z()));
+            var blades=FrostSpire.plan(site,cold);
+            if(blades.isEmpty())continue;
+            var arc=CliffTrail.plan(site);
+            int x=site.x(arc.axis(arc.center()),arc.center()),z=site.z(arc.axis(arc.center()),arc.center());
+            double distance=Math.hypot(x-pos.x,z-pos.z);
+            if(distance>=nearest || !inside(level,wrap,x,z))continue;
+            var shelf=arc.floating(site.along(x,z),site.across(x,z));
+            if(shelf==null)continue;
+            String detail=(site.lake()?"湖区":"干谷")+"浮空岩道，朝 X "+site.x()+" Z "+site.z()+" 看";
+            var f=blades.getFirst();
+            var chunk=level.getChunkSource().getChunkNow(f.lampX()>>4,f.lampZ()>>4);
+            if(chunk!=null) {
+                var cut=f.slice(CliffProfile.at(site,f.lampX(),f.lampZ()));
+                if(cut!=null) {
+                    var block=chunk.getBlockState(new BlockPos(f.lampX(),(int)Math.round(cut.mid()),f.lampZ()));
+                    detail+=block.is(Blocks.BLUE_ICE)||block.is(Blocks.PACKED_ICE)?" · 已在区块核实冰体":" · 取样点未见冰，可能是旧区块或装饰冲突";
+                }
+            }
+            ice=new Target("ice",x,z,shelf.top()+1,detail,site.x(),site.z());
+            nearest=distance;
+        }
+        Target head=null,exit=null;
+        nearest=Double.MAX_VALUE;
+        for(var r:planet.zones().routes()) {
+            double u=r.length()*.21;
+            int x=r.x(u,r.radius(u)+31),z=r.z(u,r.radius(u)+31);
+            double distance=Math.hypot(x-pos.x,z-pos.z);
+            double end=r.length()*.84;
+            int ex=r.x(end,r.radius(end)*1.30+13),ez=r.z(end,r.radius(end)*1.30+13);
+            if(distance>=nearest||!inside(level,wrap,x,z)||!inside(level,wrap,ex,ez))continue;
+            head=new Target("ravine",x,z,0,"裂谷上游，向 X "+r.x(u,0)+" Z "+r.z(u,0)+" 看",r.x(u,0),r.z(u,0));
+            exit=new Target("outlet",ex,ez,0,"同一条裂谷的下游",r.x(end,0),r.z(end,0));
+            nearest=distance;
+        }
+        int count=0;
+        for(var t:new Target[]{ice,head,exit}) {
+            if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
+            if(!name.isEmpty()){
+                AtlasTeleport.request(source.getPlayerOrException(),new AtlasProtocol.Jump(level.dimension().location(),t.x,t.z),t.yaw());
+            }
+            say(source,"/bfw go "+t.name+"　预计 X "+t.x+(t.y>0?" Y "+t.y:"")+" Z "+t.z+" · "+t.detail);
+            count++;
+        }
+        if(ice==null && (name.isEmpty()||name.equals("ice")))
+            say(source,"未找到可达冰崖。请检查悬谷开关、山地权重、气候和世界边界。");
+        if(count==0)source.sendFailure(Component.literal("当前布局或边界内没有符合条件的目标。"));
+        return count;
+    }
+    private static boolean inside(ServerLevel level,AtlasWrap wrap,int x,int z) {
+        return wrap.x().canonical(x)==x && wrap.z().canonical(z)==z
+                && level.getWorldBorder().isWithinBounds(new BlockPos(x,100,z));
+    }
+}

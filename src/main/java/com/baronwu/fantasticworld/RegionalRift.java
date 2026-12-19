@@ -29,7 +29,10 @@ public record RegionalRift(DensityFunction layout, DensityFunction detail, Densi
         if (icecrown != null) {
             double influence = icecrown.weight(blockX,blockZ);
             if (weight || influence == 0) return influence;
-            return icecrown.height(blockX,blockZ,meander.compute(point),detail.compute(point),spur.compute(point));
+            double h=icecrown.height(blockX,blockZ,meander.compute(point),detail.compute(point),spur.compute(point));
+            var settings=AtlasSettings.active;
+            if(settings.planet()==null||!settings.geography().hangingValleys())return h;
+            return CanyonRock.sculpt(settings.planet().seed(),blockX,blockZ,h,smooth(.1,.76,influence));
         }
         double x = blockX, z = blockZ;
         boolean regional = AtlasSettings.active.enabled() && AtlasSettings.active.regionalContinents();

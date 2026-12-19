@@ -9,7 +9,9 @@ import static com.baronwu.fantasticworld.ReliefZones.*;
  */
 final class ValleyNetwork {
     // rise 是谷底相对低地基准的高度。floor 表示宽谷底的覆盖程度，weight 包含两侧谷坡。
-    record Section(double rise, double floor, double weight) {}
+    record Section(double rise, double floor, double weight, Ravine ravine) {
+        Section(double rise,double floor,double weight) {this(rise,floor,weight,null);}
+    }
     static final Section NONE = new Section(0,0,0);
     private record Point(double rise,double flow,double strength) {}
     private record Segment(double x,double z,double dx,double dz,double length2,

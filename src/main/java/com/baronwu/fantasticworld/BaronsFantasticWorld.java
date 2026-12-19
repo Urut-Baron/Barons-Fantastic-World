@@ -52,6 +52,7 @@ public final class BaronsFantasticWorld {
         bus.addListener(PlanetTravel::tick);
         bus.addListener(AtlasTeleport::tick);
         bus.addListener(BoatVoyage::paired);
+        bus.addListener(TerrainLocator::register);
         bus.addListener(AtlasSpawn::onCreate);
         bus.addListener(AtlasSpawn::onStarted);
     }

@@ -10,12 +10,13 @@ import net.minecraft.world.level.levelgen.DensityFunction;
  * alpha.55 新世界的高山只抬地表，让地下洞穴留在原高度。
  */
 public record ColumnLift(DensityFunction argument, DensityFunction lift,
-                         Optional<DensityFunction> mountainDepth) implements DensityFunction {
+                         Optional<DensityFunction> mountainDepth,boolean carve) implements DensityFunction {
     public static final KeyDispatchDataCodec<ColumnLift> CODEC = KeyDispatchDataCodec.of(
             RecordCodecBuilder.mapCodec(instance -> instance.group(
                     DensityFunction.HOLDER_HELPER_CODEC.fieldOf("argument").forGetter(ColumnLift::argument),
                     DensityFunction.HOLDER_HELPER_CODEC.fieldOf("lift").forGetter(ColumnLift::lift),
-                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("mountain_depth").forGetter(ColumnLift::mountainDepth)
+                    DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("mountain_depth").forGetter(ColumnLift::mountainDepth),
+                    com.mojang.serialization.Codec.BOOL.optionalFieldOf("carve",false).forGetter(ColumnLift::carve)
             ).apply(instance, ColumnLift::new)));
 
     // 32 格可以同时容纳区块内部和边界采样点；双槽避免预估密度与最终密度交替时互相驱逐。
@@ -77,6 +78,10 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift,
         } else {
             // 新山面已在按列估高时完成峰顶收束，旧世界继续使用原来的逆变换。
             mountain = MountainSurface.density(profile.height(), settings.geography().tallPeaks() ? y : sourceY(y));
+            if(carve && profile.cliff()!=null)
+                mountain=profile.cliff().density(p.blockX(),y,p.blockZ(),profile.height(),mountain);
+            if(carve && profile.gallery()!=null)
+                mountain=profile.gallery().density(p.blockX(),y,p.blockZ(),profile.height(),mountain);
             if (y < MountainSurface.SEAL) {
                 double cave = argument.compute(p);
                 mountain = cave + PeakHeight.fade(y, MountainSurface.CAVE_TOP, MountainSurface.SEAL) * (mountain - cave);
@@ -99,7 +104,7 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift,
 
     @Override public DensityFunction mapAll(Visitor visitor) {
         return visitor.apply(new ColumnLift(argument.mapAll(visitor), lift.mapAll(visitor),
-                mountainDepth.map(depth -> depth.mapAll(visitor))));
+                mountainDepth.map(depth -> depth.mapAll(visitor)),carve));
     }
 
     @Override public double minValue() { return Math.min(-MountainSurface.LIMIT, argument.minValue()); }

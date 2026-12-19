@@ -25,12 +25,17 @@ public final class PlateauEdgeCheck {
         saved.remove("broadPlateaus");
         require(!Geography.read(saved,true,Geography.DEFAULT).broad(),"alpha.60 migration");
         require(Geography.read(saved,false,Geography.DEFAULT).broad(),"existing global config");
+        // alpha.67 旧存档保留环形退距。新布局由 RavineCheck 独立检验。
+        var legacy=new Properties();
+        Geography.DEFAULT.write(legacy);
+        legacy.remove("deepRavines");
+        var before=Geography.read(legacy,true,Geography.DEFAULT);
         var rng=new SplittableRandom(539753L);
         int mainland=0,area=0,open=0,slopes=0,continents=0,miss=0;
         List<Integer> gaps=new ArrayList<>();
         for(int n=0;n<64;n++) {
             long seed=n==0?0:n==1?667:n==2?1162177667426015554L:rng.nextLong();
-            var planet=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
+            var planet=Planet.create(seed,before,TerrainOptions.DEFAULT);
             var zones=planet.zones();
             var edge=zones.edge();
             for(var c:zones.centers()) {

@@ -23,7 +23,7 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 final class AtlasTeleport {
     // 半径不超过半个区块，中心及相邻八个区块足以覆盖所有候选列。
     private static final int RADIUS = 6, TIMEOUT = 30 * 20;
-    private record Pending(AtlasProtocol.Jump request, int start) {}
+    private record Pending(AtlasProtocol.Jump request, int start, Float yaw) {}
     private static final Map<ServerPlayer, Pending> pending = new WeakHashMap<>();
 
     static void clear() { pending.clear(); }
@@ -62,8 +62,12 @@ final class AtlasTeleport {
     }
 
     static void request(ServerPlayer player, AtlasProtocol.Jump q) {
+        request(player,q,null);
+    }
+
+    static void request(ServerPlayer player, AtlasProtocol.Jump q, Float yaw) {
         if (!allowed(player,q)) return;
-        if (pending.putIfAbsent(player,new Pending(q,player.tickCount)) != null) {
+        if (pending.putIfAbsent(player,new Pending(q,player.tickCount,yaw)) != null) {
             say(player, "正在准备上一次选择的落点");
             return;
         }
@@ -96,7 +100,7 @@ final class AtlasTeleport {
             say(player, "附近没有安全地面，请换一个位置");
             return;
         }
-        player.connection.teleport(feet.getX()+.5,feet.getY(),feet.getZ()+.5,player.getYRot(),player.getXRot());
+        player.connection.teleport(feet.getX()+.5,feet.getY(),feet.getZ()+.5,task.yaw()==null?player.getYRot():task.yaw(),task.yaw()==null?player.getXRot():20f);
         player.resetFallDistance();
         player.setDeltaMovement(Vec3.ZERO);
         player.hurtMarked = true;

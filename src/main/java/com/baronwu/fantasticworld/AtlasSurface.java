@@ -14,6 +14,7 @@ record AtlasSurface(int floor, int y, boolean wet, Holder<Biome> biome, double t
         while(top>=bottom && blocks.getBlock(top).isAir()) top--;
         int floor=top;
         while(floor>=bottom && !blocks.getBlock(floor).getFluidState().isEmpty()) floor--;
+        top=CliffProfile.waterTop(x,z,top);
         int y=Math.min(bounds.getMaxBuildHeight()-1,top+1);
         double temperature=state.sampler().temperature().compute(new DensityFunction.SinglePointContext(x,y,z));
         return new AtlasSurface(floor,y,floor<top,lookup.sample(x,y,z),temperature);

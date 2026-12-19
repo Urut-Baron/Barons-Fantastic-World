@@ -5,7 +5,7 @@ import java.util.function.DoubleSupplier;
 
 /** 新世界的海陆和地貌分区。纬度用真实坐标，缩放群系不会搬动南北极。 */
 record Planet(long seed, int pole, TerrainOptions options, boolean north, double halfWidth, double halfLength,
-              double southAngle, double northAngle, EarthLayout earth, MarineClimate marine, ReliefZones zones) {
+              double southAngle, double northAngle, EarthLayout earth, MarineClimate marine, ReliefZones zones, java.util.List<HangingValleys.Site> valleys) {
     static Planet create(long seed, Geography geo, TerrainOptions options) {
         int pole=geo.pole();
         double size=geo.size();
@@ -13,10 +13,15 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
         // 即便大陆尺寸取最大值，也要给南北两侧留出海峡，东西两端留出深洋。
         double ocean = Math.pow(options.ocean().weight(),-.21);
         var layout=geo.earth()?new EarthLayout(seed,geo,options.ocean().weight(),options.ocean().size()):null;
-        return new Planet(seed,pole,options,random.nextBoolean(),Math.min(14500*size*ocean,1.23*pole),
+        var base=new Planet(seed,pole,options,random.nextBoolean(),Math.min(14500*size*ocean,1.23*pole),
                 Math.min(7800*size*ocean,.49*pole),random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
                 layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null,
-                layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,pole,options,geo.shapedHighlands(),geo.openValleys(),geo.canyonValleys(),geo.broad(),geo.peaks(),geo.chainsEnabled(),geo.flanksEnabled()):null);
+                layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,pole,options,geo.shapedHighlands(),geo.openValleys(),geo.canyonValleys(),geo.broad(),geo.peaks(),geo.chainsEnabled(),geo.flanksEnabled(),geo.deepRavines() && geo.flanksEnabled() && geo.canyonValleys() && geo.openValleys()):null,java.util.List.of());
+        if(!geo.hangingValleys()||!geo.flanksEnabled()||!geo.openValleys()||!geo.canyonValleys()
+                ||options.mountain().weight()<.5||options.plateau().weight()==0)return base;
+        var sites=HangingValleys.plan(base.zones,layout,pole,seed,base.rift());
+        return new Planet(seed,pole,options,base.north,base.halfWidth,base.halfLength,base.southAngle,
+                base.northAngle,layout,base.marine,base.zones,sites);
     }
 
     IcecrownRift rift() {

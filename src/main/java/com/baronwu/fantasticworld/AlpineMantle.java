@@ -199,7 +199,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         return changed;
     }
 
-    private static Block block(RockBody rock) {
+    static Block block(RockBody rock) {
         return switch (rock) {
             case STONE -> Blocks.STONE;
             case ANDESITE -> Blocks.ANDESITE;

@@ -41,7 +41,7 @@ final class MountainSurface {
     private WeakReference<ColumnLift> source = new WeakReference<>(null);
     private AtlasSettings settings;
     private final long[] keys = new long[32*32];
-    record Profile(double height, double blend, double shore) {}
+    record Profile(double height, double blend, double shore, CliffProfile cliff,Ravine.Gallery gallery) {}
     private final Profile[] profiles = new Profile[keys.length];
 
     Profile profile(ColumnLift column, AtlasSettings active, int x, int z, double raw) {
@@ -59,7 +59,7 @@ final class MountainSurface {
         return profiles[slot];
     }
 
-    private static final Profile UNCHANGED = new Profile(0, 0, 0);
+    private static final Profile UNCHANGED = new Profile(0, 0, 0,null,null);
 
     private Profile sample(ColumnLift column, AtlasSettings active, int x, int z, double raw) {
         Planet planet = active.planet();
@@ -81,12 +81,15 @@ final class MountainSurface {
         if (rift >= .5) return UNCHANGED;
         // alpha.57 谷底按有向水路定高。海岸、峡湾和裂谷交还给原本的地形。
         var valley=zones==null ? ValleyNetwork.NONE : zones.section(x,z);
-        double bed=valley.floor()*(1-fjord);
+        var ravine=valley.ravine();
+        var site=HangingValleys.at(planet.valleys(),x,z);
+        var cliff=site==null ? null : CliffProfile.at(site,x,z);
+        double bed=ravine==null ? valley.floor()*(1-fjord) : 0;
         // 先降到潮线，再交还低地。岸边只能削低，不能把海底填到谷底高度。
         double margin=bed>0 ? planet.earth().margin(x,z) : 0;
         double coastFade=fade(margin,.006,.028);
         double floorMix=bed*fade(margin,-.012,0);
-        if (blend==0 && coast==0 && floorMix==0) return UNCHANGED;
+        if (blend==0 && coast==0 && floorMix==0 && ravine==null && (cliff==null||!site.escarpment())) return UNCHANGED;
         boolean alpine=active.geography().alpine();
         boolean detailed=alpine && active.geography().detailedSlopes();
         double gx=0, gz=0;
@@ -167,7 +170,19 @@ final class MountainSurface {
         if (detailed) height+=FaceNoise.relief(seed,x,height,z,Math.hypot(gx,gz),floorMix);
         blend = Math.max(blend, shore * fade(raw, 0, FOOT));
         double keep = 1 - fade(rift, 0, .5);
-        return new Profile(height, keep * blend, keep * shore);
+        if(ravine!=null) {
+            double cut=ravine.cut()*(1-fjord);
+            height-=cut*Math.max(0,height-ravine.bed());
+            blend=Math.max(blend,cut*fade(raw,1,34));
+        }
+        if(ravine==null && detailed && active.geography().hangingValleys() && valley.weight()>.035 && floorMix<.45) {
+            double steep=fade(Math.hypot(gx,gz),.31,1.26);
+            double wall=fade(valley.weight(),.035,.24)*(1-fade(floorMix,.02,.45))*(1-fjord);
+            height=CanyonRock.sculpt(seed,x,z,height,steep*wall);
+        }
+        if(cliff!=null)height=cliff.top(height);
+        if(cliff!=null && site.escarpment())blend=Math.max(blend,cliff.weight());
+        return new Profile(height,keep*blend,keep*shore,cliff,ravine==null?null:ravine.gallery());
     }
 
     static double density(double height, int y) {
