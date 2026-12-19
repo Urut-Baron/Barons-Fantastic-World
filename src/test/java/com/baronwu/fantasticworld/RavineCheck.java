@@ -9,6 +9,15 @@ public final class RavineCheck {
         if(!condition)throw new AssertionError(why);
     }
 
+    // 原版的裂谷与弯钩冰刺只在 alpha.68/69 世界继续生成。
+    static Geography historical(int pole) {
+        var props=new Properties();
+        new Geography(true,pole,1,1,1,1,1,1).write(props);
+        props.remove("archedCliffs");
+        props.setProperty("deepRavines","true");
+        return Geography.read(props,true,Geography.LEGACY);
+    }
+
     private static int width(Ravine.Route r,double progress) {
         double u=r.length()*progress;
         int width=0;
@@ -42,7 +51,7 @@ public final class RavineCheck {
         Geography.DEFAULT.write(properties);
         properties.remove("deepRavines");
         require(!Geography.read(properties,true,Geography.DEFAULT).deepRavines(),"old save");
-        require(Geography.read(properties,false,Geography.DEFAULT).deepRavines(),"existing global config");
+        require(Geography.read(properties,false,Geography.DEFAULT).archedCliffs(),"existing global config");
         var random=new SplittableRandom(19887);
         // alpha.69: 历史极距钉住旧地形默认；32000 用新默认（高原 0.6×、过渡 1.5×）检验。
         for(int pole:new int[]{16000,64000,32000}) {
@@ -50,7 +59,7 @@ public final class RavineCheck {
             int sites=0,routes=0,profiles=0,portals=0;
             for(int i=0;i<32;i++) {
                 long seed=random.nextLong();
-                var p=Planet.create(seed,new Geography(true,pole,1,1,1,1,1,1),options);
+                var p=Planet.create(seed,historical(pole),options);
                 var z=p.zones();
                 require(!z.routes().isEmpty(),"missing ravine "+seed);
                 require(p.valleys().stream().anyMatch(s->!s.lake()),"missing dry cliff "+seed);

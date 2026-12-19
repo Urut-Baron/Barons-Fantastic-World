@@ -12,9 +12,28 @@ import net.minecraft.world.level.levelgen.DensityFunction;
 final class CliffGarden {
     private CliffGarden() {}
 
-    static boolean fillBasin(WorldGenLevel world,Planet planet,int x0,int z0) {
+    // 在所有群系的树木装饰之前露出脊背碎石。只换天然土表，不砍成树或清空整列。
+    static boolean prepare(WorldGenLevel world,Planet planet,int x0,int z0) {
         var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
-        if(s==null||Math.abs(s.across(x0+8,z0+8))>285
+        if(s==null)return false;
+        double u=s.along(x0+8,z0+8),v=s.across(x0+8,z0+8);
+        if(!s.arched() || Math.abs(v-StoneArch.axis(s,u))>38)return fillBasin(world,s,x0,z0);
+        var p=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++) {
+            if(!StoneArch.clearing(s,s.along(x,z),s.across(x,z)))continue;
+            int y=world.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG,x,z)-1;
+            var state=world.getBlockState(p.set(x,y,z));
+            if(!state.is(net.minecraft.tags.BlockTags.DIRT))continue;
+            double patch=s.noise(x/13.,z/13.,922)+.47*s.noise(x/4.,z/4.,923);
+            var rock=patch<-.33?Blocks.TUFF:patch>.22?Blocks.ANDESITE:Blocks.GRAVEL;
+            changed|=world.setBlock(p,rock.defaultBlockState(),2);
+        }
+        return changed;
+    }
+
+    private static boolean fillBasin(WorldGenLevel world,HangingValleys.Site s,int x0,int z0) {
+        if(Math.abs(s.across(x0+8,z0+8))>285
                 ||Math.abs(s.along(x0+8,z0+8)-190)>380)return false;
         var p=new BlockPos.MutableBlockPos();
         if(!s.lake()) {
@@ -58,7 +77,10 @@ final class CliffGarden {
 
     static boolean place(WorldGenLevel world,Planet planet,int x0,int z0,DensityFunction climate) {
         var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
-        if(s==null || s.along(x0+8,z0+8)>551 || s.along(x0+8,z0+8)<-310
+        if(s==null)return false;
+        if(s.arched() && s.across(x0+8,z0+8)>470)
+            return arch(world,planet.seed(),s,x0,z0);
+        if(s.along(x0+8,z0+8)>551 || s.along(x0+8,z0+8)<-310
                 || Math.abs(s.across(x0+8,z0+8))>470)return false;
         // 整面崖用同一处的气候分型，防止相邻区块在晶体中段截断。
         var spires=FrostSpire.plan(s,cold(s,climate));
@@ -79,7 +101,34 @@ final class CliffGarden {
             if(c.shore()<1.30 && wall>16 && c.floor()>c.waterline() && c.floor()<c.waterline()+13)
                 changed|=bank(world,p,c,x,z);
             if(wall>=-209&&wall<14) {
-                changed|=face(world,p,c,x,z);
+                changed|=face(world,p,c,x,z,planet.seed());
+            }
+        }
+        return changed;
+    }
+
+    // 地表着色只能看到最高的一层。按实际拱腹补岩层，并给洞底石面留些湿润的苔藓。
+    private static boolean arch(WorldGenLevel world,long seed,HangingValleys.Site s,int x0,int z0) {
+        if(Math.abs(s.along(x0+8,z0+8)-StoneArch.BEND)>216)return false;
+        var p=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            double u=s.along(x,z),v=s.across(x,z);
+            var a=StoneArch.column(s,u,v);
+            if(a==null || a.ceiling()<=a.ground()+5 || a.surface()<a.ceiling())continue;
+            var beds=MountainBeds.column(seed,x,z);
+            int roof=(int)Math.floor(a.ceiling());
+            for(int y=roof;y<=roof+8;y++) {
+                if(!world.getBlockState(p.set(x,y,z)).is(Blocks.STONE))continue;
+                var block=AlpineMantle.block(beds.at(y));
+                if(block!=Blocks.STONE)changed|=world.setBlock(p,block.defaultBlockState(),2);
+            }
+            int floor=(int)Math.floor(a.ground());
+            double patch=s.noise(u/21,v/27,918)+.32*s.noise(u/6,v/7,919);
+            if(patch>.14 && world.isEmptyBlock(p.set(x,floor+1,z))
+                    && world.getBlockState(p.set(x,floor,z)).is(Blocks.STONE)) {
+                var block=patch>.49?Blocks.MOSS_BLOCK:Blocks.TUFF;
+                changed|=world.setBlock(p,block.defaultBlockState(),2);
             }
         }
         return changed;
@@ -114,9 +163,9 @@ final class CliffGarden {
         return changed;
     }
 
-    private static boolean face(WorldGenLevel world,BlockPos.MutableBlockPos p,CliffProfile c,int x,int z) {
+    private static boolean face(WorldGenLevel world,BlockPos.MutableBlockPos p,CliffProfile c,int x,int z,long worldSeed) {
         var s=c.site();
-        var beds=MountainBeds.column(s.seed(),x,z);
+        var beds=MountainBeds.column(s.arched()?worldSeed:s.seed(),x,z);
         boolean changed=false;
         int floor=(int)c.floor();
         double join=PeakHeight.fade(c.wall()+15*c.groove(),-205,-146);

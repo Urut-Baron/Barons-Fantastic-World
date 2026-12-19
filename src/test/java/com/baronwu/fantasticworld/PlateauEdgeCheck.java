@@ -6,7 +6,7 @@ import static com.baronwu.fantasticworld.ReliefZones.*;
 /** 按大陆面积和坡向复测高原，不依赖某条固定的旧版谷线。 */
 public final class PlateauEdgeCheck {
     // alpha.69 前的历史默认极距。历史回归钉住它，新默认另测。
-    private static final Geography HISTORICAL=new Geography(true,64000,1,1,1,1,1,1);
+    private static final Geography HISTORICAL=RavineCheck.historical(64000);
     private static void require(boolean ok,String label) {
         if(!ok)throw new AssertionError(label);
     }

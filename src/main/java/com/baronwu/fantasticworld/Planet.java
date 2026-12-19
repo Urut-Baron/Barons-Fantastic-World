@@ -13,13 +13,14 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
         // 即便大陆尺寸取最大值，也要给南北两侧留出海峡，东西两端留出深洋。
         double ocean = Math.pow(options.ocean().weight(),-.21);
         var layout=geo.earth()?new EarthLayout(seed,geo,options.ocean().weight(),options.ocean().size()):null;
-        var base=new Planet(seed,pole,options,random.nextBoolean(),Math.min(14500*size*ocean,1.23*pole),
-                Math.min(7800*size*ocean,.49*pole),random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
-                layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null,
-                layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,pole,options,geo.shapedHighlands(),geo.openValleys(),geo.canyonValleys(),geo.broad(),geo.peaks(),geo.chainsEnabled(),geo.flanksEnabled(),geo.deepRavines() && geo.flanksEnabled() && geo.canyonValleys() && geo.openValleys()):null,java.util.List.of());
-        if(!geo.hangingValleys()||!geo.flanksEnabled()||!geo.openValleys()||!geo.canyonValleys()
-                ||options.mountain().weight()<.5||options.plateau().weight()==0)return base;
-        var sites=HangingValleys.plan(base.zones,layout,pole,seed,base.rift());
+        double width=Math.min(14500*size*ocean,1.23*pole), length=Math.min(7800*size*ocean,.49*pole);
+        double scale=Math.min(1,Math.min(pole/16000.,Math.min(width/14500,length/7800)));
+        var zones=layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,options,geo,scale):null;
+        var base=new Planet(seed,pole,options,random.nextBoolean(),width,length,random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
+                layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null,zones,java.util.List.of());
+        if(zones==null || !geo.hangingValleys() || !geo.flanksEnabled() || !geo.openValleys() || !geo.canyonValleys()
+                || (!zones.arched() && options.mountain().weight()<.5) || options.plateau().weight()==0)return base;
+        var sites=zones.arched() ? zones.archSites() : HangingValleys.plan(zones,layout,pole,seed,base.rift());
         return new Planet(seed,pole,options,base.north,base.halfWidth,base.halfLength,base.southAngle,
                 base.northAngle,layout,base.marine,base.zones,sites);
     }

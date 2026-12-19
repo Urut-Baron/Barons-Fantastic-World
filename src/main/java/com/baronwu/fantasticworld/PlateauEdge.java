@@ -80,7 +80,7 @@ final class PlateauEdge {
         return Math.clamp(grid(setback,x,z,pole)+235*noise(x,z,46,222),1080,2390);
     }
 
-    Zone zone(int x,int z,double side,double fjord) {
+    Zone zone(int x,int z,double side,double fjord,boolean planned) {
         double d=inside(x,z);
         if (d<=-6900*transition) return new Zone(0,0,fjord);
         if(asymmetric) {
@@ -89,7 +89,7 @@ final class PlateauEdge {
             // alpha.69: 坡面水平长度乘过渡倍率，同样的高差摊到更长的距离上。
             double ramp=(6800-5310*front)*transition;
             double table=fade(d,-ramp,0);
-            if(front<=0 || d< -ramp*.56 || d>6800)return new Zone(table,0,fjord);
+            if(planned || front<=0 || d< -ramp*.56 || d>6800)return new Zone(table,0,fjord);
             double tilt=noise(x,z,82,234);
             double crest=(.61+.15*tilt+.11*noise(x,z,37,235))*width;
             double main=fade(d,-ramp*.56,crest)*(1-fade(d,crest,crest+1.45*width));

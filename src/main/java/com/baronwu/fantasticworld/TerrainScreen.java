@@ -75,7 +75,7 @@ final class TerrainScreen extends Screen {
                 AtlasSettings.active.geography().tallPeaks(),AtlasSettings.active.geography().openValleys(),AtlasSettings.active.geography().canyonValleys(),AtlasSettings.active.geography().alpineRelief(),
                 AtlasSettings.active.geography().detailedSlopes(),AtlasSettings.active.geography().broadPlateaus(),
                 AtlasSettings.active.geography().plateauPeaks(),AtlasSettings.active.geography().alpineChains(),
-                AtlasSettings.active.geography().alpineFlanks(),AtlasSettings.active.geography().hangingValleys(),AtlasSettings.active.geography().deepRavines()):AtlasSettings.active.geography();
+                AtlasSettings.active.geography().alpineFlanks(),AtlasSettings.active.geography().hangingValleys(),AtlasSettings.active.geography().deepRavines(),AtlasSettings.active.geography().archedCliffs()):AtlasSettings.active.geography();
     }
     private int[] rows() { return global?GLOBAL:earth?LOCAL:OLD; }
     @Override protected void init() {
@@ -106,7 +106,7 @@ final class TerrainScreen extends Screen {
         }
         if(earth) addRenderableWidget(Button.builder(Component.literal(global?"地形与气候 →":"← 全球地理"),b->{
             global=!global; rebuildWidgets();
-        }).bounds(global?x+147:x,start+5*step,global?141:288,18).build());
+        }).bounds(global?x+147:x+178,start+(global?5:1)*step,global?141:110,18).build());
         addRenderableWidget(Button.builder(Component.literal("恢复默认"),b->{
             travel=false;load(TerrainOptions.DEFAULT,1,earth?Geography.DEFAULT:AtlasSettings.active.geography());rebuildWidgets();
         }).bounds(x,height-26,92,20).build());
@@ -130,6 +130,7 @@ final class TerrainScreen extends Screen {
             if(hover) {
                 hint=hints[i];
                 if(global && i==3) hint="目标海洋约 "+Math.round(100*(1-EarthLayout.landShare(values[3][0])))+"%，大小调节大洋连片程度";
+                if(i==9 && mx>=x+178) hint="切换到大陆、岛屿和海洋设置";
                 if(i==5 && mx>=x+178) hint="跨越极点或东西边界时传送";
             }
             g.drawString(font,names[i],x,y+5,hover?0xffffce70:-1);

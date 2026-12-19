@@ -9,7 +9,7 @@ import java.util.Properties;
  */
 public final class HangingValleyCheck {
     // alpha.69 前的历史默认极距。旧版选址回归钉住它，新默认由 CliffDetailCheck 覆盖。
-    private static final Geography HISTORICAL=new Geography(true,64000,1,1,1,1,1,1);
+    private static final Geography HISTORICAL=RavineCheck.historical(64000);
     private static void check(boolean ok,String message) {if(!ok)throw new AssertionError(message);}
     public static void main(String[] args) {
         var flags=new Properties();

@@ -20,7 +20,10 @@ final class ReliefZones {
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
-    private final boolean asymmetric;
+    private final boolean asymmetric, arched;
+    private final java.util.List<HangingValleys.Site> archSites;
+    java.util.List<HangingValleys.Site> archSites() {return archSites;}
+    boolean arched() {return arched;}
     private final java.util.List<Ravine.Route> routes;
     java.util.List<Ravine.Route> routes() {return routes;}
     boolean asymmetric() {return asymmetric;}
@@ -32,15 +35,18 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,int pole,TerrainOptions options,boolean shaped,boolean openValleys,boolean canyonValleys,boolean broad,boolean plateauPeaks,boolean alpineChains,boolean alpineFlanks,boolean asymmetric) {
-        this.asymmetric=asymmetric;
-        this.alpineFlanks=alpineFlanks;
-        this.alpineChains=alpineChains;
-        this.plateauPeaks=plateauPeaks;
-        this.edge=broad ? new PlateauEdge(earth,pole,options,alpineChains,asymmetric) : null;
-        this.openValleys=shaped && openValleys && options.plateau().weight()>0;
-        this.shaped=shaped;
-        this.earth=earth;this.pole=pole;this.seed=seed;this.options=options;
+    ReliefZones(EarthLayout earth,long seed,TerrainOptions options,Geography geo,double scale) {
+        pole=geo.pole();
+        alpineFlanks=geo.flanksEnabled();
+        alpineChains=geo.chainsEnabled();
+        plateauPeaks=geo.peaks();
+        boolean fronts=alpineFlanks && geo.canyonValleys() && geo.openValleys();
+        arched=fronts && geo.archedCliffs();
+        asymmetric=arched || (fronts && geo.deepRavines());
+        edge=geo.broad()?new PlateauEdge(earth,pole,options,alpineChains,asymmetric):null;
+        shaped=geo.shapedHighlands();
+        openValleys=shaped && geo.openValleys() && options.plateau().weight()>0;
+        this.earth=earth;this.seed=seed;this.options=options;
         // 无高原的网格用大于影响半径的距离填充。距离图只在陆地内部传播。
         Arrays.fill(distance,2);
         var land=new boolean[N];
@@ -85,7 +91,7 @@ final class ReliefZones {
                 }
             }
         } else Arrays.fill(coast,10);
-        if(options.plateau().weight()==0){drainage=null;routes=java.util.List.of();return;}
+        if(options.plateau().weight()==0){drainage=null;archSites=java.util.List.of();routes=java.util.List.of();return;}
         var costs=new double[N];
         Arrays.fill(costs,Double.POSITIVE_INFINITY);
         for(int i=0;i<N;i++) if(land[i] && !seen[i]) {
@@ -93,7 +99,9 @@ final class ReliefZones {
             if(count>=MIN_CELLS) place(queue,count,depth,costs);
         }
         if(edge!=null) edge.finish(distance,land);
-        routes=asymmetric ? Ravine.plan(this,earth,pole,seed) : java.util.List.of();
+        archSites=arched && geo.hangingValleys() && options.mountain().weight()>0 && options.plateau().weight()>0
+                ? StoneArch.plan(this,earth,pole,seed,rift(IcecrownRift.place(seed,1),scale)) : java.util.List.of();
+        routes=asymmetric && !arched ? Ravine.plan(this,earth,pole,seed) : java.util.List.of();
         if(!asymmetric && shaped && !centers.isEmpty()) {
             double[] surface=new double[N];
             for(int i=0;i<N;i++)if(land[i]) {
@@ -103,7 +111,7 @@ final class ReliefZones {
                 surface[i]=zone.plateau*(edge!=null ? 268 : 292-57*basin[i])+250*zone.range*Math.min(1,options.mountain().weight())
                         +10+9*noise(x,z,42,122);
             }
-            drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null,canyonValleys,edge!=null,alpineChains);
+            drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null,geo.canyonValleys(),edge!=null,alpineChains);
         } else drainage=null;
     }
     private int x(int i) {return (int)Math.round(((i%W+.5)/W-.5)*4*pole);}
@@ -268,7 +276,12 @@ final class ReliefZones {
     record Zone(double plateau,double range,double fjord) {}
     Zone zone(int x,int z) {
         double fjord=fjord(x,z);
-        if(edge!=null) return edge.zone(x,z,grid(equatorSide,x,z),fjord);
+        if(edge!=null) {
+            var q=edge.zone(x,z,grid(equatorSide,x,z),fjord,arched);
+            if(!arched)return q;
+            var site=HangingValleys.at(archSites,x,z);
+            return site==null ? q : StoneArch.zone(site,x,z,q,options.mountain().size());
+        }
         double d=grid(distance,x,z);
         if(d>=1.75)return new Zone(0,0,fjord);
         double side=grid(equatorSide,x,z);

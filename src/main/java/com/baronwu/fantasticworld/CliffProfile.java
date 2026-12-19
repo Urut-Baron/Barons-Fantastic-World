@@ -8,7 +8,8 @@ import com.baronwu.fantasticworld.HangingValleys.Site;
  * 洞口和岩檐只从最高面下方向内掏，地球仪仍能二分查找最高面。
  */
 record CliffProfile(Site site,double u,double v,double front,double side,double weight,
-                    double floor,double shore,double lip,double groove,double bridge,Ravine.Gallery gallery) {
+                    double floor,double shore,double lip,double groove,double bridge,Ravine.Gallery gallery,StoneArch.Column arch) {
+    double blend(){return arch==null?weight:Math.max(weight,arch.weight());}
     static final int LAKE_DEPTH=53;
     int waterline() {return (int)Math.round(site.bed()+78);}
     // 地图在装饰前采样。湖床低于水线才标水，岩檐上方仍按陆地处理。
@@ -38,7 +39,8 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         double wall=u-front;
         double weight=(1-fade(side,width*.54,width+130))*fade(wall,-365,-127)
                 *(1-fade(u,s.length()-180,s.length()+300));
-        if(weight<=0)return null;
+        var arch=s.arched()?StoneArch.column(s,u,v):null;
+        if(weight<=0 && arch==null)return null;
         double g=s.noise(u/118,v/127,31);
         double groove=s.noise(u/26,v/19,33);
         double lip=lip(s,v);
@@ -60,7 +62,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
             shore=Math.min(shore,plunge);
             double bowl=rim-LAKE_DEPTH+(LAKE_DEPTH+28)*fade(shore,.19,1.18);
             floor+=(bowl-floor)*(1-fade(shore,1.12,1.48));
-        } else if(s.escarpment()) {
+        } else if(!s.arched() && s.escarpment()) {
             double progress=Math.clamp(u/s.length(),0,1);
             double lateral=bend-channel(s,u);
             double r=(21+201*progress*(.35+.65*progress))*(1+.07*s.noise(u/97,1,663));
@@ -73,7 +75,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
                     +(31*ratio+24*ratio*ratio)*(1-.6*progress);
             floor-=cut*Math.max(0,floor-low);
             gallery=Ravine.Gallery.at(s.seed(),u,lateral,r,progress,strength);
-        } else {
+        } else if(!s.arched()) {
             // 主谷下再切一道窄缝，一边是碎石台，一边是落差上百格的苔藓壁。
             double cleft=Math.abs(bend-channel(s,u));
             double broken=cleft+fade(cleft,8,25)*(6*groove+2.3*s.noise(u/8,v/6,612));
@@ -94,7 +96,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         }
         // 崖底的护坡在中央让出内凹洞厅，坡两侧保留通向洞口的台地。
         floor+=fade(-wall,20,150)*(82+33*g)*(1-.78*(1-fade(side,65,154)));
-        return new CliffProfile(s,u,v,front,side,weight,Math.max(s.escarpment()?69:85,floor),shore,lip,groove,bridge,gallery);
+        return new CliffProfile(s,u,v,front,side,weight,Math.max(s.escarpment()?69:85,floor),shore,lip,groove,bridge,gallery,arch);
     }
 
     // 支谷源头的裂缝中心。在融水落点附近谷轴的横向摆幅很小。
@@ -125,10 +127,12 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         double cut=shoulder==0 ? (wall()>=0 ? 1:0) :
                 fade(wall()+shoulder*14*groove,-58*shoulder,46*shoulder);
         double target=rim+cut*(Math.max(floor,bridge)-rim);
-        return old+weight*(target-old);
+        double rock=old+weight*(target-old);
+        return arch==null?rock:arch.top(rock);
     }
 
     double density(int x,int y,int z,double top,double solid) {
+        if(arch!=null && arch.ceiling()>arch.ground())return arch.carve(y,solid);
         if(gallery!=null)solid=gallery.density(x,y,z,top,solid);
         if(bridge>0 && y>floor && y<top) {
             double arch=top-floor;

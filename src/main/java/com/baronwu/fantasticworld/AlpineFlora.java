@@ -45,7 +45,9 @@ final class AlpineFlora {
                 forest=fade(v,132,352)*(1-fade(v,592,880))*fade(u,-510,-142)
                         *(1-fade(u,260,1140))*fade(y,498,616);
             }
-            if (stable[k] && random.nextDouble()<(.042+.039*forest)*fade(t,-.53,-.14)*(1-fade(y,776,865))) {
+            boolean path=site!=null && site.arched()
+                    && StoneArch.clearing(site,site.along(x,z),site.across(x,z));
+            if (!path && stable[k] && random.nextDouble()<(.042+.039*forest)*fade(t,-.53,-.14)*(1-fade(y,776,865))) {
                 double grove=FaceNoise.field(seed^0x112cL,x,0,z,123,1)
                         +.32*FaceNoise.field(seed^0x719L,x,0,z,37,1);
                 if (random.nextDouble()<fade(grove,-.35,.37)) {

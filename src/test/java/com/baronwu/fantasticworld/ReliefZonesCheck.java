@@ -9,7 +9,7 @@ import java.util.SplittableRandom;
  */
 public final class ReliefZonesCheck {
     // alpha.69 前的历史默认极距。固定坐标的历史回归钉住它。
-    private static final Geography HISTORICAL=new Geography(true,64000,1,1,1,1,1,1);
+    private static final Geography HISTORICAL=RavineCheck.historical(64000);
     // 固定历史谷线与旧面积回归测试，alpha.61 的新布局另测。
     private static Geography previous() {
         var props=new Properties();

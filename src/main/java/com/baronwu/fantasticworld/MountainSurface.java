@@ -181,7 +181,7 @@ final class MountainSurface {
             height=CanyonRock.sculpt(seed,x,z,height,steep*wall);
         }
         if(cliff!=null)height=cliff.top(height);
-        if(cliff!=null && site.escarpment())blend=Math.max(blend,cliff.weight());
+        if(cliff!=null && site.escarpment())blend=Math.max(blend,cliff.blend());
         return new Profile(height,keep*blend,keep*shore,cliff,ravine==null?null:ravine.gallery());
     }
 

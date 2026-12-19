@@ -1,0 +1,129 @@
+package com.baronwu.fantasticworld;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import static com.baronwu.fantasticworld.HangingValleys.Site;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+
+/**
+ * alpha.70 由 ReliefZones 一次选定台面、主脊、岩拱与平原，CliffProfile 按列求解。
+ * u 沿出山方向，v 横切山谷。保留台面纵深和两侧余量，不让过渡倍率淘汰冰崖。
+ */
+final class StoneArch {
+    private StoneArch() {}
+    private record Choice(Site site,double score) {}
+
+    static List<Site> plan(ReliefZones zones,EarthLayout earth,int pole,long seed,IcecrownRift rift) {
+        var choices=new ArrayList<Choice>();
+        var edge=zones.edge();
+        int step=Math.clamp(pole/64,145,760);
+        for(int i=0;i<ReliefZones.N;i++) {
+            int x=(int)Math.round(((i%256+.5)/64-2)*pole),z=(int)Math.round(((i/256+.5)/64-1)*pole);
+            if(Math.abs(x)>2*pole-2200 || Math.abs(z)>.68*pole)continue;
+            double d=edge.inside(x,z);
+            if(d< -450 || d>1750 || earth.margin(x,z)<.048)continue;
+            double normal=Math.atan2(edge.inside(x,z-step)-edge.inside(x,z+step),
+                    edge.inside(x-step,z)-edge.inside(x+step,z));
+            long key=seed^((long)x<<32)^Integer.toUnsignedLong(z);
+            for(int turn=-2;turn<=2;turn++) {
+                double angle=normal+.38*turn;
+                var site=new Site(key,x,z,Math.cos(angle),Math.sin(angle),1380,207+19*Planet.point(5,7,key),
+                        Planet.point(3,7,key)>.36,true,true);
+                // 台面必须有实际纵深。前方只要求地势向外降低，不再用坡长决定能否放置断崖。
+                double back=edge.inside(site.x(-950,0),site.z(-950,0));
+                double plain=edge.inside(site.x(1330,0),site.z(1330,0));
+                if(back<0 || plain>Math.min(-150,d-550))continue;
+                double score=.59*zones.aspect(x,z)+.38*fade(back,0,2200)+.34*fade(-plain,0,2300)
+                        -.00023*Math.abs(d-410)-.06*Math.abs(turn)+.19*Planet.point(x,z,seed);
+                choices.add(new Choice(site,score));
+            }
+        }
+        choices.sort(Comparator.comparingDouble(Choice::score).reversed());
+        var selected=new ArrayList<Site>();
+        next:for(var choice:choices) {
+            var s=choice.site;
+            for(var other:selected)if(Math.hypot(other.x()-s.x(),other.z()-s.z())<4400)continue next;
+            // 检查岩脊两侧和落地端，不加载远处区块。避开峡湾、海岸和独立的冰冠地形。
+            for(int u=-1200;u<=1500;u+=225)for(int v=-900;v<=1200;v+=210) {
+                int x=s.x(u,v),z=s.z(u,v);
+                if(earth.margin(x,z)<.019 || zones.fjord(x,z)>.055 || rift.weight(x,z)>0)continue next;
+            }
+            selected.add(s);
+        }
+        return List.copyOf(selected);
+    }
+
+    static ReliefZones.Zone zone(Site s,int x,int z,ReliefZones.Zone old,double size) {
+        double u=s.along(x,z), v=s.across(x,z);
+        double area=fade(u,-1540,-1090)*(1-fade(u,1360,1740))*(1-fade(Math.abs(v),770,1290));
+        double rim=94*s.noise(u/332,v/268,904);
+        double table=1-fade(u+rim,-75,824);
+        double plateau=old.plateau()+area*(table-old.plateau());
+        double axis=-273+121*s.noise(0,v/374,905)+63*s.noise(0,v/142,906);
+        double width=Math.clamp(665*Math.pow(size,.26),460,795);
+        double peak=1-fade(Math.abs(u-axis),53,width);
+        double pass=.79+.21*fade(s.noise(u/271,v/179,907),-.76,.11);
+        double range=peak*pass*fade(v,-1160,-535)*(1-fade(v,180,498));
+        // 山脊只生在这一组高原的完整台面上，背侧和右肩均留草甸。
+        return new ReliefZones.Zone(plateau,range*fade(plateau,.72,.98),old.fjord());
+    }
+
+    static final int START=-480, END=1280, BEND=330;
+    static double axis(Site s,double u) {
+        double t=Math.clamp((u-START)/(END-START),0,1);
+        return 529+(384+41*Planet.point(3,17,s.seed()))*Math.sin(Math.PI*t)-302*t;
+    }
+
+    // 让出几格树冠半径。林缘随岩脊起伏，末端在平原内自然收窄。
+    static boolean clearing(Site s,double u,double v) {
+        if(u<START-55 || u>END+64)return false;
+        double distance=Math.abs(v-axis(s,u));
+        if(distance>15)return false;
+        double width=10+3*s.noise(u/56,v/51,920)+1.5*s.noise(u/11,v/9,921);
+        return distance<width*fade(u,START-55,START)*(1-fade(u,END,END+64));
+    }
+
+    // 沿山脊下降的高差只由纵向进度决定。横坡和岩牙在步行带之外逐渐显现。
+    record Column(double weight,double surface,double ground,double ceiling) {
+        double top(double original) {return original+weight*(surface-original);}
+        double carve(int y,double solid) {
+            if(weight<1 || ceiling<=ground || y<=ground || y>=ceiling)return solid;
+            return Math.min(solid,-MountainSurface.LIMIT*Math.min(1,Math.min(y-ground,ceiling-y)/4));
+        }
+    }
+
+    static Column column(Site s,double u,double v) {
+        if(u< -785 || u>1630 || v< -170 || v>1280)return null;
+        double track=axis(s,u);
+        double offset=Math.abs(v-track);
+        double end=fade(u,740,1320);
+        double envelope=fade(u,-785,START)*(1-fade(u,END,1630))
+                *fade(v,Math.max(-170,track-437-160*end),track-281)
+                *(1-fade(v,track+269,Math.min(1280,track+490)));
+        if(envelope<=0)return null;
+        double stone=s.noise(u/99,v/71,910), grain=s.noise(u/24,v/31,911);
+        double ground=106+6*s.noise(u/170,v/205,912)+1.3*grain;
+        double grade=587-481*fade(u,START,END)+6*s.noise(u/183,0,913);
+        // 下方是开阔的缓坡。靠高原处抬升拱脚的基岩，不在衔接处割出槽沟。
+        double base=ground+(1-fade(u,-302,133))*(477+14*stone);
+        double side=offset+fade(offset,13,94)*(26*stone+10*grain);
+        // 支撑岩向外散成山脚，拱口两翼只留下局部岩牙。
+        double foot=fade(Math.abs(u-BEND+36*stone+19*grain),93,247);
+        double skirt=foot*fade(side,26,96)*(1-fade(side,117,247));
+        base+=skirt*(46+19*stone+11*grain+12*s.noise(u/14,v/17,916));
+        double rim=fade(side,11,138+39*s.noise(u/156,4,914));
+        double relief=fade(offset,7,57)*(19*stone+7*grain+2*s.noise(u/9,v/8,917));
+        double surface=grade+(base-grade)*rim*rim+relief;
+        surface+=fade(u,1120,END)*(ground-surface);
+        // 洞沿 v 穿过整条岩脊。偏移拱顶和两脚，让洞口两边的轮廓错开。
+        double a=(u-BEND-23*s.noise(1,v/130,915)-6*grain)/(152+14*stone);
+        double ceiling=ground;
+        if(Math.abs(a)<1 && envelope==1) {
+            ceiling+=Math.sqrt(1-a*a)*(167+11*stone+4*grain);
+            // 入口处直接露天，避免在边缘只剩一层浮石。中轴始终有厚实的拱背。
+            if(surface<ceiling+14)surface=ground;
+        }
+        return new Column(envelope,Math.max(ground,surface),ground,ceiling);
+    }
+}

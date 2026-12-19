@@ -40,7 +40,7 @@ public final class IcecrownCap extends Feature<NoneFeatureConfiguration> {
         int startX = context.origin().getX() & ~15, startZ = context.origin().getZ() & ~15;
         // 与冰冠同在植被前铺水，避免先长出树木、再给树冠留出竖直气穴。
         var planet=AtlasSettings.active.planet();
-        boolean pond=planet!=null && CliffGarden.fillBasin(world,planet,startX,startZ);
+        boolean pond=planet!=null && CliffGarden.prepare(world,planet,startX,startZ);
         double reach = 1450*rift.size()+16;
         if (Math.abs(startX-(double)rift.x())>reach || Math.abs(startZ-(double)rift.z())>reach) return pond;
         var state = world.getLevel().getChunkSource().randomState();

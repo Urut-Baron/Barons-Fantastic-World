@@ -77,7 +77,7 @@ public final class CliffDetailCheck {
         int total=0,blades=0,points=0,worlds=0,lakes=0;
         for(int i=0;i<32;i++) {
             long seed=i==1?667:i==2?1162177667426015554L:i;
-            var planet=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
+            var planet=Planet.create(seed,RavineCheck.historical(32000),TerrainOptions.DEFAULT);
             var sites=planet.valleys();
             if(!sites.isEmpty())worlds++;
             for(var site:sites) {

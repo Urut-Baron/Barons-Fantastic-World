@@ -20,6 +20,7 @@ record FrostSpire(long key, int tier, double u0, double v0, double height, doubl
     record Slice(int bottom,int top,double mid,double side,double half) {}
 
     static List<FrostSpire> plan(Site site,double cold) {
+        if(site.arched())return crystals(site,cold);
         var list=new ArrayList<FrostSpire>();
         for(int layer=0;layer<3;layer++) {
             if(cold<=(layer==2?-.31:.20))continue;
@@ -67,6 +68,30 @@ record FrostSpire(long key, int tier, double u0, double v0, double height, doubl
         return list;
     }
 
+    // 新布局保留初版的斜生菱晶。四个根位只在冷处多出一对短侧晶，没有弯钩或融水。
+    private static List<FrostSpire> crystals(Site site,double cold) {
+        var list=new ArrayList<FrostSpire>();
+        for(int i=0;i<4;i++) {
+            double sign=i%2==0?1:-1;
+            double v=sign*((i<2?82:205)+21*Planet.point(i,1,site.seed()));
+            double u=CliffProfile.front(site,v)-165;
+            double h=i<2?CliffProfile.lip(site,v)-154+34*Planet.point(i,3,site.seed())
+                    :site.bed()+243+39*Planet.point(i,3,site.seed());
+            for(int j=0;j<((i==0||i==3)&&cold>.16?2:1);j++) {
+                long key=site.seed()^(0x5276L+71*i+113*j);
+                double length=(297+43*rand(key,2))*(j==0?1:.81);
+                double r=(j==0?42:25)*(.96+.12*rand(key,3));
+                double drift=sign*((j==0?8:-46)+15*rand(key,4));
+                double rise=(j==0?96:182)+44*rand(key,5);
+                length=Math.max(length,(CliffProfile.front(site,v+.79*drift)+28-u)/.79);
+                double a=u+.79*length,b=v+.79*drift;
+                list.add(new FrostSpire(key,i<2?2:1,u,v,h,length,r,drift,0,rise,0,false,
+                        site.x(a,b),site.z(a,b),site.x(u+length,v+drift),site.z(u+length,v+drift)));
+            }
+        }
+        return List.copyOf(list);
+    }
+
     private static double rand(long key,int k) {return Planet.point(k,39,key);}
     double elevation(double t) {return height+rise*t-fall*t*t*t;}
     double center(double t) {return v0+drift*t+4*bend*t*(1-t);}
@@ -79,6 +104,11 @@ record FrostSpire(long key, int tier, double u0, double v0, double height, doubl
         double r=Math.max(1.22,radius*(1-t)*fade(t,0,.18));
         if(Math.abs(across)>r)return null;
         double side=Math.abs(across)/r;
+        if(c.site().arched()) {
+            double mid=elevation(t);
+            double half=Math.max(1.4,1.33*(r-.83*Math.abs(across)));
+            return new Slice((int)Math.ceil(mid-half),(int)Math.floor(mid+half),mid,side,half);
+        }
         double seam=c.site().noise(c.u()/22,c.v()/19,key^0x73)*fade(r,2,14);
         double mid=elevation(t)+.14*across+1.7*seam;
         double half=r*Math.min(.98-.59*side,1.55*(1-side))*(.95+.05*seam);

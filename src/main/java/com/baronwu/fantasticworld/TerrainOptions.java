@@ -26,7 +26,9 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
 
     static TerrainOptions read(Properties p, boolean world) {
         // 旧存档缺少 plateauTransition 时保持 1×，避免已生成区块旁突然改坡。
-        return new TerrainOptions(Band.read(p,"plateau"),Band.read(p,"grassland"),Band.read(p,"mountain"),
+        var table=Band.read(p,"plateau");
+        if(!world && !p.containsKey("plateauSize"))table=new Band(table.weight(),DEFAULT.plateau().size());
+        return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
                 Band.read(p,"ocean"),Band.read(p,"rift"),
                 AtlasSettings.number(p,"plateauTransition",world?1:1.5,.5,4));
     }

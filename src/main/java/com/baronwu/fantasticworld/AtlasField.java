@@ -23,6 +23,8 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
             if(planet!=null && p.blockY()>64) {
                 int x=p.blockX(),z=p.blockZ();
                 var site=HangingValleys.at(planet.valleys(),x,z);
+                if(site!=null && site.arched() && Math.abs(site.along(x,z)-330)<245
+                        && site.across(x,z)>290)return -1;
                 if(site!=null && Math.abs(site.across(x,z))<710
                         && Math.abs(site.along(x,z))<499)return -1;
             }
