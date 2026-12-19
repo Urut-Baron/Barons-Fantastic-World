@@ -328,10 +328,18 @@ final class ReliefZones {
     }
     double humidity(int x,int y,int z,double base,double edge) {
         double high=highland(x,y,z)*edge;
-        if(high==0)return base;
+        if(high==0 && (!curved || y>625 || y<55))return base;
         // 干燥台面与湿润河谷保留部分本地噪声，继续由原群系选择器配对。
-        double target=-.29+.43*valley(x,z)+.12*noise(x,z,56,188);
-        return base+.68*high*(target-base);
+        double target=high==0?base:-.29+.43*valley(x,z)+.12*noise(x,z,56,188);
+        double local=base+.68*high*(target-base);
+        if(!curved || y>625 || y<55 || edge<=0)return local;
+        var site=HangingValleys.at(mountainSites,x,z);
+        if(site==null)return local;
+        // alpha.71 山脚低于旧高原气候的起点。湿度随距崖脚的距离和高度分别减弱。
+        double wet=MountainApron.damp(site,site.along(x,z),site.across(x,z))
+                *PeakHeight.fade(y,55,95)*(1-PeakHeight.fade(y,160,625))*edge;
+        // 保留原气候差异，湿谷只向更湿润的方向混合。
+        return local+wet*.84*Math.max(0,.92-local);
     }
 
     boolean alpineFlanks() { return alpineFlanks; }

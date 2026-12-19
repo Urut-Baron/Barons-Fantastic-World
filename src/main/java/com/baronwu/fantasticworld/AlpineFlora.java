@@ -35,6 +35,7 @@ final class AlpineFlora {
             int y=ground[k];
             if (y==0) continue;
             int x=x0+(k&15),z=z0+(k>>4);
+            if(site!=null && site.curved() && FoothillFlora.coverage(site,site.along(x,z),site.across(x,z))>0)continue;
             if (!world.getBlockState(pos.set(x,y,z)).is(Blocks.GRASS_BLOCK)
                     || !world.isEmptyBlock(pos.set(x,y+1,z))) continue;
             double t=temperatures[k];

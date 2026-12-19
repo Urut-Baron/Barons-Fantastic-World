@@ -139,6 +139,10 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             // 只移走本列覆盖岩面或冰面的单层浮雪，不挖空山体。
             if (dust && (!frozen || ice)) changed |= world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
         }
+        if(zones!=null && zones.curved()) {
+            var site=HangingValleys.at(planet.valleys(),x0+8,z0+8);
+            if(site!=null)changed|=FoothillFlora.grow(context,site,x0,z0,state);
+        }
         if (flora!=null) changed|=flora.grow(world,context.chunkGenerator(),context.random(),planet.seed(),x0,z0);
         if (planet!=null && !planet.valleys().isEmpty()) changed|=CliffGarden.place(world,planet,x0,z0,climate);
         return changed;

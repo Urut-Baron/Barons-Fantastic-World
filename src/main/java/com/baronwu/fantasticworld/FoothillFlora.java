@@ -1,0 +1,140 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.worldgen.features.TreeFeatures;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+
+import static com.baronwu.fantasticworld.HangingValleys.Site;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+
+/**
+ * alpha.71 植被前在冲积平地沉积表土，装饰后在林间空地补树和蕨类。
+ * 使用服务器实际温湿度，不按群系名称或固定高度替换整片森林。
+ */
+final class FoothillFlora {
+    private FoothillFlora() {}
+    enum Tree { SPRUCE, BIRCH, OAK, JUNGLE }
+
+    static double coverage(Site s,double u,double v) {
+        if(u< -550 || u>1280 || v< -960 || v>1060)return 0;
+        double foot=MountainApron.damp(s,u,v);
+        double slope=fade(u,-550,-387)*(1-fade(u,1040,1280))
+                *fade(v,234,459)*(1-fade(v,826,1060));
+        return Math.max(foot,slope);
+    }
+
+    // 用连续气候值混合树种。温度 .29 是暖坡起点，湿度 .42 排除偏干林地。
+    // 两者都足够高后仍留少量阔叶树，使林缘混生。
+    static Tree species(double t,double wet,double roll) {
+        if(t>.29 && wet>.42 && roll<.88*fade(t,.29,.57)*fade(wet,.42,.70))return Tree.JUNGLE;
+        if(roll<1-fade(t,-.45,.05))return Tree.SPRUCE;
+        return roll<.27+.33*fade(wet,.21,.64)?Tree.BIRCH:Tree.OAK;
+    }
+
+    static boolean prepare(WorldGenLevel world,Site s,int x0,int z0) {
+        double along=s.along(x0+8,z0+8),across=s.across(x0+8,z0+8);
+        if(along< -575 || along>1305 || across< -985 || across>1090)return false;
+        var p=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            double u=s.along(x,z),v=s.across(x,z);
+            if(coverage(s,u,v)<=0)continue;
+            int y=world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x,z)-1;
+            if(y<88 || y>633 || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
+            var b=world.getBlockState(p.setY(y));
+            double patch=s.noise(u/16,v/19,1301)+.23*s.noise(u/5,v/6,1302);
+            // 植被完成之前露出碎石，避免在观景口和缓坡中线种下整排树木。
+            if(MountainApron.open(s,u,v)) {
+                if(b.is(BlockTags.DIRT))changed|=world.setBlock(p,
+                        (patch<-.31?Blocks.TUFF:patch>.3?Blocks.ANDESITE:Blocks.GRAVEL).defaultBlockState(),2);
+                continue;
+            }
+            if(!sediment(b))continue;
+            boolean alluvial=y<=173 && MountainApron.damp(s,u,v)>.27+.18*patch;
+            // 在山肩的平缓地带保留几片可扎根的土壤，石壁、悬挑和湖岸不覆土。
+            double offset=v-MountainApron.axis(s,u);
+            boolean shoulder=y<590 && v>408 && Math.abs(offset)<142 && patch>-.32;
+            if(!alluvial && !shoulder)continue;
+            var cliff=MountainApron.profile(s,u,v);
+            if(cliff==null || (cliff.wall()<14 && !shoulder) || cliff.shore()<1.17 || cliff.blend()<.95
+                    || Math.abs(cliff.top(y)-y)>4)continue;
+            changed|=world.setBlock(p,Blocks.GRASS_BLOCK.defaultBlockState(),2);
+            for(int d=1;d<=2;d++) {
+                if(!sediment(world.getBlockState(p.setY(y-d))))break;
+                changed|=world.setBlock(p,Blocks.DIRT.defaultBlockState(),2);
+            }
+        }
+        return changed;
+    }
+
+    private static boolean sediment(BlockState b) {
+        return b.is(Blocks.STONE)||b.is(Blocks.GRAVEL)||b.is(Blocks.SAND)||b.is(Blocks.RED_SAND)
+                ||b.is(Blocks.TERRACOTTA)||b.is(Blocks.ANDESITE)||b.is(Blocks.DIORITE)||b.is(Blocks.GRANITE);
+    }
+
+    static boolean grow(FeaturePlaceContext<?> ctx,Site s,int x0,int z0,RandomState state) {
+        var world=ctx.level();
+        var random=ctx.random();
+        var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+        var p=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            double u=s.along(x,z),v=s.across(x,z);
+            double cover=coverage(s,u,v);
+            if(cover==0)continue;
+            boolean opening=MountainApron.open(s,u,v);
+            int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+            if(y<87 || y>692 || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
+            var ground=world.getBlockState(p.setY(y));
+            // 树木放置完毕后，林隙重新长草，只零散露出碎石，避免做成一条铺装路。
+            if(opening && y<=633 && (ground.is(Blocks.GRAVEL) || ground.is(Blocks.TUFF) || ground.is(Blocks.ANDESITE))
+                    && world.getBlockState(p.setY(y-1)).is(BlockTags.DIRT)
+                    && s.noise(u/10,v/8,1306)+.23*s.noise(u/3,v/3,1307)>-.61) {
+                ground=Blocks.GRASS_BLOCK.defaultBlockState();
+                changed|=world.setBlock(p.setY(y),ground,2);
+            }
+            if(!ground.is(BlockTags.DIRT) && !ground.is(Blocks.MOSS_BLOCK))continue;
+            var point=new DensityFunction.SinglePointContext(x,y,z);
+            double temp=state.sampler().temperature().compute(point);
+            double wet=state.sampler().humidity().compute(point);
+            double growth=cover*fade(temp,-.91,-.36);
+            if(growth<=0)continue;
+            double moisture=fade(wet,-.55,.71);
+            double grove=s.noise(u/63,v/53,1303)+.37*s.noise(u/16,v/18,1304);
+            double dense=fade(grove,-.74,.14);
+            // 每个适合扎根的空位尝试一次，约从千分之七的疏林升至百分之五的湿林。
+            double chance=(.007+.040*moisture)*(.23+.77*dense);
+            p.setY(y+1);
+            if(!opening && random.nextDouble()<growth*chance) {
+                Tree type=species(temp,wet,random.nextDouble());
+                boolean giant=type==Tree.JUNGLE && wet>.59 && dense>.61
+                        && Math.abs((x&15)-7.5)<5 && Math.abs((z&15)-7.5)<5 && random.nextDouble()<.32;
+                var key=switch(type) {
+                    case SPRUCE -> TreeFeatures.SPRUCE;
+                    case BIRCH -> TreeFeatures.BIRCH;
+                    case OAK -> TreeFeatures.OAK;
+                    case JUNGLE -> giant?TreeFeatures.MEGA_JUNGLE_TREE:TreeFeatures.JUNGLE_TREE;
+                };
+                if(trees.getOrThrow(key).place(world,ctx.chunkGenerator(),random,p.immutable())) {
+                    changed=true;
+                    continue;
+                }
+            }
+            if(random.nextDouble()>growth*(.15+.50*moisture))continue;
+            double patch=s.noise(u/9,v/12,1305);
+            var plant=moisture>.71 && patch>.51?Blocks.MOSS_CARPET:
+                    random.nextDouble()<.18+.54*moisture?Blocks.FERN:Blocks.SHORT_GRASS;
+            if(world.isEmptyBlock(p) && plant.defaultBlockState().canSurvive(world,p))
+                changed|=world.setBlock(p,plant.defaultBlockState(),2);
+        }
+        return changed;
+    }
+}

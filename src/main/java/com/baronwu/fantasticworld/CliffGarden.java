@@ -17,6 +17,11 @@ final class CliffGarden {
         var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
         if(s==null)return false;
         double u=s.along(x0+8,z0+8),v=s.across(x0+8,z0+8);
+        if(s.curved()) {
+            boolean changed=fillBasin(world,s,x0,z0);
+            changed|=FoothillFlora.prepare(world,s,x0,z0);
+            return changed;
+        }
         if(!s.arched() || Math.abs(v-StoneArch.axis(s,u))>38)return fillBasin(world,s,x0,z0);
         var p=new BlockPos.MutableBlockPos();
         boolean changed=false;
