@@ -51,7 +51,10 @@ final class GlobeRaster {
                     if(valley!=null)h-=valley.cut()*Math.max(0,h-valley.bed());
                     var site=HangingValleys.at(settings.planet().valleys(),x,z);
                     var cliff=site==null?null:CliffProfile.at(site,x,z);
-                    if(cliff!=null)h=cliff.top(h);
+                    if(cliff!=null) {
+                        h=cliff.top(h);
+                        if(site.divided() && cliff.waterBasin())h=Math.max(h,cliff.waterline());
+                    }
                 }
             }
             return (int)Math.round(Math.clamp(h,sea,sea+depth-1));

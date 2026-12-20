@@ -22,7 +22,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","plateau","ravine","outlet"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","plateau","left","right","falls","lake","plain","ravine","outlet"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -60,7 +60,7 @@ final class TerrainLocator {
         }
         boolean valleys=planet.zones().mountainValleys();
         if(valleys && name.equals("ice")) {
-            source.sendFailure(Component.literal("当前世界使用山谷布局，请用 /bfw go valley 前往谷口。"));
+            source.sendFailure(Component.literal("当前世界使用山谷布局，请用 /bfw go valley 前往山谷。"));
             return 0;
         }
         if(name.isEmpty() && valleys)
@@ -73,9 +73,30 @@ final class TerrainLocator {
                 +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
+        Target left=null,right=null,falls=null,lake=null,ridge=null,plain=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
+            if(site.divided()) {
+                var r=site.divide();
+                double k=r.scale();
+                var entry=route(site,"valley",0,50,395,"主谷谷头，沿融水向下走");
+                double distance=Math.hypot(entry.x-pos.x,entry.z-pos.z);
+                if(distance>=nearest || !inside(level,wrap,entry.x,entry.z))continue;
+                nearest=distance;
+                valley=entry;
+                left=route(site,"left",-1,85,397,"面朝平原的左谷");
+                right=route(site,"right",1,85,397,"面朝平原的右谷");
+                shoulder=route(site,"slope",0,934,1277,"主谷中段，向下看湖口");
+                foot=route(site,"grove",0,2890,2605,"低地林间回望山谷");
+                plain=route(site,"plain",0,3340,2000,"从平原回望雪山和三条谷地");
+                table=target(site,"plateau",-2810*k,465*k,-1280*k,0,"从湖畔望向弧形山脊");
+                lake=target(site,"lake",-2530*k,-472*k,-2260*k,0,"高原湖与入湖支流");
+                ridge=target(site,"ridge",r.spine(site,0)*k,0,r.spine(site,440)*k,440*k,"沿雪鞍向邻峰走");
+                falls=target(site,"falls",1525*k,r.trail(site,1525*k,0),1360*k,
+                        Meltwater.channel(r,site,1360)*k,"从下游望向瀑布");
+                continue;
+            }
             if(site.valley()) {
                 // 直接按谷底距离选址，不能再依赖冰锥、浮空岩道和低温筛选。
                 var mouth=valleyPoint(site,"valley",MountainValley.MOUTH,MountainValley.VIEW,"谷口干岸，回望山口");
@@ -137,11 +158,17 @@ final class TerrainLocator {
             nearest=distance;
         }
         int count=0;
-        for(var t:new Target[]{valley,ice,foot,shoulder,table,head,exit}) {
+        for(var t:new Target[]{valley,left,right,plain,falls,lake,ridge,ice,foot,shoulder,table,head,exit}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
+            if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
                 // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
-                float pitch=planet.zones().snowy() && t.name().equals("plateau") ? -15f : t.name().equals("valley") ? -17f : 20f;
+                float pitch=switch(t.name()) {
+                    case "plateau","lake","plain","falls" -> -13f;
+                    case "ridge","grove" -> ridge==null?20f:-5f;
+                    case "valley" -> ridge==null?-17f:14f;
+                    default -> 15f;
+                };
                 AtlasTeleport.request(source.getPlayerOrException(),
                         new AtlasProtocol.Jump(level.dimension().location(),t.x,t.z),t.yaw(),pitch);
             }
@@ -152,6 +179,11 @@ final class TerrainLocator {
             say(source,"未找到可达冰崖。请检查悬谷开关、山地权重、气候和世界边界。");
         if(count==0)source.sendFailure(Component.literal("当前布局或边界内没有符合条件的目标。"));
         return count;
+    }
+    private static Target route(HangingValleys.Site s,String name,int arm,double a,double look,String text) {
+        var r=s.divide();
+        double u=a*r.scale(),to=look*r.scale();
+        return target(s,name,u,r.trail(s,u,arm),to,r.axis(s,to,arm),text);
     }
     private static Target valleyPoint(HangingValleys.Site s,String name,double u,double look,String detail) {
         return target(s,name,u,MountainValley.track(s,u),look,MountainValley.axis(s,look),detail);
