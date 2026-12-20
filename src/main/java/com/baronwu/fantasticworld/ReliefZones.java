@@ -20,7 +20,7 @@ final class ReliefZones {
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
     private final HighlandDrainage drainage;
-    private final boolean asymmetric, linked, curved, snowy, snowcapDetail, alpineBands;
+    private final boolean asymmetric, linked, curved, snowy, snowcapDetail, alpineBands, naturalFoothills;
     private final java.util.List<HangingValleys.Site> mountainSites;
     java.util.List<HangingValleys.Site> mountainSites() {return mountainSites;}
     boolean linked() {return linked;}
@@ -28,6 +28,8 @@ final class ReliefZones {
     boolean snowy() {return snowy;}
     boolean snowcapDetail() {return snowcapDetail;}
     boolean alpineBands() {return alpineBands;}
+    boolean naturalFoothills() {return naturalFoothills;}
+    double apronTransition() {return naturalFoothills ? options.transition() : 0;}
     private final java.util.List<Ravine.Route> routes;
     java.util.List<Ravine.Route> routes() {return routes;}
     boolean asymmetric() {return asymmetric;}
@@ -49,6 +51,7 @@ final class ReliefZones {
         snowy=curved && geo.snowyRanges();
         snowcapDetail=snowy && geo.snowcapDetail();
         alpineBands=snowcapDetail && geo.alpineBands();
+        naturalFoothills=alpineBands && geo.naturalFoothills();
         linked=curved || (fronts && geo.archedCliffs());
         asymmetric=linked || (fronts && geo.deepRavines());
         edge=geo.broad()?new PlateauEdge(earth,pole,options,alpineChains,asymmetric):null;

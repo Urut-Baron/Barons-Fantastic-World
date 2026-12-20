@@ -54,14 +54,16 @@ final class TerrainScreen extends Screen {
     private void slider(int x,int y,int i,int j) {
         double min=i==9 ? .5 : j==1 || i==3 || i==5 || i==6 ? .25 : 0;
         int max=i==6 && j==1 ? 8 : 4;
-        int slots=(int)((max-min)*4);
+        // alpha.75 高原大小默认 0.60，四分之一档无法通过滑条调回原值。
+        int steps=i==0 && j==1 ? 20 : 4;
+        int slots=(int)((max-min)*steps);
         var slider=new AbstractSliderButton(x,y,110,18,Component.empty(),(values[i][j]-min)/(max-min)) {
             {updateMessage();}
             protected void updateMessage(){
                 setMessage(Component.literal(String.format(Locale.ROOT,"%.2f×",values[i][j])));
             }
             protected void applyValue(){
-                values[i][j]=min+.25*Math.round(value*slots);
+                values[i][j]=min+Math.round(value*slots)/(double)steps;
                 updateMessage();
             }
         };
@@ -77,7 +79,8 @@ final class TerrainScreen extends Screen {
                 AtlasSettings.active.geography().plateauPeaks(),AtlasSettings.active.geography().alpineChains(),
                 AtlasSettings.active.geography().alpineFlanks(),AtlasSettings.active.geography().hangingValleys(),AtlasSettings.active.geography().deepRavines(),AtlasSettings.active.geography().archedCliffs(),AtlasSettings.active.geography().curvedFoothills(),
                 AtlasSettings.active.geography().snowyRanges(),
-                AtlasSettings.active.geography().snowcapDetail(),AtlasSettings.active.geography().alpineBands()):AtlasSettings.active.geography();
+                AtlasSettings.active.geography().snowcapDetail(),AtlasSettings.active.geography().alpineBands(),
+                AtlasSettings.active.geography().naturalFoothills()):AtlasSettings.active.geography();
     }
     private int[] rows() { return global?GLOBAL:earth?LOCAL:OLD; }
     @Override protected void init() {
