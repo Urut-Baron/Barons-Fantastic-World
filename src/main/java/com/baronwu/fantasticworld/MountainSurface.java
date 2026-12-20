@@ -84,6 +84,9 @@ final class MountainSurface {
         var ravine=valley.ravine();
         var site=HangingValleys.at(planet.valleys(),x,z);
         var cliff=site==null ? null : CliffProfile.at(site,x,z);
+        // alpha.81 分水岭内部已给出最终山面，无需再为被完全替代的旧山体采样 16 个邻点。
+        if(site!=null && site.divided() && cliff!=null && cliff.blend()==1 && rift==0)
+            return new Profile(cliff.floor(),1,0,cliff,null,1,1,0);
         var spurs=site!=null && site.relief()!=null ? site.relief().spurs() : null;
         double spur=spurs==null ? 0 : spurs.top(site,site.along(x,z),site.across(x,z));
         double bed=ravine==null ? valley.floor()*(1-fjord) : 0;

@@ -1,0 +1,146 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.LiquidBlock;
+import static com.baronwu.fantasticworld.HangingValleys.Site;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+import static com.baronwu.fantasticworld.AlpineDivide.*;
+
+/**
+ * alpha.81 融水剖面。按分水岭坐标定河床、湖岸与跌水，两次装饰都只写本区块。
+ * 冰舌上游以雪为主，冰面渐露，下游转成开放水面。融化是沿程景观变化。
+ */
+record Meltwater(double bank,int level,double depth,double frost,int fall) {
+    // 河床和水位由同一剖面决定。水线外先筑出岸唇，再融入山坡，防止水悬在空中。
+    double bed(double ground) {
+        double shore=level-depth+(depth+4)*fade(bank,.38,1.12);
+        return shore+(ground-shore)*fade(bank,1.12,1.72);
+    }
+
+    static double inlet(Site s,double a,int side) {
+        return side*(210+306*fade(a,-2450,-1290))+59*s.noise(a/228,side,8171)+21*s.noise(a/79,side,8172);
+    }
+    static double channel(AlpineDivide r,Site s,double a) {
+        return r.center(s,a,0)-29+17*Math.sin(a/105+r.phase())+12*s.noise(a/129,1,8173);
+    }
+    static int drop(AlpineDivide r) {
+        return (int)Math.round(Math.clamp((r.head()-91)*.089,22,61));
+    }
+
+    private static double source(AlpineDivide r,double a) {
+        return a< -1090 ? r.table()-15+404*r.rise()*fade(a,-2230,-1220)
+                : r.head()-12+427*r.rise()*fade(-a,0,909);
+    }
+
+    // 冰槽比河道宽。先把两翼缓缓压向冰面，避免细河床在雪坡上切出百格深的竖井。
+    static double trough(AlpineDivide r,Site s,double a,double b,double height) {
+        if(a< -2440 || a>0 || Math.abs(b)>900)return height;
+        double weight,offset;
+        if(a< -1090) {
+            weight=fade(a,-2440,-2240)*(1-fade(a,-1430,-1280));
+            offset=b-inlet(s,a,b<0?-1:1);
+        } else {
+            weight=fade(a,-894,-750);
+            offset=b-channel(r,s,a);
+        }
+        // 不让两侧的雪槽切穿供玩家沿脊横越的鞍部。
+        weight*=fade(Math.abs(a-r.spine(s,b)),38,173);
+        double rim=source(r,a)+12;
+        return height-Math.max(0,height-rim)*weight*(1-fade(Math.abs(offset),17,252));
+    }
+
+    static Meltwater at(AlpineDivide r,Site s,double a,double b) {
+        if(a< -3210 || a>3390 || Math.abs(b)>990)return null;
+        // 高原一侧，两个源头各自从雪槽向湖岸下降，入湖前水位与湖面齐平。
+        double bank,line,depth,ice;
+        int fall=0;
+        if(a< -1090) {
+            double shore=Math.hypot((a-LAKE)/292,(b-47*Math.sin(a/139))/399)
+                    +.12*s.noise(a/154,b/162,8174)+.043*s.noise(a/42,b/44,8175);
+            double side=inlet(s,a,b<0?-1:1);
+            double stream=Math.hypot((b-side)/(21+6*s.noise(a/142,b/80,8176)),
+                    Math.max(0,Math.max(a+1434,-2570-a))/62);
+            bank=Math.min(shore,stream);
+            if(bank>=2)return null;
+            double climb=fade(a,-2230,-1335);
+            line=source(r,a);
+            depth=5+17*(1-fade(shore,.36,1.08));
+            ice=fade(climb,.30,.93);
+        } else {
+            // 主谷上端的冰舌过渡到碎石河床，跌水前的小湖与跌水后冲刷出的深潭分开定高。
+            double d=b-channel(r,s,a);
+            if(Math.abs(d)>188)return null;
+            double broad=s.noise(a/139,b/117,8177);
+            double width=14+6*broad+8*fade(a,0,2500);
+            double end=Math.max(0,Math.max(-741-a,a-3120));
+            double stream=Math.hypot(d/width,end/83);
+            double reservoir=Math.hypot((a-1215)/149,d/64)+.069*broad;
+            double pool=Math.hypot((a-1419)/79,d/42);
+            double low=Math.hypot((a-2980)/165,d/53)+.12*broad;
+            bank=Math.min(stream,Math.min(low,a<FALL?reservoir:pool));
+            if(bank>=2)return null;
+            // 湖口先收成窄槽，再沿两侧岩肋张开。只有水帘正下方一次落到潭底。
+            // 让潭岸在下游逐渐展开，避免整片湖岸一起被切成平直的竖墙。
+            double neck=fade(a,FALL-34,FALL)*(1-fade(a,FALL+3,FALL+69));
+            if(neck>0) {
+                double out=Math.max(0,a-FALL);
+                double rubble=s.noise(a/15,b/13,8179);
+                double throat=11.65+.48*broad+out*(.15+.067*rubble);
+                bank+=neck*(Math.abs(d)/throat-bank);
+                if(bank>1.12 && out>0)
+                    bank=1.12+(bank-1.12)/(1+neck*fade(out,0,36)*(3.7+1.4*rubble));
+            }
+            double lip=r.grade(FALL,0)-12;
+            if(a<FALL) {
+                double slope=a<0 ? source(r,a) : r.grade(a,0)-12;
+                line=slope+(lip-slope)*fade(a,900,1110);
+            } else {
+                // 消能潭比湖面低约四十格，待谷底下降到相同高度再接回河道。
+                line=Math.min(lip-drop(r),r.grade(a,0)-12);
+                if((a-FALL)*r.scale()<1.65 && bank<.81)fall=(int)Math.floor(lip);
+            }
+            depth=5+7*(1-fade(Math.min(low,Math.min(reservoir,pool)),.35,1));
+            ice=fade(-a,170,714);
+        }
+        return new Meltwater(bank,(int)Math.floor(Math.min(1300,line)),depth,ice,fall);
+    }
+
+    static boolean place(WorldGenLevel world,Site s,int x0,int z0,boolean finish) {
+        AlpineDivide r=s.divide();
+        if(Math.abs(s.across(x0+8,z0+8))>990*r.scale()+13)return false;
+        var pos=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
+            var w=at(r,s,a,b);
+            if(w==null || w.bank>1.12)continue;
+            int y=(int)Math.floor(w.bed(w.level));
+            double patch=s.noise(a/19,b/12,8178);
+            var ground=world.getBlockState(pos.set(x,y,z));
+            if(!finish && AlpineSurface.mountainMaterial(ground)) {
+                var rock=w.frost>.45?Blocks.PACKED_ICE:patch>.31?Blocks.ANDESITE:patch<-.4?Blocks.CLAY:Blocks.GRAVEL;
+                changed|=world.setBlock(pos,rock.defaultBlockState(),2);
+            }
+            // 遇到其他模组挖出的深通道时不填悬空水源，保留原本的河床、结构和矿石。
+            if(!world.getBlockState(pos.set(x,y-1,z)).isSolid())continue;
+            for(int h=y;h<=Math.max(w.level,w.fall);h++) {
+                var state=world.getBlockState(pos.set(x,h,z));
+                // 保留湖冰，只有溢流口接近瀑布的短水舌需要开放。
+                boolean outlet=finish && state.is(Blocks.ICE) && a>=FALL-7 && a<FALL
+                        && Math.abs(b-channel(r,s,a))<10;
+                if(!outlet && !state.isAir() && !(state.getBlock() instanceof BushBlock)
+                        && !state.is(Blocks.SNOW) && !state.is(Blocks.MOSS_CARPET))continue;
+                double frost=w.frost+.17*patch+.1*w.bank;
+                var block=h>w.level ? Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,8)
+                        :frost>.8 && h==w.level ? Blocks.SNOW_BLOCK.defaultBlockState()
+                        :frost>.36 ? (patch>.18?Blocks.BLUE_ICE:Blocks.PACKED_ICE).defaultBlockState()
+                        :Blocks.WATER.defaultBlockState();
+                changed|=world.setBlock(pos,block,2);
+            }
+        }
+        return changed;
+    }
+}

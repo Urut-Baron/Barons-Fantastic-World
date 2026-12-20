@@ -170,6 +170,9 @@ public final class MountainValleyCheck {
         check(TerrainOptions.read(p,true).valley().plateauFloor(),"reload new save");
         check(TerrainOptions.read(p,true).valley().spurs(),"reload spurs");
         check(TerrainOptions.read(p,true).valley().ranges(),"reload ranges");
+        check(TerrainOptions.read(p,true).valley().divides(),"reload alpine divides");
+        p.remove("alpineDivides");
+        check(!TerrainOptions.read(p,true).valley().divides(),"alpha.80 changed");
         Site sample=Planet.create(0,Geography.DEFAULT,TerrainOptions.read(p,true)).valleys().getFirst();
         var off=ValleyRanges.plan(sample,new TerrainOptions.Band(0,1));
         check(off.top(sample,300,-640)==0,"disabled mountain weight");
@@ -233,6 +236,11 @@ public final class MountainValleyCheck {
         var old=Planet.create(0,Geography.read(props,false,Geography.DEFAULT),TerrainOptions.DEFAULT);
         var site=old.valleys().getFirst();
         check(!site.valley() && site.natural() && !FrostSpire.plan(site,.9).isEmpty(),"rollback");
+        // 保留原来的 alpha.80 全部山列断言。新地形另测三条谷线。
+        var defaults=new Properties();
+        TerrainOptions.DEFAULT.write(defaults);
+        defaults.setProperty("alpineDivides","false");
+        var ranges=TerrainOptions.read(defaults,true);
         var random=new SplittableRandom(76320);
         for(int pole:new int[]{16000,32000,64000}) {
             int count=0;
@@ -243,7 +251,7 @@ public final class MountainValleyCheck {
                 settings.setProperty("plateauTransition",Double.toString(scale));
                 settings.setProperty("plateauSize","0.6");
                 // 各半数检查旧档坡长和新版的中性倍率。
-                var options=world%4<2?TerrainOptions.read(settings,true):TerrainOptions.DEFAULT;
+                var options=world%4<2?TerrainOptions.read(settings,true):ranges;
                 var p=Planet.create(random.nextLong(),geo,options);
                 check(!p.valleys().isEmpty() && p.zones().routes().isEmpty(),"missing mountain valley");
                 for(var s:p.valleys()) {

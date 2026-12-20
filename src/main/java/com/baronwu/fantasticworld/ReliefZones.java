@@ -189,6 +189,12 @@ final class ReliefZones {
         double direction=row+.5<H*.5?1:-1;
         double targetX=col-.36*radius;
         double targetZ=row+direction*Math.min(.31*radius,Math.abs(row+.5-H*.5)*.7);
+        // alpha.81 高原偏向大陆一翼。让赤道侧的弧形分水岭靠近大陆中部。
+        if(mountainValleys && options.valley().divides()) {
+            double skew=Planet.point(cells[0]%W,cells[0]/W,seed^8150);
+            targetX=col+.39*skew*radius;
+            targetZ=row-direction*(.42+.13*Planet.point(cells[0]%W,cells[0]/W,seed^8151))*radius;
+        }
         double best=Double.NEGATIVE_INFINITY;
         int center=-1;
         for(int k=0;k<count;k++) {
@@ -295,7 +301,8 @@ final class ReliefZones {
     private Zone zone(int x,int z,HangingValleys.Site site) {
         double fjord=fjord(x,z);
         if(edge!=null) {
-            var q=edge.zone(x,z,grid(equatorSide,x,z),fjord,linked);
+            var q=edge.zone(x,z,grid(equatorSide,x,z),fjord,linked,
+                    mountainValleys && options.valley().divides() && options.mountain().weight()>0);
             if(!linked)return q;
             return site==null ? q : StoneArch.zone(site,x,z,q,options.mountain().size(),snowy);
         }
@@ -448,7 +455,7 @@ final class ReliefZones {
                 }
             }
         }
-        if(site!=null && site.relief()!=null && zone.range>0) {
+        if(site!=null && !site.divided() && site.relief()!=null && zone.range>0) {
             ridge=ValleyRelief.shoulder(site,x,z,ridge,intensity*zone.range);
         }
         double extra=p*26;

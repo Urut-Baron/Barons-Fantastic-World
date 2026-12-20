@@ -203,13 +203,17 @@ public final class ReliefZonesCheck {
         require(Geography.read(saved,true,Geography.LEGACY).equals(Geography.DEFAULT),first,"world persistence");
         require(Geography.read(legacy,false,HISTORICAL).reliefZones(),first,"old global config");
         var t=TerrainOptions.DEFAULT;
-        var large=new TerrainOptions(new TerrainOptions.Band(1,2),t.grassland(),t.mountain(),t.ocean(),t.rift(),t.transition());
-        var normal=Planet.create(first,Geography.DEFAULT,t).zones().centers();
-        var wider=Planet.create(first,Geography.DEFAULT,large).zones().centers();
-        require(!normal.isEmpty() && normal.size()==wider.size(),first,"resizing changes count");
-        for(int i=0;i<normal.size();i++) {
-            var a=normal.get(i);var b=wider.get(i);
-            require(a.x()==b.x() && a.z()==b.z() && a.target()<b.target(),first,"plateau size");
+        // alpha.81 选址随存档布局变化。分别只调整高原大小，不能同时切换到旧存档构造器。
+        for(var layout:new TerrainOptions[]{t,TerrainOptions.LEGACY}) {
+            var large=new TerrainOptions(new TerrainOptions.Band(1,2),layout.grassland(),layout.mountain(),
+                    layout.ocean(),layout.rift(),layout.transition(),layout.valley(),layout.land(),layout.scaled());
+            var normal=Planet.create(first,Geography.DEFAULT,layout).zones().centers();
+            var wider=Planet.create(first,Geography.DEFAULT,large).zones().centers();
+            require(!normal.isEmpty() && normal.size()==wider.size(),first,"resizing changes count");
+            for(int i=0;i<normal.size();i++) {
+                var a=normal.get(i);var b=wider.get(i);
+                require(a.x()==b.x() && a.z()==b.z() && a.target()<b.target(),first,"plateau size");
+            }
         }
         var none=new TerrainOptions.Band(0,1);
         var flat=new TerrainOptions(none,t.grassland(),none,t.ocean(),t.rift(),t.transition());

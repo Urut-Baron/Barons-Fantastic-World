@@ -14,13 +14,13 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         return arch==null?weight:Math.max(weight,arch.weight());
     }
     static final int LAKE_DEPTH=53;
-    int waterline() {return site.curved()?MountainApron.LAKE:(int)Math.round(site.bed()+78);}
+    int waterline() {return site.divided() ? (int)lip : site.curved()?MountainApron.LAKE:(int)Math.round(site.bed()+78);}
     // 地图在装饰前采样。湖床低于水线才标水，岩檐上方仍按陆地处理。
     static int waterTop(int x,int z,int ground) {
         var planet=AtlasSettings.active.planet();
-        if(planet==null||ground<80||ground>340)return ground;
+        if(planet==null||ground<64||ground>1500)return ground;
         var s=HangingValleys.at(planet.valleys(),x,z);
-        if(s==null||(!s.lake()&&!s.natural()))return ground;
+        if(s==null||(!s.lake()&&!s.natural()) || !s.divided() && (ground<80||ground>340))return ground;
         var c=at(s,x,z);
         return c!=null&&c.waterBasin()&&c.floor<=c.waterline()
                 ? Math.max(ground,c.waterline()) : ground;

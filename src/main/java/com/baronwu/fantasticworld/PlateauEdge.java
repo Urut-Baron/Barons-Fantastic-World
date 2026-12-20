@@ -80,7 +80,7 @@ final class PlateauEdge {
         return Math.clamp(grid(setback,x,z,pole)+235*noise(x,z,46,222),1080,2390);
     }
 
-    Zone zone(int x,int z,double side,double fjord,boolean planned) {
+    Zone zone(int x,int z,double side,double fjord,boolean planned,boolean divides) {
         double d=inside(x,z);
         if (d<=-6900*transition) return new Zone(0,0,fjord);
         if(asymmetric) {
@@ -89,6 +89,18 @@ final class PlateauEdge {
             // alpha.69: 坡面水平长度乘过渡倍率，同样的高差摊到更长的距离上。
             double ramp=(6800-5310*front)*transition;
             double table=fade(d,-ramp,0);
+            if(divides) {
+                // alpha.81 大陆中部的长脊顺着台缘等高线转弯，连接相距很远的三谷山组。
+                // 保留高原背面开口。小世界以实际格数限制坡度，海岸和峡湾不延伸山带。
+                double arc=fade(side+.09*noise(x,z,53,8152),-.28,.44);
+                if(arc==0 || d< -ramp || d>7000 || fjord>.16)return new Zone(table,0,fjord);
+                double axis=975+220*noise(x,z,58,8153);
+                double distance=(d-axis)*Math.pow(scale,.52);
+                double chain=1-fade(Math.abs(distance),0,width);
+                double inland=fade(earth.cachedMargin(x,z),.009,.056)*(1-fade(fjord,.04,.16));
+                double saddle=.66+.16*noise(x,z,117,8154);
+                return new Zone(table,chain*saddle*arc*inland*fade(table,.58,.97),fjord);
+            }
             if(planned || front<=0 || d< -ramp*.56 || d>6800)return new Zone(table,0,fjord);
             double tilt=noise(x,z,82,234);
             double crest=(.61+.15*tilt+.11*noise(x,z,37,235))*width;

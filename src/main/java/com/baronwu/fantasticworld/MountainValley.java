@@ -14,21 +14,25 @@ final class MountainValley {
 
     // 旧世界沿用保存的坡长。新世界只调谷宽与谷肩，出山距离不受影响。
     static double end(Site s) {
+        if(s.divided())return AlpineDivide.PLAIN*s.divide().scale();
         return START+750*Math.pow(s.transition()/1.5,.105);
     }
 
     // 从主峰侧面的鞍部绕出来，在冲积扇上摆向另一侧。每个山组的弯向略有变化。
     static double axis(Site s,double u) {
+        if(s.divided())return s.divide().axis(s,u,0);
         if(s.relief()!=null)return ValleyRelief.axis(s,u);
         double bend=1-fade(u,-530,246);
         return 386*bend+61*s.noise(u/286,2,7601)+23*s.noise(u/129,1,7602);
     }
 
     static double track(Site s,double u) {
+        if(s.divided())return s.divide().trail(s,u,0);
         return axis(s,u)+9+69*fade(u,112,383)+8*s.noise(u/74,2,7603)+3*s.noise(u/25,3,7604);
     }
 
     static boolean clearing(Site s,double u,double v) {
+        if(s.divided())return s.divide().clearing(s,u,v);
         double begin=s.relief()==null ? START : ValleyRelief.HEAD;
         if(u<begin-80 || u>946)return false;
         double gap=(6+2.4*s.noise(u/49,v/33,7605))*fade(u,begin-80,begin)*(1-fade(u,852,946));
@@ -59,6 +63,7 @@ final class MountainValley {
     }
 
     static CliffProfile profile(Site s,double u,double v) {
+        if(s.divided())return s.divide().profile(s,u,v);
         if(s.relief()!=null)return s.relief().profile(s,u,v);
         if(u<=-784 || u>=1540 || Math.abs(v)>=1190)return null;
         double d=v-axis(s,u),side=Math.abs(d);

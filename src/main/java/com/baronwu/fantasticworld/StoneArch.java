@@ -42,6 +42,8 @@ final class StoneArch {
             }
         }
         choices.sort(Comparator.comparingDouble(Choice::score).reversed());
+        if(zones.mountainValleys() && zones.options().valley().divides())
+            return divides(choices,zones,earth,pole,rift);
         var selected=new ArrayList<Site>();
         next:for(var choice:choices) {
             var s=choice.site;
@@ -56,8 +58,34 @@ final class StoneArch {
         return List.copyOf(selected);
     }
 
+    // alpha.81 先给整片弧形山系找连续陆地。小大陆缩小整片地貌，不裁断外侧谷道。
+    private static List<Site> divides(List<Choice> choices,ReliefZones zones,EarthLayout earth,int pole,IcecrownRift rift) {
+        var result=new ArrayList<Site>();
+        // 只在建图时做稀疏陆地检查。先安置完整山系，再检查尚有空间的小型大陆。
+        for(double k:new double[]{1,.84,.68,.54}) {
+            next:for(var c:choices) {
+                Site s=c.site();
+                if(zones.aspect(s.x(),s.z())<-.24)continue;
+                if(Math.abs(s.x())+5310*k>=2*pole || Math.abs(s.z())+5310*k>=pole)continue;
+                // 远离相邻地形的衔接边缘，确保按列取到的山组唯一。
+                for(var other:result)
+                    if(Math.hypot(other.x()-s.x(),other.z()-s.z())<5350*(k+other.divide().scale()))continue next;
+                if(zones.edge().inside(s.x(-2170*k,0),s.z(-2170*k,0))< -120)continue;
+                if(zones.edge().inside(s.x(3490*k,0),s.z(3490*k,0))> -470)continue;
+                for(int u=-2900;u<=3950;u+=360)for(int v=-2630;v<=2630;v+=375) {
+                    int x=s.x(u*k,v*k),z=s.z(u*k,v*k);
+                    if(earth.margin(x,z)<.009 || zones.fjord(x,z)>.12 || rift.weight(x,z)>0)continue next;
+                }
+                result.add(new Site(s.seed(),s.x(),s.z(),s.dx(),s.dz(),4300*k,s.bed(),s.lake(),
+                        false,false,true,s.transition(),true,s.valleyScale(),s.tableHeight(),null).bindTable(zones));
+            }
+        }
+        return List.copyOf(result);
+    }
+
     static ReliefZones.Zone zone(Site s,int x,int z,ReliefZones.Zone old,double size,boolean snowy) {
         double u=s.along(x,z), v=s.across(x,z);
+        if(s.divided())return s.divide().zone(s,u,v,old);
         if(s.relief()!=null)return ValleyRelief.massif(s,u,v,old,size);
         double area=fade(u,-1540,-1090)*(1-fade(u,1360,1740))*(1-fade(Math.abs(v),770,1290));
         double rim=94*s.noise(u/332,v/268,904);

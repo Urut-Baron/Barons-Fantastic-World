@@ -7,7 +7,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * alpha.78 在同一条高原山脊内下切宽底山谷。选址时只保留当地两个台面高程和出山坡起点。
  * u 沿谷下行，v 横穿山脊。地表、地球仪与岸边植被复用同一横断面。
  */
-record ValleyRelief(double back,double lip,double start,Flank spurs) {
+record ValleyRelief(double back,double lip,double start,Flank spurs,AlpineDivide divide) {
     interface Flank {
         double top(Site site,double u,double v);
     }
@@ -16,6 +16,10 @@ record ValleyRelief(double back,double lip,double start,Flank spurs) {
     static final int HEAD=-980, BREAK=-330, PLAIN=285;
 
     static ValleyRelief plan(Site s,ReliefZones zones) {
+        if(s.divided()) {
+            var divide=AlpineDivide.plan(s,zones);
+            return new ValleyRelief(divide.table(),divide.head(),0,null,divide);
+        }
         double back=level(s,zones,HEAD),lip=level(s,zones,BREAK);
         // 中央匀坡占折算坡长的 85%。手动抬高台面时向上游借长度，不侵入低地水道。
         double start=Math.min(BREAK,PLAIN-(lip-TerrainScale.FOOT)/.78);
@@ -23,7 +27,7 @@ record ValleyRelief(double back,double lip,double start,Flank spurs) {
         Flank spurs=null;
         if(s.valleyScale().ranges())spurs=ValleyRanges.plan(s,zones.options().mountain());
         else if(s.valleyScale().spurs())spurs=ValleySpurs.plan(s,zones.options().mountain(),lip);
-        return new ValleyRelief(back,lip,start,spurs);
+        return new ValleyRelief(back,lip,start,spurs,null);
     }
 
     private static double level(Site s,ReliefZones zones,double u) {

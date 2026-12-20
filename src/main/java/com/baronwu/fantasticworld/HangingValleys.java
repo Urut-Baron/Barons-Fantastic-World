@@ -13,6 +13,8 @@ final class HangingValleys {
     record Candidate(int x,int z,End end,double score) {}
     record Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment,boolean arched,boolean curved,double transition,boolean valley,
                 TerrainOptions.Valley valleyScale,double tableHeight,ValleyRelief relief) {
+        boolean divided(){return valley && valleyScale.divides();}
+        AlpineDivide divide(){return relief.divide();}
         Site bindTable(ReliefZones zones) {
             if(!valley || !valleyScale.plateauFloor())return this;
             return new Site(seed,x,z,dx,dz,length,bed,lake,escarpment,arched,curved,transition,
@@ -147,6 +149,13 @@ final class HangingValleys {
     static Site at(List<Site> sites,int x,int z) {
         for(int i=0;i<sites.size();i++) {
             var s=sites.get(i);
+            if(s.divided()) {
+                double k=s.divide().scale();
+                if(Math.abs(x-s.x)>5400*k || Math.abs(z-s.z)>5400*k)continue;
+                double u=s.along(x,z);
+                if(u> -3400*k && u<4300*k && Math.abs(s.across(x,z))<3150*k)return s;
+                continue;
+            }
             if(Math.abs(x-s.x)>s.length+1200 || Math.abs(z-s.z)>s.length+1200)continue;
             double u=s.along(x,z);
             if(s.linked()) {
