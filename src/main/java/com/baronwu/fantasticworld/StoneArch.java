@@ -31,7 +31,7 @@ final class StoneArch {
                 double angle=normal+.38*turn;
                 var site=new Site(key,x,z,Math.cos(angle),Math.sin(angle),1380,207+19*Planet.point(5,7,key),
                         Planet.point(3,7,key)>.36,!zones.mountainValleys(),!curved,curved,zones.apronTransition(),zones.mountainValleys(),
-                        zones.options().valley(),zones.options().plateau().height());
+                        zones.options().valley(),zones.options().plateau().height(),null);
                 // 台面必须有实际纵深。前方只要求地势向外降低，不再用坡长决定能否放置断崖。
                 double back=edge.inside(site.x(-950,0),site.z(-950,0));
                 double plain=edge.inside(site.x(1330,0),site.z(1330,0));
@@ -51,13 +51,14 @@ final class StoneArch {
                 int x=s.x(u,v),z=s.z(u,v);
                 if(earth.margin(x,z)<.019 || zones.fjord(x,z)>.055 || rift.weight(x,z)>0)continue next;
             }
-            selected.add(s);
+            selected.add(s.bindTable(zones));
         }
         return List.copyOf(selected);
     }
 
     static ReliefZones.Zone zone(Site s,int x,int z,ReliefZones.Zone old,double size,boolean snowy) {
         double u=s.along(x,z), v=s.across(x,z);
+        if(s.relief()!=null)return ValleyRelief.massif(s,u,v,old,size);
         double area=fade(u,-1540,-1090)*(1-fade(u,1360,1740))*(1-fade(Math.abs(v),770,1290));
         double rim=94*s.noise(u/332,v/268,904);
         double table=1-fade(u+rim,-75,824);

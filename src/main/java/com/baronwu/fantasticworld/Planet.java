@@ -61,7 +61,11 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
     }
 
     double grass(int x,int z) {
-        return region(x,z,options.grassland(),1290*options.grassland().size(),0x79c76dL);
+        return grass(seed,options,x,z);
+    }
+
+    static double grass(long seed,TerrainOptions options,int x,int z) {
+        return region(seed,x,z,options.grassland(),1290*options.grassland().size(),0x79c76dL);
     }
 
     double lift(int x,int z,double peak) {
@@ -71,14 +75,14 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
             double cap=smooth((Math.abs((double)z)/pole-.8)/.18);
             return 65+cap*68+peak*(.42-.36*cap);
         }
-        double plateau=region(x,z,options.plateau(),1810*options.plateauScale(),0xaf230aL);
+        double plateau=region(seed,x,z,options.plateau(),1810*options.plateauScale(),0xaf230aL);
         double ground=plateau*(140+28*noise(x/430.0,z/430.0,seed));
         // 高原留出成片的平缓台面，也允许较强的山系长出台面。
         double hills=peak*(1-.9*grass(x,z))*(1-.75*plateau*(1-smooth((peak-220)/430)));
         return ground+(1-ground/900)*hills;
     }
 
-    private double region(int x,int z,TerrainOptions.Band band,double span,long salt) {
+    private static double region(long seed,int x,int z,TerrainOptions.Band band,double span,long salt) {
         if (band.weight()==0) return 0;
         double u=x/span, v=z/span;
         double n=.77*noise(u,v,seed^salt)+.23*noise(u*3.13,v*3.13,seed+salt);

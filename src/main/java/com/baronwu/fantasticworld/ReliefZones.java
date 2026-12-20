@@ -290,11 +290,13 @@ final class ReliefZones {
     }
     record Zone(double plateau,double range,double fjord) {}
     Zone zone(int x,int z) {
+        return zone(x,z,linked?HangingValleys.at(mountainSites,x,z):null);
+    }
+    private Zone zone(int x,int z,HangingValleys.Site site) {
         double fjord=fjord(x,z);
         if(edge!=null) {
             var q=edge.zone(x,z,grid(equatorSide,x,z),fjord,linked);
             if(!linked)return q;
-            var site=HangingValleys.at(mountainSites,x,z);
             return site==null ? q : StoneArch.zone(site,x,z,q,options.mountain().size(),snowy);
         }
         double d=grid(distance,x,z);
@@ -389,8 +391,19 @@ final class ReliefZones {
         return ramp+.62*terrace*(ledge-ramp);
     }
 
+    // alpha.78 谷头和台面取同一个褶皱场。选址期只求无山脊的台面高程，不递归查询地形或区块。
+    private double tableLift(int x,int z) {
+        return 270+28*noise(x,z,31,122)+5*noise(x,z,118,123);
+    }
+    double tableSurface(int x,int z) {
+        // MountainSurface 内陆台面的参考地基为 Y88，最终几格短波细节仍由地表层处理。
+        double y=PeakHeight.balanced(88+tableLift(x,z),1);
+        return TerrainScale.surface(options,y,1,TerrainScale.lowland(options,earth,seed,pole,x,z));
+    }
+
     double lift(int x,int z,double peak) {
-        Zone zone=zone(x,z);
+        var site=linked?HangingValleys.at(mountainSites,x,z):null;
+        Zone zone=zone(x,z,site);
         double lat=Math.abs((double)z)/pole;
         double ice=smooth((lat-.74)/.24);
         // 平原仅保留低缓起伏。冰盖与高原另算基底，避免高峰在低地透出。
@@ -399,7 +412,7 @@ final class ReliefZones {
         // 低地原始地面常在 Y=65–120，台面中心目标约为 Y=350–430。
         double table;
         if(edge!=null) {
-            table=270+28*noise(x,z,31,122)+5*noise(x,z,118,123);
+            table=tableLift(x,z);
         } else {
             table=292+38*noise(x,z,42,122)+16*noise(x,z,173,123);
             if(shaped && zone.plateau>0)table-=57*basin(x,z);
@@ -434,6 +447,9 @@ final class ReliefZones {
                     ridge+=PeakHeight.fade(r,.18,.72)*Math.max(0,target-ridge)*fadeIn;
                 }
             }
+        }
+        if(site!=null && site.relief()!=null && zone.range>0) {
+            ridge=ValleyRelief.shoulder(site,x,z,ridge,intensity*zone.range);
         }
         double extra=p*26;
         if(edge!=null) extra*=1-smooth(zone.plateau/.16)*(1-zone.fjord);

@@ -8,15 +8,18 @@ final class TerrainScale {
     // 与谷口平原和山口的基准高度相同，避免两侧独立调节时在混合边缘切出断层。
     static final int SEA=MountainSurface.SEA, FOOT=116, TABLE=586;
     static double lowland(Planet planet,int x,int z) {
-        var t=planet.options();
+        return lowland(planet.options(),planet.earth(),planet.seed(),planet.pole(),x,z);
+    }
+
+    static double lowland(TerrainOptions t,EarthLayout earth,long seed,int pole,int x,int z) {
         if(!t.land().adjusted() && t.grassland().height()==1)return 1;
-        if(planet.earth()==null)return 1;
-        double inland=fade(planet.earth().cachedMargin(x,z),0,.019);
+        if(earth==null)return 1;
+        double inland=fade(earth.cachedMargin(x,z),0,.019);
         if(inland==0)return 1;
         var land=t.land();
-        double base=land.adjusted()?planet.earth().reliefScale(x,z,land):1;
-        double grass=t.grassland().height()==1 ? 1 : 1+(t.grassland().height()-1)*planet.grass(x,z)
-                *(1-fade(Math.abs((double)z)/planet.pole(),.64,.74));
+        double base=land.adjusted()?earth.reliefScale(x,z,land):1;
+        double grass=t.grassland().height()==1 ? 1 : 1+(t.grassland().height()-1)*Planet.grass(seed,t,x,z)
+                *(1-fade(Math.abs((double)z)/pole,.64,.74));
         return 1+inland*(base*grass-1);
     }
 

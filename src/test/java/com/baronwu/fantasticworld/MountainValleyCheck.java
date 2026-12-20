@@ -18,7 +18,8 @@ public final class MountainValleyCheck {
         check(trail.floating(trail.axis(trail.center()),trail.center())==null,"old floating trail");
         check(end(s)-START<840,"descent too long");
         double prev=profile(s,START,track(s,START)).top(920);
-        check(prev>570 && prev<600,"pass elevation");
+        if(s.relief()==null)check(prev>570 && prev<600,"pass elevation");
+        else check(Math.abs(prev-s.relief().lip())<6,"valley disconnected from plateau");
         for(int u=START+1;u<=864;u++) {
             double v=track(s,u);
             var c=profile(s,u,v);
@@ -55,7 +56,70 @@ public final class MountainValleyCheck {
         check(water>1 && water<64,"shallow channel");
     }
 
+    // 从选址时的真实台面坐标重算，不用固定的 Y586 代替高原。
+    private static void plateauRoute(Site s,ReliefZones zones) {
+        var r=s.relief();
+        int head=ValleyRelief.HEAD;
+        double start=r.start();
+        check(start>head+180 && start<=ValleyRelief.BREAK,"lost upper valley");
+        for(double u:new double[]{head,start}) {
+            double v=axis(s,u);
+            double table=zones.tableSurface(s.x(u,v),s.z(u,v));
+            check(Math.abs(profile(s,u,v).top(1120)-table)<3,"local table height");
+        }
+        double prev=profile(s,head,track(s,head)).top(1120);
+        for(int u=head+1;u<=ValleyRelief.PLAIN;u++) {
+            double v=track(s,u);
+            var c=profile(s,u,v);
+            double h=c.top(1120);
+            check(c.blend()>.999 && !c.waterBasin(),"obstruction at valley head");
+            check(Math.abs(h-prev)<1.14,"step on valley floor");
+            if(u<start)check(h<=Math.max(r.back(),r.lip())+3,"second summit");
+            if(u>start+88 && u<ValleyRelief.PLAIN-88)check(h<prev,"uphill during descent");
+            prev=h;
+        }
+        check(Math.abs(r.floor(s,ValleyRelief.PLAIN)-TerrainScale.FOOT)<3
+                && Math.abs(prev-TerrainScale.FOOT)<11,"foothill");
+        check(ValleyRelief.flat(s,head,axis(s,head))*2<ValleyRelief.flat(s,330,axis(s,330)),"fan too narrow");
+        // 谷口边缘不得在外侧拼成直角。保留原台面作参照，检查内外两列的相对退让。
+        var table=new ReliefZones.Zone(1,0,0);
+        double middle=ValleyRelief.massif(s,1160,0,table,1).plateau();
+        double corner=ValleyRelief.massif(s,1160,800,table,1).plateau();
+        check(middle<.06 && corner>middle+.32,"square valley outlet");
+        for(int u=-600;u<1200;u+=51)for(int d=-720;d<=720;d+=37) {
+            var c=profile(s,u,axis(s,u)+d);
+            if(c!=null)check(c.blend()>=0 && c.blend()<=1,"overshot valley surface");
+        }
+    }
+
+    private static void options() {
+        var p=new Properties();
+        TerrainOptions.DEFAULT.write(p);
+        check(TerrainOptions.read(p,true).valley().plateauFloor(),"reload new save");
+        p.remove("plateauValleys");
+        check(TerrainOptions.read(p,false).valley().plateauFloor(),"global default");
+        var old=TerrainOptions.read(p,true);
+        check(Planet.create(0,Geography.DEFAULT,old).valleys().getFirst().relief()==null,"old world changed");
+        p.setProperty("plateauValleys","false");
+        check(TerrainOptions.read(p,false).equals(old),"rollback");
+        p.setProperty("plateauValleys","true");
+        double previous=0;
+        for(double height:new double[]{.5,1,1.5}) {
+            p.setProperty("plateauHeight",Double.toString(height));
+            p.setProperty("valleySize",Double.toString(2-height));
+            p.setProperty("valleyHeight",Double.toString(height));
+            p.setProperty("grasslandHeight","1.25");
+            p.setProperty("continentHeight","1.25");
+            var world=Planet.create(0,Geography.DEFAULT,TerrainOptions.read(p,true));
+            double head=world.valleys().getFirst().relief().back();
+            check(head>previous+200,"plateau height ignored");
+            previous=head;
+            for(var s:world.valleys())plateauRoute(s,world.zones());
+        }
+    }
+
     public static void main(String[] args) {
+        options();
         var props=new Properties();
         Geography.DEFAULT.write(props);
         check(Geography.read(props,true,Geography.LEGACY).mountainValleys(),"save");
@@ -81,6 +145,7 @@ public final class MountainValleyCheck {
                 check(!p.valleys().isEmpty() && p.zones().routes().isEmpty(),"missing mountain valley");
                 for(var s:p.valleys()) {
                     check(s.transition()==scale,"transition");
+                    if(s.relief()!=null)plateauRoute(s,p.zones());
                     verify(s);count++;
                 }
             }
