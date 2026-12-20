@@ -86,6 +86,14 @@ public final class MountainApronCheck {
         }
     }
 
+    // 旧存档仍走 alpha.75 的冰崖路径，继续检查历史地形。
+    private static Geography previous(int pole) {
+        var saved=new Properties();
+        new Geography(true,pole,1,1,1,1,1,1).write(saved);
+        saved.remove("mountainValleys");
+        return Geography.read(saved,true,Geography.LEGACY);
+    }
+
     public static void main(String[] args) {
         var props=new Properties();
         Geography.DEFAULT.write(props);
@@ -124,7 +132,7 @@ public final class MountainApronCheck {
             TerrainOptions.DEFAULT.write(settings);
             settings.setProperty("plateauTransition",Double.toString(scale));
             var options=TerrainOptions.read(settings,true);
-            var planet=Planet.create(0,new Geography(true,16000,1,1,1,1,1,1),options);
+            var planet=Planet.create(0,previous(16000),options);
             var site=planet.valleys().getFirst();
             check(site.transition()==scale,"transition lost");
             double step=0;
@@ -137,7 +145,7 @@ public final class MountainApronCheck {
         for(int pole:new int[]{16000,32000,64000}) {
             int groups=0;
             for(int i=0;i<32;i++) {
-                var geo=new Geography(true,pole,1,1,1,1,1,1);
+                var geo=previous(pole);
                 var p=Planet.create(random.nextLong(),geo,TerrainOptions.DEFAULT);
                 check(!p.valleys().isEmpty(),"no sites");
                 for(var s:p.valleys()) {
