@@ -4,6 +4,10 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+alpha.79 在高原谷头和山前两侧增加较小的山峰。支脉沿出山方向错开，低鞍连接相邻山峰，朝外伸出的山肋之间留有侧谷。可以用 `/bfw go grove` 从河岸往回看，再沿谷底往高原走。
+
+新世界默认开启。若要沿用 alpha.78，在建世界前将 `config/barons-fantastic-world.properties` 中的 `valleySpurs` 设为 `false`，保留 `plateauValleys=true` 和 `mountainValleys=true`。缺少新键的已有世界不自动增加支脉。
+
 alpha.78 的新世界中，山谷上游与当地高原齐平。沿谷底穿过山脊后，草坡集中下降，在平原展开成宽谷和干岸。可用 `/bfw go slope` 俯瞰下坡，或用 `/bfw go valley` 从谷口回望。调高高原时，谷头会一起抬高，出山坡也会适当延长。
 
 如果新世界想保留 alpha.77 的山谷，在创建前把 `config/barons-fantastic-world.properties` 中的 `plateauValleys` 设为 `false`，保留 `mountainValleys=true`。旧世界缺少新键时沿用原布局，避免新旧区块交界处突变。
@@ -91,6 +95,7 @@ alpha.59 的默认新世界将高原台面抬高，山峰平滑趋近 Y1300，�
 | snowyRanges | true | true / false | 配合 curvedFoothills 使用，启用宽雪脊、随坡向变化的积雪和寒地补植。旧存档缺少此项时关闭。 |
 | plateauSize | 1 | 0.25–4 | 调节高原目标面积，1.00× 比 alpha.76 的默认目标缩小约 14% |
 | grasslandSize / mountainSize / riftSize | 1 | 0.25–4 | 草原斑块和起伏跨度、山脊宽度、独立冰冠裂谷范围 |
+| valleySpurs | true | true / false | 高原谷头和山前的多峰支脉，需要启用高原山谷 |
 | plateauValleys | true | true / false | 在高原主脊内生成宽底山谷，需要已启用山谷布局 |
 | valleySize | 1 | 0.5–1.5 | 山谷两岸间距，保留出山距离和谷口水道 |
 | plateauHeight / mountainHeight / valleyHeight | 1 | 0.5–1.5 | 台面抬升、相对台面的峰高、相对谷底的谷肩高度 |
