@@ -25,10 +25,11 @@ final class FoothillFlora {
     enum Tree { SPRUCE, BIRCH, OAK, JUNGLE }
 
     static double coverage(Site s,double u,double v) {
-        if(u< -550 || u>1280 || v< -960 || v>1060)return 0;
+        double begin=s.relief()!=null?ValleyRelief.HEAD-80:-550;
+        if(u<begin || u>1280 || v< -960 || v>1060)return 0;
         if(s.valley()) {
             double offset=Math.abs(v-MountainValley.axis(s,u));
-            return fade(u,-550,-429)*(1-fade(u,970,1250))*(1-fade(offset,226,557));
+            return fade(u,begin,begin+121)*(1-fade(u,970,1250))*(1-fade(offset,226,557));
         }
         double foot=MountainApron.damp(s,u,v);
         double slope=fade(u,-550,-387)*(1-fade(u,1040,1280))
@@ -54,7 +55,7 @@ final class FoothillFlora {
 
     static boolean prepare(WorldGenLevel world,Site s,int x0,int z0) {
         double along=s.along(x0+8,z0+8),across=s.across(x0+8,z0+8);
-        if(along< -575 || along>1305 || across< -985 || across>1090)return false;
+        if(along<(s.relief()!=null?ValleyRelief.HEAD-105:-575) || along>1305 || across< -985 || across>1090)return false;
         var p=new BlockPos.MutableBlockPos();
         boolean changed=false;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
@@ -69,6 +70,18 @@ final class FoothillFlora {
                 if(b.is(BlockTags.DIRT))changed|=world.setBlock(p,
                         (patch<-.31?Blocks.TUFF:patch>.3?Blocks.ANDESITE:Blocks.GRAVEL).defaultBlockState(),2);
                 continue;
+            }
+            // 谷壁侵蚀沟的下端堆积碎石，沟间保留草坡。不给河岸、矿石或已覆雪的表面铺石。
+            if(s.relief()!=null && u> -535 && u<423 && y>155
+                    && (b.is(Blocks.GRASS_BLOCK) || b.is(Blocks.DIRT) || sediment(b))) {
+                double d=v-MountainValley.axis(s,u);
+                double margin=Math.abs(d)-ValleyRelief.flat(s,u,v);
+                if(margin>0 && margin<177 && ValleyRelief.gully(s,u,d)*fade(margin,0,51)
+                        *(1-fade(margin,112,177))+.29*patch>.81) {
+                    var rock=patch>.24?Blocks.ANDESITE:patch<-.07?Blocks.TUFF:Blocks.GRAVEL;
+                    changed|=world.setBlock(p,rock.defaultBlockState(),2);
+                    continue;
+                }
             }
             if(!sediment(b))continue;
             boolean alluvial=y<=173 && MountainApron.damp(s,u,v)>.27+.18*patch;
@@ -164,6 +177,12 @@ final class FoothillFlora {
                 double hillside=fade(y,165,300);
                 chance=(.0016+.0032*moisture+.022*hillside)*(.27+.73*dense)
                         *(1-fade(slope,.60,1.18));
+                if(s.relief()!=null) {
+                    // 谷心保留不规则的草地，坡脚迎湿的一侧间断成林；树种仍取本地温湿度。
+                    double d=v-MountainValley.axis(s,u);
+                    double fringe=fade(Math.abs(d)+28*grove,16,109);
+                    chance*=.18+fringe*(.77+.29*moisture*fade(d,-73,71));
+                }
             }
             p.setY(y+1);
             if(!opening && random.nextDouble()<growth*chance) {
