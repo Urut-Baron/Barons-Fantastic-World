@@ -29,6 +29,10 @@ final class TerrainScale {
         double plateau=Math.min(y-foot,(TABLE-FOOT)*table);
         double ridge=y-foot-plateau;
         double result=y+(foot-SEA)*(low-1)+plateau*(t.plateau().height()-1)+ridge*(t.mountain().height()-1);
+        return cap(result);
+    }
+
+    static double cap(double result) {
         // 仅放大到超出原山顶上界时收束，避免顶到构建上限形成平顶。
         return result<=1320?result:1320+212*(1-Math.exp((1320-result)/212));
     }

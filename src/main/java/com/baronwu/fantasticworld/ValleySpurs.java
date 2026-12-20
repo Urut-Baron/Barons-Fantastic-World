@@ -7,7 +7,7 @@ import static com.baronwu.fantasticworld.HangingValleys.Site;
 import static com.baronwu.fantasticworld.PeakHeight.fade;
 
 /** alpha.79 山前另起两列错落的支脉。每个山组只规划一次，不读取相邻区块。 */
-record ValleySpurs(List<Peak> peaks,double lip) {
+record ValleySpurs(List<Peak> peaks,double lip) implements ValleyRelief.Flank {
     // 每岸四座向平原递降的山、一条外侧支脉、一座守在上游的矮峰。
     private static final int BANK_SIZE=6;
 
@@ -66,7 +66,7 @@ record ValleySpurs(List<Peak> peaks,double lip) {
         return (a.height+(b.height-a.height)*t)*.49*(1-d)*(1-d);
     }
 
-    double top(Site s,double u,double v) {
+    @Override public double top(Site s,double u,double v) {
         if(u<=-1220 || u>=1480 || Math.abs(v)>=1160)return 0;
         double d=v-ValleyRelief.axis(s,u),side=Math.abs(d);
         // 林隙、河汊与侧塘之间保持通畅，台地两侧则允许低山肋探入草地。

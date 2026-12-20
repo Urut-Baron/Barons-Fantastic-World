@@ -92,8 +92,8 @@ public final class MountainValleyCheck {
         }
     }
 
-    // 验证生成的山面。即使规划点足够多，连成一道等高墙也不能算作多峰。
-    private static void spurs(Site s) {
+    // 两版山列都要给谷底小径和水道留出空间。
+    private static void clearBanks(Site s) {
         var range=s.relief().spurs();
         check(range!=null,"missing mountain spurs");
         for(int u=-980;u<=952;u+=9) {
@@ -101,6 +101,11 @@ public final class MountainValleyCheck {
             if(u>=350)for(int d=-149;d<=102;d+=12)
                 check(range.top(s,u,axis(s,u)+d)==0,"blocked channel");
         }
+    }
+
+    private static void spurs(Site s) {
+        clearBanks(s);
+        var range=s.relief().spurs();
         for(int sign:new int[]{-1,1}) {
             // 河岸向外取样。峰顶需在两个相隔至少 300 格的区段隆起，中间留出可辨认的鞍部。
             double high=0,dip=Double.POSITIVE_INFINITY;
@@ -121,11 +126,71 @@ public final class MountainValleyCheck {
         }
     }
 
+    // 逐段量两岸的整片山势，避免出现孤立山丘、低地间断，或只剩一条平滑斜坡。
+    private static void ranges(Site s) {
+        var flank=s.relief().spurs();
+        check(flank instanceof ValleyRanges,"missing ranges");
+        for(int sign:new int[]{-1,1}) {
+            double previous=Double.POSITIVE_INFINITY;
+            for(int start=0;start<1408;start+=352) {
+                double sum=0;
+                for(int u=start;u<start+352;u+=16) {
+                    double ridge=0;
+                    for(int v=504;v<=696;v+=24)ridge=Math.max(ridge,flank.top(s,u,sign*v));
+                    if(u<=1056)check(ridge>220,"gap between ridges");
+                    sum+=ridge;
+                }
+                double mean=sum/22;
+                check(mean+40<previous,"range stops descending");
+                previous=mean;
+            }
+            // 同一条纵剖面至少经过两次鞍部和回升。各山列可以错开。
+            int saddles=0;
+            for(int v=480;v<=720;v+=40) {
+                double peak=0,dip=Double.POSITIVE_INFINITY;
+                int count=0;
+                for(int u=-64;u<1350;u+=8) {
+                    double h=flank.top(s,u,sign*v);
+                    if(peak-dip>40 && h-dip>30) {
+                        count++;
+                        peak=dip=h;
+                    }
+                    if(h>peak)peak=dip=h;
+                    dip=Math.min(dip,h);
+                }
+                saddles=Math.max(saddles,count);
+            }
+            check(saddles>=2,"no successive ridges");
+        }
+    }
+
     private static void options() {
         var p=new Properties();
         TerrainOptions.DEFAULT.write(p);
         check(TerrainOptions.read(p,true).valley().plateauFloor(),"reload new save");
         check(TerrainOptions.read(p,true).valley().spurs(),"reload spurs");
+        check(TerrainOptions.read(p,true).valley().ranges(),"reload ranges");
+        Site sample=Planet.create(0,Geography.DEFAULT,TerrainOptions.read(p,true)).valleys().getFirst();
+        var off=ValleyRanges.plan(sample,new TerrainOptions.Band(0,1));
+        check(off.top(sample,300,-640)==0,"disabled mountain weight");
+        double previousSpacing=0,previousRise=0;
+        for(double scale:new double[]{.5,1,1.5}) {
+            var wider=ValleyRanges.plan(sample,new TerrainOptions.Band(1,scale));
+            var higher=ValleyRanges.plan(sample,new TerrainOptions.Band(1,1,scale));
+            double rise=higher.top(sample,300,-640);
+            check(wider.spacing()>previousSpacing && rise>previousRise,"ignored mountain scales");
+            previousSpacing=wider.spacing();
+            previousRise=rise;
+        }
+        p.remove("valleyRanges");
+        var oldSpurs=TerrainOptions.read(p,true);
+        var saved=Planet.create(0,Geography.DEFAULT,oldSpurs).valleys().getFirst();
+        check(saved.relief().spurs() instanceof ValleySpurs,"alpha.79 changed");
+        spurs(saved);
+        check(TerrainOptions.read(p,false).valley().ranges(),"new global ranges");
+        p.setProperty("valleyRanges","false");
+        check(TerrainOptions.read(p,false).equals(oldSpurs),"range rollback");
+        p.remove("valleyRanges");
         p.remove("valleySpurs");
         var previousWorld=TerrainOptions.read(p,true);
         check(Planet.create(0,Geography.DEFAULT,previousWorld).valleys().getFirst().relief().spurs()==null,
@@ -185,7 +250,8 @@ public final class MountainValleyCheck {
                     check(s.transition()==scale,"transition");
                     if(s.relief()!=null) {
                         plateauRoute(s,p.zones());
-                        spurs(s);
+                        ranges(s);
+                        clearBanks(s);
                     }
                     verify(s);count++;
                 }
