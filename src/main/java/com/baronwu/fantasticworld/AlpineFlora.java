@@ -46,14 +46,22 @@ final class AlpineFlora {
                 forest=fade(v,132,352)*(1-fade(v,592,880))*fade(u,-510,-142)
                         *(1-fade(u,260,1140))*fade(y,498,616);
             }
+            // alpha.75 高原寒地的树种交给混交林补植，草本仍可留在树下。
+            boolean mixed=planet!=null && planet.zones()!=null && planet.zones().naturalFoothills();
             boolean path=site!=null && site.arched()
                     && StoneArch.clearing(site,site.along(x,z),site.across(x,z));
-            if (!path && stable[k] && random.nextDouble()<(.042+.039*forest)*fade(t,-.53,-.14)*(1-fade(y,776,865))) {
+            if(mixed && site!=null) {
+                double u=site.along(x,z),v=site.across(x,z);
+                path|=MountainApron.open(site,u,v) || ConiferBelt.opening(u,v)>.5;
+            }
+            double chance=mixed ? .011*fade(t,-.13,.29) : (.042+.039*forest)*fade(t,-.53,-.14);
+            if (!path && stable[k] && random.nextDouble()<chance*(1-fade(y,776,865))) {
                 double grove=FaceNoise.field(seed^0x112cL,x,0,z,123,1)
                         +.32*FaceNoise.field(seed^0x719L,x,0,z,37,1);
                 if (random.nextDouble()<fade(grove,-.35,.37)) {
                     double mix=t+.29*(random.nextDouble()-.5)-.60*forest;
                     var tree=mix>.55 ? TreeFeatures.OAK : mix>.315 ? TreeFeatures.BIRCH : TreeFeatures.SPRUCE;
+                    if(mixed)tree=random.nextDouble()<.46 ? TreeFeatures.BIRCH : TreeFeatures.OAK;
                     var feature=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getOrThrow(tree);
                     if (feature.place(world,gen,random,pos.immutable())) {
                         changed=true;

@@ -21,6 +21,13 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 && (y>=674 || zones.zone(x,z).range()>.008) && zones.section(x,z).weight()<.1;
         double plateau=zones==null ? 0 : zones.highland(x,y,z);
         flank &= plateau>.86;
+        // alpha.75 旧路径仅保留已有土壤，裸石坡没有草皮。把低处的弧坡也接入沉积层。
+        boolean deposits=zones!=null && zones.naturalFoothills() && crown==0 && y>=164 && y<795
+                && zones.fjord(x,z)<.10 && Math.abs((double)z)<.74*planet.pole();
+        if(deposits && !flank) {
+            var site=HangingValleys.at(planet.valleys(),x,z);
+            deposits=plateau>.12 || site!=null && FoothillFlora.coverage(site,site.along(x,z),site.across(x,z))>.04;
+        }
         if (!flank && !AlpineSurface.natural(world.getBlockState(pos.set(x,y,z)))) return false;
         double steep=fade(slope,.22,1.45);
         // 取低地气温计算当地雪线。海拔已体现在雪线之上的高度差中。
@@ -41,13 +48,14 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         double rib=.78*mass.getValue(u,0,v)+.74*field+.28*grain-.36*basin;
         double snow=y-snowLine-430*fade(slope,1.2,3.3)*fade(rib,.32,.74);
         SnowDrift deposit=null;
-        if (zones!=null && zones.plateauPeaks() && plateau>.65 && y>=440
+        if (deposits || zones!=null && zones.plateauPeaks() && plateau>.65 && y>=440
                 && Math.abs((double)z)<.74*planet.pole() && zones.fjord(x,z)<.10) {
-            if (flank) {
+            if (flank || deposits) {
                 double shade=(heights[k+6*side]-heights[k-6*side])/(12*Math.sqrt(1+slope*slope));
                 shade*=Math.tanh(-z/3500.);
                 var soil=AlpineSoil.sample(y,slope,basin,shade,AlpineRidges.chute(planet.seed(),x,z),
                         zones.trail(x,z),warmth,wind,grain,rib,zones.snowy(),zones.snowcapDetail(),zones.alpineBands());
+                if(zones.naturalFoothills())soil=soil.weathered(y,slope,basin,grain,face);
                 if (flora!=null && soil.depth()>0 && soil.snow().depth()==0)
                     flora.candidate(x,y,z,soil.temperature(),slope,soil.depth(),heights,k,side);
                 return flank(pos,x,y,z,face,slope,dust,planted,soil);
@@ -122,7 +130,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                             double basin,double rockLine,double snow,double channel,boolean dust,boolean planted,SnowDrift deposit) {
         long seed=planet.seed();
         var beds=planet.zones()!=null && planet.zones().linked() && planet.zones().fjord(x,z)<.1
-                ? MountainBeds.column(seed,x,z) : null;
+                ? MountainBeds.column(seed,x,z,planet.zones().naturalFoothills()) : null;
         int soilDepth=snow>0 ? 0 : SlopeCover.soilDepth(seed,x,y,z,slope,rockLine);
         if (soilDepth<0) return false;
         if (planted) soilDepth=Math.max(1,soilDepth);
@@ -165,7 +173,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
 
     private boolean flank(BlockPos.MutableBlockPos pos,int x,int y,int z,int face,double slope,
                           boolean dust,boolean planted,AlpineSoil soil) {
-        var beds=MountainBeds.column(planet.seed(),x,z);
+        var beds=MountainBeds.column(planet.seed(),x,z,planet.zones().naturalFoothills());
         var snow=soil.snow();
         int cover=snow.depth();
         int dirt=soil.depth();

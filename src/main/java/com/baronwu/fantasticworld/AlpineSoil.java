@@ -4,6 +4,15 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 
 /** 下部连续草甸在较高处收束为数条土带，延伸到积雪下面。 */
 record AlpineSoil(int depth, double temperature, SnowDrift snow) {
+    // alpha.75 坡脚有连续风化土。沿沟加厚，陡坎减薄，雪线附近才大面积露出基岩。
+    AlpineSoil weathered(int y,double slope,double hollow,double grain,int face) {
+        if(y>=880 || face>=5 || snow.depth()>0)return this;
+        double edge=796+39*grain+24*hollow;
+        double cover=(1-fade(y,edge-92,edge))*(1-fade(slope-.23*grain,1.08,2.46));
+        int soil=(int)Math.round(cover*(3.6+1.4*hollow+.8*grain));
+        return soil>depth ? new AlpineSoil(soil,temperature,snow) : this;
+    }
+
     static AlpineSoil sample(int y,double slope,double hollow,double shade,double chute,double trail,
                              double warmth,double wind,double grain,double rib) {
         return sample(y,slope,hollow,shade,chute,trail,warmth,wind,grain,rib,false,false,false);

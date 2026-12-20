@@ -72,7 +72,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         var veins = state.getOrCreateNoise(OUTCROP);
         var rift = AtlasSettings.active.rift();
         var zones = planet==null?null:planet.zones();
-        var flora=zones!=null && zones.alpineFlanks() && chunk.getHighestFilledSectionIndex()>=chunk.getSectionIndex(495)
+        var flora=zones!=null && zones.alpineFlanks() && chunk.getHighestFilledSectionIndex()>=chunk.getSectionIndex(zones.naturalFoothills()?200:495)
                 ? new AlpineFlora() : null;
         var mantle = planet!=null && settings.geography().alpine()
                 ? new AlpineMantle(world,planet,climate,drift,folds,mass,veins,flora) : null;
@@ -101,7 +101,8 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             // 凹沟蓄雪，凸脊易露岩。截断洞口或悬崖造成的极值，免得整圈出现亮边。
             double hollow = Math.clamp(((north+south+east+west)*0.25-heights[k])/RADIUS,-1,1);
             if (mantle!=null) {
-                if (y<MIN_Y && slope<=.64) continue;
+                if (y<MIN_Y && slope<=.64 && (zones==null || !zones.naturalFoothills() || y<164
+                        || HangingValleys.at(planet.valleys(),x,z)==null)) continue;
                 double crown = rift==null ? 0 : rift.weight(x,z);
                 changed |= mantle.paint(pos,x,y,z,heights,k,SIDE,slope,hollow,crown,dust,detailed,planted);
                 continue;
@@ -144,7 +145,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         }
         if(zones!=null && zones.curved()) {
             var site=HangingValleys.at(planet.valleys(),x0+8,z0+8);
-            if(site!=null)changed|=FoothillFlora.grow(context,site,x0,z0,state);
+            if(site!=null)changed|=FoothillFlora.grow(context,site,x0,z0,state,heights,SIDE);
         }
         if (flora!=null) changed|=flora.grow(world,context.chunkGenerator(),context.random(),planet.seed(),x0,z0);
         if(conifers)changed|=ConiferBelt.grow(context,planet,x0,z0,state,heights,SIDE);

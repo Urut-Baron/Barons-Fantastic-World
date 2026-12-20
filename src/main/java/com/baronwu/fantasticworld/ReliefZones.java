@@ -348,6 +348,8 @@ final class ReliefZones {
         double wet=MountainApron.damp(site,site.along(x,z),site.across(x,z))
                 *PeakHeight.fade(y,55,95)*(1-PeakHeight.fade(y,160,625))*edge;
         // 保留原气候差异，湿谷只向更湿润的方向混合。
+        // alpha.75 保留温湿差异，避免强制把平原改成大面积热带群系。
+        if(naturalFoothills)return local+wet*.46*Math.max(0,.77-local);
         return local+wet*.84*Math.max(0,.92-local);
     }
 

@@ -39,6 +39,14 @@ final class FoothillFlora {
         return roll<.27+.33*fade(wet,.21,.64)?Tree.BIRCH:Tree.OAK;
     }
 
+    // alpha.75 保留本地群系的树，只在湿热低处偶尔混入小型丛林树。
+    static Tree mixed(double t,double wet,double roll,boolean low) {
+        if(low && roll<.065*fade(t,.26,.58)*fade(wet,.22,.56))return Tree.JUNGLE;
+        double conifers=1-fade(t,-.82,.12);
+        if(roll<conifers)return Tree.SPRUCE;
+        return roll<conifers+(1-conifers)*(.29+.24*fade(wet,-.24,.51))?Tree.BIRCH:Tree.OAK;
+    }
+
     static boolean prepare(WorldGenLevel world,Site s,int x0,int z0) {
         double along=s.along(x0+8,z0+8),across=s.across(x0+8,z0+8);
         if(along< -575 || along>1305 || across< -985 || across>1090)return false;
@@ -80,7 +88,7 @@ final class FoothillFlora {
                 ||b.is(Blocks.TERRACOTTA)||b.is(Blocks.ANDESITE)||b.is(Blocks.DIORITE)||b.is(Blocks.GRANITE);
     }
 
-    static boolean grow(FeaturePlaceContext<?> ctx,Site s,int x0,int z0,RandomState state) {
+    static boolean grow(FeaturePlaceContext<?> ctx,Site s,int x0,int z0,RandomState state,int[] heights,int side) {
         var world=ctx.level();
         var random=ctx.random();
         var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
@@ -112,10 +120,19 @@ final class FoothillFlora {
             double dense=fade(grove,-.74,.14);
             // 每个适合扎根的空位尝试一次，约从千分之七的疏林升至百分之五的湿林。
             double chance=(.007+.040*moisture)*(.23+.77*dense);
+            if(s.natural()) {
+                int r=(side-16)/2;
+                double slope=SlopeCover.slope(heights,(z-z0+r)*side+x-x0+r,side);
+                // 冲积地只补林隙，较高的有土缓坡稍密，陡崖不栽树。
+                double hillside=fade(y,165,300);
+                chance=(.0016+.0032*moisture+.022*hillside)*(.27+.73*dense)
+                        *(1-fade(slope,.60,1.18));
+            }
             p.setY(y+1);
             if(!opening && random.nextDouble()<growth*chance) {
-                Tree type=species(temp,wet,random.nextDouble());
-                boolean giant=type==Tree.JUNGLE && wet>.59 && dense>.61
+                Tree type=s.natural() ? mixed(temp,wet,random.nextDouble(),y<175)
+                        : species(temp,wet,random.nextDouble());
+                boolean giant=!s.natural() && type==Tree.JUNGLE && wet>.59 && dense>.61
                         && Math.abs((x&15)-7.5)<5 && Math.abs((z&15)-7.5)<5 && random.nextDouble()<.32;
                 var key=switch(type) {
                     case SPRUCE -> TreeFeatures.SPRUCE;
@@ -128,7 +145,8 @@ final class FoothillFlora {
                     continue;
                 }
             }
-            if(random.nextDouble()>growth*(.15+.50*moisture))continue;
+            double plants=s.natural() ? .11+.21*moisture : .15+.50*moisture;
+            if(random.nextDouble()>growth*plants)continue;
             double patch=s.noise(u/9,v/12,1305);
             var plant=moisture>.71 && patch>.51?Blocks.MOSS_CARPET:
                     random.nextDouble()<.18+.54*moisture?Blocks.FERN:Blocks.SHORT_GRASS;

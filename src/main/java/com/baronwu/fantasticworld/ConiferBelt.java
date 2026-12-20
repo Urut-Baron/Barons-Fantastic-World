@@ -129,7 +129,8 @@ final class ConiferBelt {
             double gap=0;
             if(site!=null) {
                 double u=site.along(x,z),v=site.across(x,z);
-                if(MountainApron.open(site,u,v))continue;
+                // alpha.75 弧坡和谷口由 FoothillFlora 负责，不再重复补种第二层云杉。
+                if(MountainApron.open(site,u,v) || site.natural() && FoothillFlora.coverage(site,u,v)>0)continue;
                 gap=opening(u,v);
             }
             var point=new DensityFunction.SinglePointContext(x,y,z);
@@ -151,17 +152,26 @@ final class ConiferBelt {
             boolean layered=high && planet.zones().snowcapDetail();
             double grove=layered ? grove(planet.seed(),x,z) : 0;
             boolean bands=layered && planet.zones().alpineBands();
+            boolean mixed=planet.zones().naturalFoothills() && high;
             if(layered)density*=densityFactor(grove,bands);
+            // 缩小大片纯林，保留寒冷林心和原有观景草地，暖坡混生桦树与橡树。
+            if(mixed)density*=.55;
             // 每棵候选树独立取样，别处放树失败或其他地物消耗随机数时，林隙和高树的位置不随之平移。
             double roll=layered ? .5+.5*Planet.point(x,z,planet.seed()^0x7304L) : rand.nextDouble();
             if(roll<density*vitality*(.055+.945*patch)*(1-gap)) {
                 var treeRandom=layered ? RandomSource.create(planet.seed()^pos.asLong()^0x7305L) : rand;
                 double choice=treeRandom.nextDouble();
                 double tall=fade(vitality,.14,.65);
-                // 中等高度的云杉比例增加十个百分点，高树仍只在林团中常见。
-                var tree=choice<.33*grove*tall ? Trees.EMERGENT :
-                        choice<(bands ? .63 : .53)*tall?Trees.SPIRE:
+                // 新混交林以普通树高为主，少数高出树冠的云杉留在林心。
+                var tree=choice<(mixed ? .075 : .33)*grove*tall ? Trees.EMERGENT :
+                        choice<(mixed ? .47 : bands ? .63 : .53)*tall?Trees.SPIRE:
                         configured.getOrThrow(choice<.72?TreeFeatures.SPRUCE:TreeFeatures.PINE);
+                if(mixed) {
+                    double deciduous=.53*fade(t,-1.07,-.22)*(1-fade(y,662,766));
+                    double species=treeRandom.nextDouble();
+                    if(species<deciduous)
+                        tree=configured.getOrThrow(species<deciduous*.61?TreeFeatures.BIRCH:TreeFeatures.OAK);
+                }
                 if(!above.isAir())world.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
                 if(tree.place(world,ctx.chunkGenerator(),treeRandom,pos.immutable())) {
                     changed=true;

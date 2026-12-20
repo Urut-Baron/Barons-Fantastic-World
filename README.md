@@ -4,7 +4,9 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
-默认主世界可在 Y=-64～1599 建造。alpha.74 新世界从高原向主峰望去，前景是草甸与高矮交错的云杉林，林线上方是宽阔的雪坡，迎风陡脊仍能看到成层岩石。冷凉的针叶林、雪原和部分模组寒林也会补植云杉、蕨和甜浆果丛。暖湿低地保留原来的植被。
+默认主世界可在 Y=-64～1599 建造。alpha.75 的弧形下山坡向冰崖侧弯折，主崖仍有冰锥和悬挑。山脚和下部坡面长出混交疏林，崖脚低地增加浅塘。往上能看到风化岩层和积雪，山前保留观景草地。
+
+新世界默认启用。创建前在 `config/barons-fantastic-world.properties` 中设置 `naturalFoothills=false`、保留 `alpineBands=true` 可沿用 alpha.74 的地形与植被。旧存档缺少该键时沿用原规则。高原大小滑条可调回默认的 0.60 倍，过渡倍率也作用于弧坡与冰崖的交界。
 
 alpha.74 让宽峰肩再退低一些，迎风山脊露岩，沟内积雪向林线延伸。山前的云杉林更密，观景草甸仍留空。已创建的世界沿用保存的布局。想在新世界沿用 alpha.73，可在创建前把 `config/barons-fantastic-world.properties` 中的 `alpineBands` 设为 `false`，保留 `snowcapDetail=true`。不要中途切换存档里的地形规则。
 
