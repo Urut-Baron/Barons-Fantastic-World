@@ -41,7 +41,7 @@ final class CliffGarden {
         if(Math.abs(s.across(x0+8,z0+8))>285
                 ||Math.abs(s.along(x0+8,z0+8)-190)>380)return false;
         var p=new BlockPos.MutableBlockPos();
-        if(!s.lake()) {
+        if(!s.lake() && !s.natural()) {
             if(s.curved())return false;
             if(Math.abs(s.along(x0+8,z0+8)-142)>43||Math.abs(s.across(x0+8,z0+8))>81)return false;
             var climate=world.getLevel().getChunkSource().randomState().sampler().temperature();
@@ -104,7 +104,7 @@ final class CliffGarden {
             // 末阶段只对被邻区植被或雪层抢占的浅水边缘补水。
             if(c.shore()<1.09 && c.floor()<=c.waterline()
                     && world.isEmptyBlock(p.set(x,c.waterline(),z)))changed|=lake(world,p,c,x,z);
-            if((!s.curved() || s.lake()) && c.shore()<1.30 && wall>16 && c.floor()>c.waterline() && c.floor()<c.waterline()+13)
+            if((!s.curved() || s.lake() || s.natural()) && c.shore()<1.30 && wall>16 && c.floor()>c.waterline() && c.floor()<c.waterline()+13)
                 changed|=bank(world,p,c,x,z);
             if(wall>=-209&&wall<14) {
                 changed|=face(world,p,c,x,z,planet.seed());
@@ -171,7 +171,7 @@ final class CliffGarden {
 
     private static boolean face(WorldGenLevel world,BlockPos.MutableBlockPos p,CliffProfile c,int x,int z,long worldSeed) {
         var s=c.site();
-        var beds=MountainBeds.column(s.linked()?worldSeed:s.seed(),x,z);
+        var beds=MountainBeds.column(s.linked()?worldSeed:s.seed(),x,z,s.natural());
         boolean changed=false;
         int floor=(int)c.floor();
         double join=PeakHeight.fade(c.wall()+15*c.groove(),-205,-146);

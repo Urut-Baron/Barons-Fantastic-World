@@ -38,7 +38,7 @@ record CliffTrail(Site site,double center,double reach,double distance,double al
 
     Shelf attached(CliffProfile c,int layer) {
         double v=c.v(),wall=c.wall();
-        if(wall< -149||wall> -8||Math.abs(v)>316||c.weight()<.52)return null;
+        if(wall> -8||wall< -149*c.overhang()||Math.abs(v)>316||c.weight()<.52)return null;
         // 分层但不等距。沿岩层断续生长，两端外缘逐渐缩回岩壁。
         double patch=site.noise(v/62,layer,795)+.47*site.noise(v/23,layer,796);
         double width=fade(patch,-.43,.19)*(1-fade(Math.abs(v),239,316));

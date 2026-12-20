@@ -192,6 +192,12 @@ final class MountainSurface {
             height=CanyonRock.sculpt(seed,x,z,height,steep*wall);
         }
         if(cliff!=null)height=cliff.top(height);
+        // alpha.75 沿层理削蚀山腰，峰顶、雪原、平地和冰锥岩檐不参与。
+        if(broad && zones.naturalFoothills() && height>635 && height<1150 && profile.range()>.06 && fjord<.1) {
+            double exposed=fade(height,635,784)*(1-fade(height,1020,1150))*fade(profile.range(),.06,.42);
+            if(cliff!=null)exposed*=1-cliff.blend();
+            if(exposed>0)height-=exposed*MountainBeds.column(seed,x,z,true).erosion(height);
+        }
         if(cliff!=null && site.escarpment())blend=Math.max(blend,cliff.blend());
         return new Profile(height,keep*blend,keep*shore,cliff,ravine==null?null:ravine.gallery());
     }

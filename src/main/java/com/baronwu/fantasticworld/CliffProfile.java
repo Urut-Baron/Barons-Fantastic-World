@@ -20,7 +20,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         var planet=AtlasSettings.active.planet();
         if(planet==null||ground<80||ground>340)return ground;
         var s=HangingValleys.at(planet.valleys(),x,z);
-        if(s==null||!s.lake())return ground;
+        if(s==null||(!s.lake()&&!s.natural()))return ground;
         var c=at(s,x,z);
         return c!=null&&c.weight>=.85&&c.shore<1.09&&c.floor<=c.waterline()
                 ? Math.max(ground,c.waterline()) : ground;
@@ -136,6 +136,11 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         return arch==null?rock:arch.top(rock);
     }
 
+    // 崖壁和贴壁岩台共用同一收口范围。进入实心坡面后不再向外悬挑。
+    double overhang() {
+        return site.natural() ? 1-fade(v,79,134) : 1;
+    }
+
     double density(int x,int y,int z,double top,double solid) {
         if(arch!=null && arch.ceiling()>arch.ground())return arch.carve(y,solid);
         if(gallery!=null)solid=gallery.density(x,y,z,top,solid);
@@ -150,6 +155,9 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         if(wall() < -172 || wall()>=0 || y<=floor || y>=top-15 || weight<.24)return solid;
         // 上窄下宽的石柱、悬挑和层间凹槽。距地表至少留 15 格顶板，禁止凿穿谷床。
         double power=fade(weight,.24,.95)*fade(top-y,15,90);
+        // alpha.75 岩檐在坡侧收口，先于坡脚越过崖线，避免在实心缓坡下切出竖直截面。
+        power*=overhang();
+        if(power<=0)return solid;
         double recess=38+29*fade(y-floor,46,165)+28*(1-fade(side,118,268));
         double hall=55*(1-fade(side,58,139))*(1-fade(y-floor,24,114));
         double inward=power*(recess+hall);

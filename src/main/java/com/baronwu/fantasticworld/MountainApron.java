@@ -43,6 +43,21 @@ record MountainApron(double surface,double influence) {
         return viewpoint(u,offset)<.64+.038*width;
     }
 
+    // alpha.75 在冰崖向外的冲积地上选闭合洼地。大湖旁的水潭避开原湖岸，
+    // 干谷另有一处宽浅水面。统一用地形坐标，跨区块保持同一水位。
+    static double pond(Site s,double u,double v,double stone,double fine) {
+        if(u<110 || u>580 || v< -250 || v>100)return 2;
+        double a=u-465-13*Planet.point(1,1,s.seed());
+        double b=v+138-17*Planet.point(1,2,s.seed());
+        double shore=Math.hypot(a/(33+8*Planet.point(1,3,s.seed())),(b+.23*a)/22);
+        if(!s.lake()) {
+            double du=u-264-26*Planet.point(2,1,s.seed());
+            double dv=v+49-24*Planet.point(2,2,s.seed());
+            shore=Math.min(shore,Math.hypot(du/64,(dv-.22*du)/41));
+        }
+        return shore+.19*stone+.095*fine+.07*s.noise(u/10,v/12,1240);
+    }
+
     static CliffProfile profile(Site s,double u,double v) {
         if(u<=-790 || u>=1620 || v<=-1260 || v>=1280)return null;
         double axis=axis(s,u);
@@ -54,7 +69,7 @@ record MountainApron(double surface,double influence) {
         double meander=.62*s.noise(u/378,v/251,1210)+.28*s.noise(u/106,v/80,1211);
         border+=border*(1-border)*meander;
         double influence=fade(u,-360-430*shoulder,-70-350*shoulder)*(1-border);
-        // 两侧冰晶的根部距中线约 205 格，收坡从晶根外缘开始。
+        // 核心冰崖的范围保持不变，弧坡侧在 top 内逐渐弯折。
         double wallWidth=Math.abs(v);
         double cliff=(1-fade(wallWidth,221,378))*fade(u,-369,-143)*(1-fade(u,492,750));
         influence=Math.max(influence,cliff);
@@ -72,6 +87,16 @@ record MountainApron(double surface,double influence) {
             double bowl=LAKE-22+34*fade(shore,.24,1.20);
             floor+=(bowl-floor)*(1-fade(shore,1.12,1.49));
         }
+        if(s.natural()) {
+            double pond=pond(s,u,v,stone,fine);
+            if(pond<1.55) {
+                // 水边至少抬高六格再交还原地表，低洼地也不会从岸边溢水。
+                double depth=6+2*stone;
+                double bowl=LAKE-depth+(depth+6)*fade(pond,.25,1.18);
+                floor+=(bowl-floor)*(1-fade(pond,1.16,1.55));
+                shore=Math.min(shore,pond);
+            }
+        }
         double offset=v-axis;
         double rough=fade(Math.abs(offset),9,138);
         double grade=586-473*fade(u,START,END)+5*s.noise(u/182,1,1208)+2*s.noise(u/63,1,1209);
@@ -88,6 +113,7 @@ record MountainApron(double surface,double influence) {
         double spur=fade(-v,242,819);
         bank+=spur*(1-fade(u+87*broad,-56,804))*(593-bank);
         bank+=fade(u,880,END)*(plain-bank);
+        if(s.natural() && shore<1.55)bank+=(floor-bank)*(1-fade(shore,1.17,1.55));
         return new CliffProfile(s,u,v,front,wallWidth,cliff,floor,shore,CliffProfile.lip(s,v),groove,
                 0,null,null,new MountainApron(bank,influence));
     }
@@ -100,7 +126,16 @@ record MountainApron(double surface,double influence) {
             double cap=lip+(old-lip)*fade(-c.wall(),0,264);
             // 只在中央保留冰锥需要的岩檐。两端随权重下降持续加宽坡脚。
             double width=196*(1-c.weight());
-            double cut=width<.01?(c.wall()>=0?1:0):fade(c.wall(),-width,width);
+            double wall=c.wall();
+            // alpha.75 仅正 v 一侧接弧坡。由崖唇后方开始收坡，逐渐向前伸展坡脚，
+            // 中心保留悬挑，外侧压低峰肩。宽度受过渡配置影响，避开中央冰晶。
+            if(c.site().natural() && c.v()>82) {
+                double bend=fade(c.v(),82,360);
+                double spread=236*Math.pow(c.site().transition()/1.5,.22);
+                width=Math.max(width,spread*bend);
+                wall+=width*(1-fade(c.v(),136,265));
+            }
+            double cut=width<.01?(wall>=0?1:0):fade(wall,-width,width);
             double rock=cap+cut*(c.floor()-cap);
             hill+=c.weight()*(rock-hill);
         }
