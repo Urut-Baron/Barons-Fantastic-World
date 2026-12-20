@@ -55,7 +55,7 @@ final class TerrainScreen extends Screen {
     }
     private TerrainOptions terrain() {
         return new TerrainOptions(band(0),band(1),band(2),band(3),band(4),TerrainOptions.DEFAULT.transition(),
-                new TerrainOptions.Valley(values[9][1],values[9][2]),
+                new TerrainOptions.Valley(values[9][1],values[9][2],AtlasSettings.active.terrain().valley().plateauFloor()),
                 new TerrainOptions.Land(values[6][2],values[7][2],values[8][2]),true);
     }
     private void slider(int x,int y,int i,int j) {
