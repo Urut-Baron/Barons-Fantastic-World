@@ -89,7 +89,7 @@ final class MountainSurface {
         double margin=bed>0 ? planet.earth().margin(x,z) : 0;
         double coastFade=fade(margin,.006,.028);
         double floorMix=bed*fade(margin,-.012,0);
-        if (blend==0 && coast==0 && floorMix==0 && ravine==null && (cliff==null||!site.escarpment())) return UNCHANGED;
+        if (blend==0 && coast==0 && floorMix==0 && ravine==null && (cliff==null||!site.controlsSurface())) return UNCHANGED;
         boolean alpine=active.geography().alpine();
         boolean detailed=alpine && active.geography().detailedSlopes();
         double gx=0, gz=0;
@@ -198,7 +198,7 @@ final class MountainSurface {
             if(cliff!=null)exposed*=1-cliff.blend();
             if(exposed>0)height-=exposed*MountainBeds.column(seed,x,z,true).erosion(height);
         }
-        if(cliff!=null && site.escarpment())blend=Math.max(blend,cliff.blend());
+        if(cliff!=null && site.controlsSurface())blend=Math.max(blend,cliff.blend());
         return new Profile(height,keep*blend,keep*shore,cliff,ravine==null?null:ravine.gallery());
     }
 

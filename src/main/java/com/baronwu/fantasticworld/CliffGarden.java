@@ -38,7 +38,9 @@ final class CliffGarden {
     }
 
     private static boolean fillBasin(WorldGenLevel world,HangingValleys.Site s,int x0,int z0) {
-        if(Math.abs(s.across(x0+8,z0+8))>285
+        if(s.valley()) {
+            if(!byWater(s,x0,z0))return false;
+        } else if(Math.abs(s.across(x0+8,z0+8))>285
                 ||Math.abs(s.along(x0+8,z0+8)-190)>380)return false;
         var p=new BlockPos.MutableBlockPos();
         if(!s.lake() && !s.natural()) {
@@ -52,7 +54,7 @@ final class CliffGarden {
         boolean changed=false;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             var c=CliffProfile.at(s,x,z);
-            if(c!=null&&c.weight()>=.85&&c.shore()<1.09)
+            if(c!=null&&c.waterBasin())
                 changed|=lake(world,p,c,x,z);
         }
         return changed;
@@ -84,6 +86,7 @@ final class CliffGarden {
     static boolean place(WorldGenLevel world,Planet planet,int x0,int z0,DensityFunction climate) {
         var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
         if(s==null)return false;
+        if(s.valley())return valleyBanks(world,s,x0,z0);
         if(s.arched() && s.across(x0+8,z0+8)>470)
             return arch(world,planet.seed(),s,x0,z0);
         if(s.along(x0+8,z0+8)>551 || s.along(x0+8,z0+8)<-310
@@ -109,6 +112,26 @@ final class CliffGarden {
             if(wall>=-209&&wall<14) {
                 changed|=face(world,p,c,x,z,planet.seed());
             }
+        }
+        return changed;
+    }
+
+    // alpha.76 水位与上游植被阶段一致，检查范围外扩一个区块覆盖斜向岸线。
+    private static boolean byWater(HangingValleys.Site s,int x0,int z0) {
+        double u=s.along(x0+8,z0+8);
+        return u>280 && u<1004 && Math.abs(s.across(x0+8,z0+8))<304;
+    }
+
+    private static boolean valleyBanks(WorldGenLevel world,HangingValleys.Site s,int x0,int z0) {
+        if(!byWater(s,x0,z0))return false;
+        var p=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            var c=CliffProfile.at(s,x,z);
+            if(c==null || c.shore()>1.29)continue;
+            if(c.floor()>c.waterline())changed|=bank(world,p,c,x,z);
+            else if(c.waterBasin() && world.isEmptyBlock(p.set(x,c.waterline(),z)))
+                changed|=lake(world,p,c,x,z);
         }
         return changed;
     }
@@ -148,6 +171,8 @@ final class CliffGarden {
         double patch=c.site().noise(x/21.,z/21.,87)+.38*c.groove();
         var b=y<=c.waterline()+2? (patch<0?Blocks.ANDESITE:Blocks.TUFF):
                 patch<-.32?Blocks.COARSE_DIRT:patch>.14?Blocks.MOSS_BLOCK:Blocks.GRASS_BLOCK;
+        if(c.site().valley() && y<=c.waterline()+2)
+            b=patch<-.22 ? Blocks.ANDESITE : patch>.31 ? Blocks.SAND : Blocks.GRAVEL;
         boolean changed=world.setBlock(p,b.defaultBlockState(),2);
         if(b==Blocks.MOSS_BLOCK && Planet.point(x,z,c.site().seed())>.38 && world.isEmptyBlock(p.set(x,y+1,z))) {
             var fern=patch>.70 ? Blocks.FLOWERING_AZALEA : Blocks.FERN;

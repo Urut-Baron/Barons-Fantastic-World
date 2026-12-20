@@ -23,6 +23,8 @@ record MountainApron(double surface,double influence) {
     // 崖脚积湿沿谷口散开。高原背面和独立峡湾使用原有气候。
     static double damp(Site s,double u,double v) {
         if(u< -148 || u>1210 || Math.abs(v)>960)return 0;
+        if(s.valley())return fade(u,-148,227)*(1-fade(u,830,1210))
+                *(1-fade(Math.abs(v-MountainValley.axis(s,u)),107,480));
         double valley=v+64*s.noise(u/320,v/387,1201);
         return fade(u,-148,86)*(1-fade(u,438,1210))*(1-fade(Math.abs(valley),190,885));
     }
@@ -34,6 +36,7 @@ record MountainApron(double surface,double influence) {
 
     // 保留一条宽窄变化的林隙。观景处只在朝向平地的扇形范围内减少高树。
     static boolean open(Site s,double u,double v) {
+        if(s.valley())return MountainValley.clearing(s,u,v);
         if(Math.hypot(u-GROVE_U,v-GROVE_V)<6)return true;
         if(u<START-38 || u>END+62)return false;
         double offset=v-axis(s,u);

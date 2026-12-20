@@ -52,7 +52,7 @@ public final class PlateauBiome {
             if(h<80||planet.valleys().isEmpty())return original;
             int bx=QuartPos.toBlock(x),bz=QuartPos.toBlock(z);
             var site=HangingValleys.at(planet.valleys(),bx,bz);
-            if(site==null || Math.abs(site.across(bx,bz))>145 || Math.abs(site.along(bx,bz))>208)
+            if(site==null || site.valley() || Math.abs(site.across(bx,bz))>145 || Math.abs(site.along(bx,bz))>208)
                 return original;
             var c=CliffProfile.at(site,bx,bz);
             if(c==null||c.wall()>-18||c.wall()< -115||h<c.floor()-10||h>c.floor()+72

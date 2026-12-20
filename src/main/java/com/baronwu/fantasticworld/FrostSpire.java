@@ -20,6 +20,7 @@ record FrostSpire(long key, int tier, double u0, double v0, double height, doubl
     record Slice(int bottom,int top,double mid,double side,double half) {}
 
     static List<FrostSpire> plan(Site site,double cold) {
+        if(site.valley())return List.of();
         if(site.linked())return crystals(site,cold);
         var list=new ArrayList<FrostSpire>();
         for(int layer=0;layer<3;layer++) {

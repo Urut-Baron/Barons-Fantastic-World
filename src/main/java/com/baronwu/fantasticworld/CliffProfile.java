@@ -22,13 +22,17 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         var s=HangingValleys.at(planet.valleys(),x,z);
         if(s==null||(!s.lake()&&!s.natural()))return ground;
         var c=at(s,x,z);
-        return c!=null&&c.weight>=.85&&c.shore<1.09&&c.floor<=c.waterline()
+        return c!=null&&c.waterBasin()&&c.floor<=c.waterline()
                 ? Math.max(ground,c.waterline()) : ground;
+    }
+    boolean waterBasin() {
+        return shore<1.09 && (site.valley() ? blend()>=.999 : weight>=.85);
     }
     double wall() {return u-front;}
 
     static CliffProfile at(Site s,int x,int z) {
         double u=s.along(x,z), v=s.across(x,z);
+        if(s.valley())return MountainValley.profile(s,u,v);
         if(s.curved())return MountainApron.profile(s,u,v);
         double t=fade(u,0,s.length());
         // 支谷往外舒展，在接入旧谷前收回扰动，避免两条谷线错位。
@@ -122,6 +126,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
     }
 
     double top(double old) {
+        if(site.valley())return old+slope.influence()*(slope.surface()-old);
         if(slope!=null)return slope.top(this,old);
         // 向外最后十余格是悬崖。山背与两翼保留原山峰，岩唇下方才容许额外的空气段。
         double cap=lip+10*groove+(old-lip)*fade(-wall(),0,268);
@@ -142,6 +147,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
     }
 
     double density(int x,int y,int z,double top,double solid) {
+        if(site.valley())return solid;
         if(arch!=null && arch.ceiling()>arch.ground())return arch.carve(y,solid);
         if(gallery!=null)solid=gallery.density(x,y,z,top,solid);
         if(bridge>0 && y>floor && y<top) {

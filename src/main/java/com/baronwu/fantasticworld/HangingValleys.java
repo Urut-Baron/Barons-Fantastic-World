@@ -11,12 +11,13 @@ final class HangingValleys {
     private HangingValleys() {}
     record End(int x,int z,double depth,double rise) {}
     record Candidate(int x,int z,End end,double score) {}
-    record Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment,boolean arched,boolean curved,double transition) {
+    record Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment,boolean arched,boolean curved,double transition,boolean valley) {
         // 旧版没有针对崖肩的局部过渡。0 是存档兼容标记，不是滑条值。
         boolean natural(){return curved && transition>0;}
+        boolean controlsSurface(){return escarpment || valley;}
         boolean linked(){return arched || curved;}
         Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment) {
-            this(seed,x,z,dx,dz,length,bed,lake,escarpment,false,false,0);
+            this(seed,x,z,dx,dz,length,bed,lake,escarpment,false,false,0,false);
         }
         int x(double u,double v) {return x+(int)Math.round(u*dx-v*dz);}
         int z(double u,double v) {return z+(int)Math.round(u*dz+v*dx);}

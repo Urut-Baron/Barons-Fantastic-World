@@ -22,6 +22,7 @@ record CliffTrail(Site site,double center,double reach,double distance,double al
     }
 
     Shelf floating(double u,double v) {
+        if(site.valley())return null;
         double t=(v-center)/reach;
         if(Math.abs(t)>=1)return null;
         double offset=u-axis(v);
@@ -37,6 +38,7 @@ record CliffTrail(Site site,double center,double reach,double distance,double al
     }
 
     Shelf attached(CliffProfile c,int layer) {
+        if(site.valley())return null;
         double v=c.v(),wall=c.wall();
         if(wall> -8||wall< -149*c.overhang()||Math.abs(v)>316||c.weight()<.52)return null;
         // 分层但不等距。沿岩层断续生长，两端外缘逐渐缩回岩壁。
