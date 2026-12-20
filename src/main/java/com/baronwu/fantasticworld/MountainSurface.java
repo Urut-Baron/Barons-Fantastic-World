@@ -41,7 +41,7 @@ final class MountainSurface {
     private WeakReference<ColumnLift> source = new WeakReference<>(null);
     private AtlasSettings settings;
     private final long[] keys = new long[32*32];
-    record Profile(double height, double blend, double shore, CliffProfile cliff,Ravine.Gallery gallery,double low,double depth) {}
+    record Profile(double height, double blend, double shore, CliffProfile cliff,Ravine.Gallery gallery,double low,double depth,double spur) {}
     private final Profile[] profiles = new Profile[keys.length];
 
     Profile profile(ColumnLift column, AtlasSettings active, int x, int z, double raw) {
@@ -59,7 +59,7 @@ final class MountainSurface {
         return profiles[slot];
     }
 
-    private static final Profile UNCHANGED = new Profile(0, 0, 0,null,null,1,1);
+    private static final Profile UNCHANGED = new Profile(0, 0, 0,null,null,1,1,0);
 
     private Profile sample(ColumnLift column, AtlasSettings active, int x, int z, double raw) {
         Planet planet = active.planet();
@@ -84,6 +84,8 @@ final class MountainSurface {
         var ravine=valley.ravine();
         var site=HangingValleys.at(planet.valleys(),x,z);
         var cliff=site==null ? null : CliffProfile.at(site,x,z);
+        var spurs=site!=null && site.relief()!=null ? site.relief().spurs() : null;
+        double spur=spurs==null ? 0 : spurs.top(site,site.along(x,z),site.across(x,z));
         double bed=ravine==null ? valley.floor()*(1-fjord) : 0;
         // 先降到潮线，再交还低地。岸边只能削低，不能把海底填到谷底高度。
         double margin=bed>0 ? planet.earth().margin(x,z) : 0;
@@ -91,8 +93,8 @@ final class MountainSurface {
         double floorMix=bed*fade(margin,-.012,0);
         double low=TerrainScale.lowland(planet,x,z);
         double ocean=TerrainScale.ocean(planet,x,z);
-        if (blend==0 && coast==0 && floorMix==0 && ravine==null && (cliff==null||!site.controlsSurface()))
-            return low==1 && ocean==1 ? UNCHANGED : new Profile(0,0,0,null,null,low,ocean);
+        if (blend==0 && coast==0 && floorMix==0 && ravine==null && (cliff==null||!site.controlsSurface()) && spur<=SEAL)
+            return low==1 && ocean==1 ? UNCHANGED : new Profile(0,0,0,null,null,low,ocean,0);
         boolean alpine=active.geography().alpine();
         boolean detailed=alpine && active.geography().detailedSlopes();
         double gx=0, gz=0;
@@ -203,8 +205,10 @@ final class MountainSurface {
             if(cliff!=null)exposed*=1-cliff.blend();
             if(exposed>0)height-=exposed*MountainBeds.column(seed,x,z,true).erosion(height);
         }
+        // alpha.79 先求出完整的旧山面，再补两侧支脉。只抬升，峰顶和干岸无需再开槽。
         if(cliff!=null && site.controlsSurface())blend=Math.max(blend,cliff.blend());
-        return new Profile(height,keep*blend,keep*shore,cliff,ravine==null?null:ravine.gallery(),low,ocean);
+        if(blend>=1 && spur<=height)spur=0;
+        return new Profile(height,keep*blend,keep*shore,cliff,ravine==null?null:ravine.gallery(),low,ocean,spur);
     }
 
     static double density(double height, int y) {

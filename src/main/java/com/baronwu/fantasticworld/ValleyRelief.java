@@ -7,7 +7,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * alpha.78 在同一条高原山脊内下切宽底山谷。选址时只保留当地两个台面高程和出山坡起点。
  * u 沿谷下行，v 横穿山脊。地表、地球仪与岸边植被复用同一横断面。
  */
-record ValleyRelief(double back,double lip,double start) {
+record ValleyRelief(double back,double lip,double start,ValleySpurs spurs) {
     // 山口之前保留一段与高原等高的谷底，出山后与原冲积扇和干岸对接。
     static final int HEAD=-980, BREAK=-330, PLAIN=285;
 
@@ -16,7 +16,8 @@ record ValleyRelief(double back,double lip,double start) {
         // 中央匀坡占折算坡长的 85%。手动抬高台面时向上游借长度，不侵入低地水道。
         double start=Math.min(BREAK,PLAIN-(lip-TerrainScale.FOOT)/.78);
         if(start<BREAK)lip=level(s,zones,start);
-        return new ValleyRelief(back,lip,start);
+        var spurs=s.valleyScale().spurs()?ValleySpurs.plan(s,zones.options().mountain(),lip):null;
+        return new ValleyRelief(back,lip,start,spurs);
     }
 
     private static double level(Site s,ReliefZones zones,double u) {

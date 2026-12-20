@@ -92,10 +92,48 @@ public final class MountainValleyCheck {
         }
     }
 
+    // 验证生成的山面。即使规划点足够多，连成一道等高墙也不能算作多峰。
+    private static void spurs(Site s) {
+        var range=s.relief().spurs();
+        check(range!=null,"missing mountain spurs");
+        for(int u=-980;u<=952;u+=9) {
+            check(range.top(s,u,track(s,u))==0,"blocked trail");
+            if(u>=350)for(int d=-149;d<=102;d+=12)
+                check(range.top(s,u,axis(s,u)+d)==0,"blocked channel");
+        }
+        for(int sign:new int[]{-1,1}) {
+            // 河岸向外取样。峰顶需在两个相隔至少 300 格的区段隆起，中间留出可辨认的鞍部。
+            double high=0,dip=Double.POSITIVE_INFINITY;
+            int at=0;
+            boolean separated=false;
+            for(int u=280;u<=1290;u+=16) {
+                double v=axis(s,u),peak=0;
+                for(int d=200;d<950;d+=16)peak=Math.max(peak,range.top(s,u,v+d*sign));
+                if(u-at>=300 && high>260 && peak>185 && peak>dip+32 && high>dip+45)separated=true;
+                if(peak>high) {
+                    high=peak;
+                    at=u;
+                    dip=peak;
+                }
+                dip=Math.min(dip,peak);
+            }
+            check(separated,"merged foothill peaks on bank "+sign+" at "+s.x()+","+s.z());
+        }
+    }
+
     private static void options() {
         var p=new Properties();
         TerrainOptions.DEFAULT.write(p);
         check(TerrainOptions.read(p,true).valley().plateauFloor(),"reload new save");
+        check(TerrainOptions.read(p,true).valley().spurs(),"reload spurs");
+        p.remove("valleySpurs");
+        var previousWorld=TerrainOptions.read(p,true);
+        check(Planet.create(0,Geography.DEFAULT,previousWorld).valleys().getFirst().relief().spurs()==null,
+                "alpha.78 changed");
+        check(TerrainOptions.read(p,false).valley().spurs(),"new world with old global settings");
+        p.setProperty("valleySpurs","false");
+        check(TerrainOptions.read(p,false).equals(previousWorld),"spur rollback");
+        p.remove("valleySpurs");
         p.remove("plateauValleys");
         check(TerrainOptions.read(p,false).valley().plateauFloor(),"global default");
         var old=TerrainOptions.read(p,true);
@@ -145,7 +183,10 @@ public final class MountainValleyCheck {
                 check(!p.valleys().isEmpty() && p.zones().routes().isEmpty(),"missing mountain valley");
                 for(var s:p.valleys()) {
                     check(s.transition()==scale,"transition");
-                    if(s.relief()!=null)plateauRoute(s,p.zones());
+                    if(s.relief()!=null) {
+                        plateauRoute(s,p.zones());
+                        spurs(s);
+                    }
                     verify(s);count++;
                 }
             }

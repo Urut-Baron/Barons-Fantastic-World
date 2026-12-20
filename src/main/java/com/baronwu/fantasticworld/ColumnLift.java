@@ -70,6 +70,14 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift,
         }
         int y = p.blockY();
         var profile = columns.surface.profile(this, settings, p.blockX(), p.blockZ(), rise);
+        double density=terrain(p,rise,settings,profile,y);
+        // 在原密度求值之后取并集。直接提高混合权重会在原版低地和山脚之间切出直立台阶。
+        if(profile.spur()<=MountainSurface.SEAL || y<=MountainSurface.CAVE_TOP || y>profile.spur()+10)return density;
+        double solid=MountainSurface.density(profile.spur(),y);
+        return density+PeakHeight.fade(y,MountainSurface.CAVE_TOP,MountainSurface.SEAL)*Math.max(0,solid-density);
+    }
+
+    private double terrain(FunctionContext p,double rise,AtlasSettings settings,MountainSurface.Profile profile,int y) {
         double blend = profile.blend();
         if (blend == 0 && (profile.shore() == 0 || y <= MountainSurface.SEA)) return shifted(p,rise,profile.low(),profile.depth());
         double mountain;
