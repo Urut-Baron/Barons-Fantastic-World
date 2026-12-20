@@ -4,9 +4,15 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+alpha.81 的高原偏向大陆一侧，弯曲的雪脊沿高原靠内陆的一边展开，峰间保留高鞍。山的另一侧有三条独立的谷地，从当地台面高度逐步下降，越接近平原，沿途的山肩越低。主谷小径在河岸上绕过湖口瀑布。分水岭另一面有两条雪山支流汇入高原湖。
+
+新世界默认启用。在创建世界前将 `config/barons-fantastic-world.properties` 中的 `alpineDivides` 设为 `false` 可沿用 alpha.80。缺少该键的已有存档保留自己的地形规则。不要在已经探索过的存档中强行切换布局。
+
+### 以往版本的山形与回退
+
 alpha.80 让山谷两侧的高山向平原延伸。沿谷往外走，连续的山脊逐排变矮，脊间的鞍部仍高于谷底。用 `/bfw go grove` 到河岸后回望高原，可以看到近处的低山和远处的雪峰。
 
-新世界默认采用这套山列。在创建世界前，将 `config/barons-fantastic-world.properties` 中的 `valleyRanges` 设为 `false` 可沿用 alpha.79。既有世界缺少这个键时保留原来的山形。
+alpha.80 默认采用这套山列。在创建世界前，将 `config/barons-fantastic-world.properties` 中的 `valleyRanges` 设为 `false` 可沿用 alpha.79。既有世界缺少这个键时保留原来的山形。
 
 alpha.79 在高原谷头和山前两侧增加较小的山峰。支脉沿出山方向错开，低鞍连接相邻山峰，朝外伸出的山肋之间留有侧谷。可以用 `/bfw go grove` 从河岸往回看，再沿谷底往高原走。
 
@@ -26,19 +32,23 @@ alpha.74 让宽峰肩再退低一些，迎风山脊露岩，沟内积雪向林�
 
 alpha.73 收窄部分峰肩，让迎风处露出岩肋，背风沟里的雪延伸到更低的山坡。高原林团之间留出草地，林内有少量更高的云杉。旧存档沿用原规则。若要在新世界使用 alpha.72 的山形与林带，可在创建前将全局配置中的 `snowcapDetail` 设为 `false`，保留 `snowyRanges=true` 和 `curvedFoothills=true`。改全局配置不会改动已有区块。
 
-从山口到平原的纵向距离默认约 750 格，沿弯道步行稍远。低地有浅水河湾、砾石滩和小池塘，暖湿林地偶有丛林树。林间小径遇到浅溪时会尝试铺一小段木板。
+alpha.76 从山口到平原的纵向距离默认约 750 格，沿弯道步行稍远。低地有浅水河湾、砾石滩和小池塘，暖湿林地偶有丛林树。林间小径遇到浅溪时会尝试铺一小段木板。
 
-在当前世界输入 `/bfw locate` 查看距离最近的一组。使用地图传送时沿用原权限和落点检查。
+### 在当前世界找山谷
+
+在主世界输入 `/bfw locate` 查看最近的一组。下表按 alpha.81 新世界列出，传送沿用地图的权限和安全落点检查。具体位置取决于存档、地图大小和其他模组。没有足够内陆空间时可能找不到完整山组。
 
 | 命令 | 观察点 |
 | --- | --- |
-| `/bfw go valley` | 从干岸回望山谷和雪峰 |
-| `/bfw go slope` | 从山谷中段向下看平原 |
-| `/bfw go grove` | 从林间小径看谷口水湾 |
-| `/bfw go plateau` | 从高原林间空地仰望主峰。主峰距落点约 800 格，视距有限时可沿正前方靠近 |
+| `/bfw go plateau`、`/bfw go lake` | 从高原望向分水岭，或从湖边看两条支流 |
+| `/bfw go ridge` | 沿高鞍向邻峰看 |
+| `/bfw go valley` | 从主谷谷头沿融水方向下行 |
+| `/bfw go left`、`/bfw go right` | 面向平原的左、右两条侧谷 |
+| `/bfw go slope`、`/bfw go falls` | 从上坡看湖口，或从下游回望瀑布 |
+| `/bfw go grove`、`/bfw go plain` | 从低地林间、平原回望山谷和雪脊 |
 | `/bfw go ice` | 仅用于保留冰崖的历史布局 |
 
-远景验证可在允许命令的新世界里使用 `/gamemode spectator`、`/weather clear` 和 `/time set noon`。用 `/bfw go plateau` 到达草甸，朝初始方向接近山脚和山肩。使用远景模组时，先让沿途区块生成并完成远景缓存，再返回草甸。普通视距 8 个区块约为 128 格，无法直接看到八百格外的主峰。
+从谷头到低地，沿出山方向约 1770 至 3280 格，实际弯道更长。普通 16 区块视距约 256 格，适合分段看。要看平原至雪脊全景，需覆盖约 2300 至 4600 格的远景，并让沿途区块生成和完成远景缓存。雪、冰和流水的变化随位置生成。BFW 自行放置指定的河床、水面和落水，不依赖 Streams Reflowing，也不改它的配置。
 
 新版停用贯穿高原与平原的裂缝。独立冰冠地形仍由原设置控制。请新建默认世界体验雪山与针叶林。旧存档沿用各自的地形规则，alpha.70 的石拱仍可用 `/bfw go arch` 和 `/bfw go ridge` 定位。世界范围很小、没有足够内陆空间或关闭了相关地形时，可能没有完整的一组。
 
@@ -101,6 +111,7 @@ alpha.59 的默认新世界将高原台面抬高，山峰平滑趋近 Y1300，�
 | grasslandSize / mountainSize / riftSize | 1 | 0.25–4 | 草原斑块和起伏跨度、山脊宽度、独立冰冠裂谷范围 |
 | valleySpurs | true | true / false | 高原谷头和山前的多峰支脉，需要启用高原山谷 |
 | valleyRanges | true | true / false | 两岸山列向平原逐排降低。依赖 valleySpurs，关闭时沿用 alpha.79 支脉 |
+| alpineDivides | true | true / false | 弧形分水岭、三条长谷、雪山融水与高原湖。依赖 valleyRanges，关闭时沿用 alpha.80 |
 | plateauValleys | true | true / false | 在高原主脊内生成宽底山谷，需要已启用山谷布局 |
 | valleySize | 1 | 0.5–1.5 | 山谷两岸间距，保留出山距离和谷口水道 |
 | plateauHeight / mountainHeight / valleyHeight | 1 | 0.5–1.5 | 台面抬升、相对台面的峰高、相对谷底的谷肩高度 |
