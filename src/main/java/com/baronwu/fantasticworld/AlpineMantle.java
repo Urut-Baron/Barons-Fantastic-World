@@ -55,6 +55,16 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 shade*=Math.tanh(-z/3500.);
                 var soil=AlpineSoil.sample(y,slope,basin,shade,AlpineRidges.chute(planet.seed(),x,z),
                         zones.trail(x,z),warmth,wind,grain,rib,zones.snowy(),zones.snowcapDetail(),zones.alpineBands());
+                if(y>842 && zones.options().valley().divides()) {
+                    var site=HangingValleys.at(planet.valleys(),x,z);
+                    if(site!=null && site.divided()) {
+                        double exposure=site.divide().exposure(site,x,z);
+                        // 只在陡而凸的岩肋削薄雪盖，仍由原岩层函数决定露出的石材。
+                        double windward=exposure*fade(slope,.46,1.04)*fade(y,842,963);
+                        if(windward>.57+.24*basin+.16*grain)
+                            soil=new AlpineSoil(0,soil.temperature(),new SnowDrift(0,0,0,false));
+                    }
+                }
                 if(zones.naturalFoothills())soil=soil.weathered(y,slope,basin,grain,face);
                 if (flora!=null && soil.depth()>0 && soil.snow().depth()==0)
                     flora.candidate(x,y,z,soil.temperature(),slope,soil.depth(),heights,k,side);

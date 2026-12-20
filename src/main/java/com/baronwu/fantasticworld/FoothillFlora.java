@@ -25,6 +25,7 @@ final class FoothillFlora {
     enum Tree { SPRUCE, BIRCH, OAK, JUNGLE }
 
     static double coverage(Site s,double u,double v) {
+        if(s.divided())return s.divide().meadow(s,u,v);
         double begin=s.relief()!=null?ValleyRelief.HEAD-80:-550;
         if(u<begin || u>1280 || v< -960 || v>1060)return 0;
         if(s.valley()) {
@@ -53,9 +54,21 @@ final class FoothillFlora {
         return roll<conifers+(1-conifers)*(.29+.24*fade(wet,-.24,.51))?Tree.BIRCH:Tree.OAK;
     }
 
+    private static double localAxis(Site s,double u,double v) {
+        if(s.divided()) {
+            var r=s.divide();
+            return r.axis(s,u,r.arm(s,u/r.scale(),v/r.scale()));
+        }
+        return s.valley()?MountainValley.axis(s,u):MountainApron.axis(s,u);
+    }
+
+    private static double pathDistance(Site s,double u,double v) {
+        return s.divided()?s.divide().trailDistance(s,u,v):Math.abs(v-MountainValley.track(s,u));
+    }
+
     static boolean prepare(WorldGenLevel world,Site s,int x0,int z0) {
         double along=s.along(x0+8,z0+8),across=s.across(x0+8,z0+8);
-        if(along<(s.relief()!=null?ValleyRelief.HEAD-105:-575) || along>1305 || across< -985 || across>1090)return false;
+        if(!s.divided() && (along<(s.relief()!=null?ValleyRelief.HEAD-105:-575) || along>1305 || across< -985 || across>1090))return false;
         var p=new BlockPos.MutableBlockPos();
         boolean changed=false;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
@@ -72,9 +85,9 @@ final class FoothillFlora {
                 continue;
             }
             // 谷壁侵蚀沟的下端堆积碎石，沟间保留草坡。不给河岸、矿石或已覆雪的表面铺石。
-            if(s.relief()!=null && u> -535 && u<423 && y>155
+            if(!s.divided() && s.relief()!=null && u> -535 && u<423 && y>155
                     && (b.is(Blocks.GRASS_BLOCK) || b.is(Blocks.DIRT) || sediment(b))) {
-                double d=v-MountainValley.axis(s,u);
+                double d=v-localAxis(s,u,v);
                 double margin=Math.abs(d)-ValleyRelief.flat(s,u,v);
                 if(margin>0 && margin<177 && ValleyRelief.gully(s,u,d)*fade(margin,0,51)
                         *(1-fade(margin,112,177))+.29*patch>.81) {
@@ -86,7 +99,7 @@ final class FoothillFlora {
             if(!sediment(b))continue;
             boolean alluvial=y<=173 && MountainApron.damp(s,u,v)>.27+.18*patch;
             // 在山肩的平缓地带保留几片可扎根的土壤，石壁、悬挑和湖岸不覆土。
-            double offset=v-(s.valley()?MountainValley.axis(s,u):MountainApron.axis(s,u));
+            double offset=v-localAxis(s,u,v);
             boolean shoulder=s.valley()?Math.abs(offset)<74 : y<590 && v>408 && Math.abs(offset)<142 && patch>-.32;
             if(!alluvial && !shoulder)continue;
             var cliff=CliffProfile.at(s,x,z);
@@ -128,7 +141,7 @@ final class FoothillFlora {
             var ground=world.getBlockState(p.setY(y));
             // 主水道已避开小径。若其他模组的浅溪穿过小径，只在水面上补窄木板，
             // 留住水源和河床，不跨区块追踪河道，也不在深水和主河汊上搭桥。
-            if(s.valley() && opening && u>240 && Math.abs(v-MountainValley.track(s,u))<1.65
+            if(s.valley() && opening && u>240 && pathDistance(s,u,v)<1.65
                     && y>=MountainApron.LAKE && creek(ground)) {
                 var c=MountainValley.profile(s,u,v);
                 if(c!=null && c.shore()>1.12 && Math.abs(c.floor()-y-1)<=3
@@ -144,7 +157,7 @@ final class FoothillFlora {
             // alpha.76 沿干岸留下宽窄不一的土径。林隙其余部分仍恢复为草坡。
             if(s.valley() && opening && y<=626 && AlpineSurface.mountainMaterial(ground)
                     && !ground.is(Blocks.SNOW_BLOCK) && !ground.is(Blocks.PACKED_ICE) && !ground.is(Blocks.BLUE_ICE)) {
-                double edge=Math.abs(v-MountainValley.track(s,u));
+                double edge=pathDistance(s,u,v);
                 double patch=s.noise(u/7,v/8,7618)+.29*Planet.point(x,z,s.seed());
                 if(edge<1.65+patch && patch>-.79) {
                     var block=patch<-.38?Blocks.GRAVEL:patch>.49?Blocks.ANDESITE:Blocks.COARSE_DIRT;
@@ -179,7 +192,7 @@ final class FoothillFlora {
                         *(1-fade(slope,.60,1.18));
                 if(s.relief()!=null) {
                     // 谷心保留不规则的草地，坡脚迎湿的一侧间断成林；树种仍取本地温湿度。
-                    double d=v-MountainValley.axis(s,u);
+                    double d=v-localAxis(s,u,v);
                     double fringe=fade(Math.abs(d)+28*grove,16,109);
                     chance*=.18+fringe*(.77+.29*moisture*fade(d,-73,71));
                 }

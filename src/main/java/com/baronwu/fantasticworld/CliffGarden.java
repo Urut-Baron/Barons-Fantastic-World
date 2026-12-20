@@ -17,6 +17,7 @@ final class CliffGarden {
         var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
         if(s==null)return false;
         double u=s.along(x0+8,z0+8),v=s.across(x0+8,z0+8);
+        if(s.divided())return Meltwater.place(world,s,x0,z0,false) | FoothillFlora.prepare(world,s,x0,z0);
         if(s.curved()) {
             boolean changed=fillBasin(world,s,x0,z0);
             changed|=FoothillFlora.prepare(world,s,x0,z0);
@@ -86,6 +87,7 @@ final class CliffGarden {
     static boolean place(WorldGenLevel world,Planet planet,int x0,int z0,DensityFunction climate) {
         var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
         if(s==null)return false;
+        if(s.divided())return Meltwater.place(world,s,x0,z0,true);
         if(s.valley())return valleyBanks(world,s,x0,z0);
         if(s.arched() && s.across(x0+8,z0+8)>470)
             return arch(world,planet.seed(),s,x0,z0);
