@@ -20,7 +20,7 @@ record AtlasBiomes(Lookup lookup, boolean estimated, String path, BiomeManager m
         if (source instanceof MultiNoiseBiomeSource multi && ModList.get().isLoaded("terrablender")) {
             try {
                 var params = multi.parameters();
-                var regions=RegionsPreview.create(params, climate, registries, seed);
+                var regions=Regions.create(params, climate, registries, seed);
                 Lookup lookup=multi.stable(MultiNoiseBiomeSourceParameterLists.OVERWORLD)
                         ? (x,y,z)->PlateauBiome.choose(x,y,z,regions.sample(x,y,z)) : regions;
                 return new AtlasBiomes(lookup, biolith, "TB", seed);
@@ -35,14 +35,39 @@ record AtlasBiomes(Lookup lookup, boolean estimated, String path, BiomeManager m
                 ModList.get().isLoaded("terrablender") ? "普通" : "无TB", seed);
     }
 
-    private static final class RegionsPreview {
+    // alpha.77 区域模组独立使用四格坐标选区。只缩放其区域索引，气候仍在真实位置求值。
+    static Holder<Biome> scaledRegion(MultiNoiseBiomeSource source,Climate.Sampler sampler,int x,int y,int z) {
+        var settings=AtlasSettings.active;
+        if(!settings.enabled() || !settings.terrain().scaled() || settings.biomeSize()==1
+                || !ModList.get().isLoaded("terrablender"))return null;
+        return Regions.lookup(source.parameters(),sampler,x,y,z,settings.biomeSize());
+    }
+
+    // 在可选依赖存在时才加载涉及 TerraBlender 的类型。
+    private static final class Regions {
+        @SuppressWarnings("unchecked")
+        static Holder<Biome> lookup(Climate.ParameterList<Holder<Biome>> params,Climate.Sampler sampler,
+                                    int x,int y,int z,double scale) {
+            if(!((Object)params instanceof terrablender.worldgen.IExtendedParameterList<?> ext)
+                    || !ext.isInitialized())return null;
+            return sample((terrablender.worldgen.IExtendedParameterList<Holder<Biome>>)ext,sampler,x,y,z,scale);
+        }
+
+        static Holder<Biome> sample(terrablender.worldgen.IExtendedParameterList<Holder<Biome>> regions,
+                                    Climate.Sampler climate,int x,int y,int z,double scale) {
+            return regions.findValuePositional(climate.sample(x,y,z),
+                    (int)Math.floor(x/scale),y,(int)Math.floor(z/scale));
+        }
+
         @SuppressWarnings("unchecked")
         static Lookup create(Climate.ParameterList<Holder<Biome>> params, Climate.Sampler climate,
                              RegistryAccess registries, long seed) {
             var copy = new Climate.ParameterList<>(params.values());
             var regions = (terrablender.worldgen.IExtendedParameterList<Holder<Biome>>) (Object) copy;
             regions.initializeForTerraBlender(registries,terrablender.api.RegionType.OVERWORLD,seed);
-            return (x,y,z)->regions.findValuePositional(climate.sample(x,y,z),x,y,z);
+            var settings=AtlasSettings.active;
+            double scale=settings.enabled() && settings.terrain().scaled()?settings.biomeSize():1;
+            return (x,y,z)->sample(regions,climate,x,y,z,scale);
         }
     }
 

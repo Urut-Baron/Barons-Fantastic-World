@@ -85,7 +85,11 @@
       "input": "barons_fantastic_world:rift_weight",
       "min_inclusive": 0,
       "max_exclusive": 1e-05,
-      "when_in_range": "minecraft:overworld/erosion",
+      "when_in_range": {
+        "type": "barons_fantastic_world:atlas_field",
+        "channel": 7,
+        "base": "minecraft:overworld/erosion"
+      },
       "when_out_of_range": {
         "type": "minecraft:add",
         "argument1": {
@@ -99,7 +103,11 @@
               "argument2": "barons_fantastic_world:rift_weight"
             }
           },
-          "argument2": "minecraft:overworld/erosion"
+          "argument2": {
+            "type": "barons_fantastic_world:atlas_field",
+            "channel": 7,
+            "base": "minecraft:overworld/erosion"
+          }
         },
         "argument2": {
           "type": "minecraft:mul",
@@ -645,13 +653,17 @@
         "min_inclusive": 0,
         "max_exclusive": 1e-05,
         "when_in_range": {
-          "type": "minecraft:shifted_noise",
-          "noise": "minecraft:temperature",
-          "shift_x": "minecraft:shift_x",
-          "shift_y": 0.0,
-          "shift_z": "minecraft:shift_z",
-          "xz_scale": 0.25,
-          "y_scale": 0.0
+          "type": "barons_fantastic_world:atlas_field",
+          "channel": 7,
+          "base": {
+            "type": "minecraft:shifted_noise",
+            "noise": "minecraft:temperature",
+            "shift_x": "minecraft:shift_x",
+            "shift_y": 0.0,
+            "shift_z": "minecraft:shift_z",
+            "xz_scale": 0.25,
+            "y_scale": 0.0
+          }
         },
         "when_out_of_range": {
           "type": "minecraft:add",
@@ -667,13 +679,17 @@
               }
             },
             "argument2": {
-              "type": "minecraft:shifted_noise",
-              "noise": "minecraft:temperature",
-              "shift_x": "minecraft:shift_x",
-              "shift_y": 0.0,
-              "shift_z": "minecraft:shift_z",
-              "xz_scale": 0.25,
-              "y_scale": 0.0
+              "type": "barons_fantastic_world:atlas_field",
+              "channel": 7,
+              "base": {
+                "type": "minecraft:shifted_noise",
+                "noise": "minecraft:temperature",
+                "shift_x": "minecraft:shift_x",
+                "shift_y": 0.0,
+                "shift_z": "minecraft:shift_z",
+                "xz_scale": 0.25,
+                "y_scale": 0.0
+              }
             }
           },
           "argument2": {

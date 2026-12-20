@@ -26,8 +26,10 @@ abstract class PlateauBiomeMixin {
     // 先让区域模组完成选择，再判断返回的原版群系是否位于台面。
     @WrapMethod(method="getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;")
     private Holder<Biome> bfw$plateau(int x,int y,int z,Climate.Sampler sampler,Operation<Holder<Biome>> original) {
-        var biome=original.call(x,y,z,sampler);
-        return bfw$overworld ? PlateauBiome.choose(x,y,z,biome) : biome;
+        if(!bfw$overworld)return original.call(x,y,z,sampler);
+        var biome=PlateauBiome.region((MultiNoiseBiomeSource)(Object)this,sampler,x,y,z);
+        if(biome==null)biome=original.call(x,y,z,sampler);
+        return PlateauBiome.choose(x,y,z,biome);
     }
 
     @Inject(method="collectPossibleBiomes",at=@At("RETURN"),cancellable=true)

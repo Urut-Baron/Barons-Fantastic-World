@@ -44,11 +44,17 @@ public final class PlateauBiome {
         }
     }
 
+    public static Holder<Biome> region(MultiNoiseBiomeSource source,Climate.Sampler sampler,int x,int y,int z) {
+        return AtlasBiomes.scaledRegion(source,sampler,x,y,z);
+    }
+
     public static Holder<Biome> choose(int x,int y,int z,Holder<Biome> original) {
         int h=QuartPos.toBlock(y);
         Planet planet=AtlasSettings.active.planet();
         if (planet==null || planet.zones()==null || !planet.zones().plateauPeaks()) return original;
-        if(h<440) {
+        // 台面群系跟随高原。雪峰的温度仍由真实海拔决定。
+        double scale=planet.options().plateau().height();
+        if(h<116+324*scale) {
             if(h<80||planet.valleys().isEmpty())return original;
             int bx=QuartPos.toBlock(x),bz=QuartPos.toBlock(z);
             var site=HangingValleys.at(planet.valleys(),bx,bz);
@@ -62,13 +68,14 @@ public final class PlateauBiome {
             return lookup==null ? original : lookup.get(Biomes.LUSH_CAVES).<Holder<Biome>>map(b->b).orElse(original);
         }
         var belt=CACHE.get().at(planet,x,z);
-        if (belt==Belt.OUTSIDE || (h>760 && belt==Belt.TABLE)) return original;
+        double upper=760+470*(scale-1);
+        if (belt==Belt.OUTSIDE || (h>upper && belt==Belt.TABLE)) return original;
         if (original.getKey()==null || !original.getKey().location().getNamespace().equals("minecraft")
                 || original.is(Biomes.LUSH_CAVES) || original.is(Biomes.DRIPSTONE_CAVES)
                 || original.is(Biomes.DEEP_DARK)) return original;
         ResourceKey<Biome> target;
         // 山脚与台面共用雨带。山腰交给石峰，上段进入雪峰气候。
-        if (h<=760 || belt==Belt.SHOULDER && h<=884) target=KEY;
+        if (h<=upper || belt==Belt.SHOULDER && h<=upper+124) target=KEY;
         else target=h<840 ? Biomes.STONY_PEAKS : Biomes.JAGGED_PEAKS;
         var lookup=original.unwrapLookup();
         return lookup==null ? original : lookup.get(target).<Holder<Biome>>map(b->b).orElse(original);

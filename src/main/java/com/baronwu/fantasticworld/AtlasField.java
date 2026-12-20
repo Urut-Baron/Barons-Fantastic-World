@@ -8,7 +8,7 @@ import net.minecraft.world.level.levelgen.DensityFunctions;
 
 public record AtlasField(int channel, DensityFunction base, DensityFunction islands, DensityFunction regional) implements DensityFunction {
     public static final KeyDispatchDataCodec<AtlasField> CODEC = KeyDispatchDataCodec.of(
-        RecordCodecBuilder.mapCodec(i -> i.group(Codec.intRange(0,6).fieldOf("channel").forGetter(AtlasField::channel),
+        RecordCodecBuilder.mapCodec(i -> i.group(Codec.intRange(0,7).fieldOf("channel").forGetter(AtlasField::channel),
             DensityFunction.HOLDER_HELPER_CODEC.fieldOf("base").forGetter(AtlasField::base),
             DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("islands", DensityFunctions.zero()).forGetter(AtlasField::islands),
             DensityFunction.HOLDER_HELPER_CODEC.optionalFieldOf("regional", DensityFunctions.zero()).forGetter(AtlasField::regional)
@@ -59,8 +59,11 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
             return mountain*factor*peak;
         }
         if (!s.enabled()) return base.compute(p);
-        double scale = channel == 0 ? s.continentSize() : s.biomeSize();
-        var q = new SinglePointContext((int)Math.floor(p.blockX()/scale),p.blockY(),(int)Math.floor(p.blockZ()/scale));
+        // 7 只用于新版群系路由内部的噪声。外层裂谷权重、纬度和地形必须看真实坐标。
+        boolean scaled=s.terrain().scaled();
+        if(channel==7 && (!scaled || s.biomeSize()==1))return base.compute(p);
+        double scale = channel == 0 ? s.continentSize() : channel==1 && scaled ? 1 : s.biomeSize();
+        var q = channel==1 && scaled?p:new SinglePointContext((int)Math.floor(p.blockX()/scale),p.blockY(),(int)Math.floor(p.blockZ()/scale));
         if (channel == 0 && s.singleContinent()) {
             if (planet!=null) return planet.land(p.blockX(),p.blockZ(),
                     (x,z)->regional.compute(new SinglePointContext(x,0,z)),()->base.compute(q));
