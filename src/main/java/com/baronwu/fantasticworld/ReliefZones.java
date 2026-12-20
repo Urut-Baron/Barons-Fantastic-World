@@ -30,6 +30,7 @@ final class ReliefZones {
     boolean alpineBands() {return alpineBands;}
     boolean mountainValleys() {return mountainValleys;}
     boolean naturalFoothills() {return naturalFoothills;}
+    TerrainOptions options() {return options;}
     double apronTransition() {return naturalFoothills ? options.transition() : 0;}
     private final java.util.List<Ravine.Route> routes;
     java.util.List<Ravine.Route> routes() {return routes;}
@@ -148,7 +149,8 @@ final class ReliefZones {
     // 裂谷单独塑形，也要避开普通平原。优先选有足够空间容纳谷肩的冷海岸。
     IcecrownRift rift(IcecrownRift original,double scale) {
         // 谷肩最长半径约 1450 格，随世界收缩到两三个海岸网格以内。
-        double size=Math.min(scale*Math.pow(options.rift().size(),.4),pole/32000.);
+        double span=Math.pow(options.rift().size(),.4);
+        double size=options.scaled()?Math.min(scale,pole/32000.)*span:Math.min(scale*span,pole/32000.);
         int anchor=-1;
         double best=0;
         int radius=(int)Math.ceil(1450*size);
@@ -201,10 +203,10 @@ final class ReliefZones {
         var frontier=new PriorityQueue<Step>();
         frontier.add(new Step(center,0));costs[center]=0;
         var band=options.plateau();
-        // 默认覆盖约六分之一。权重只调面积，避免同一块大陆随机出现多个中心。
+        // 新版默认目标覆盖约八分之一。权重只调面积，避免同一块大陆随机出现多个中心。
         double variation=Planet.point(center%W,center/W,seed^0x664dL);
         double fraction=edge==null ? .155 : alpineChains ? .237+.014*variation : .303+.037*variation;
-        double share=Math.clamp(fraction*Math.pow(band.size(),.85)*Math.sqrt(band.weight()),.025,.52);
+        double share=Math.clamp(fraction*Math.pow(options.plateauScale(),.85)*Math.sqrt(band.weight()),.025,.52);
         int target=(int)Math.round(count*share);
         // 以每块大陆的台面半径为尺度。沿偏转的褶皱方向更易连成片，避开高阻力的岩带。
         double span=Math.sqrt(target/Math.PI);
@@ -392,7 +394,8 @@ final class ReliefZones {
         double lat=Math.abs((double)z)/pole;
         double ice=smooth((lat-.74)/.24);
         // 平原仅保留低缓起伏。冰盖与高原另算基底，避免高峰在低地透出。
-        double low=11+10*noise(x,z,95,121)+ice*110;
+        int plainBands=options.scaled()?(int)Math.round(95/options.grassland().size()):95;
+        double low=11+10*noise(x,z,plainBands,121)+ice*110;
         // 低地原始地面常在 Y=65–120，台面中心目标约为 Y=350–430。
         double table;
         if(edge!=null) {

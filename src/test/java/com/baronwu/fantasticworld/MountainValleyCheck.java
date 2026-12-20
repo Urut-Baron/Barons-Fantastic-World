@@ -74,7 +74,10 @@ public final class MountainValleyCheck {
                 var settings=new Properties();
                 double scale=switch(world%4){case 0->.5;case 1->4;default->1.5;};
                 settings.setProperty("plateauTransition",Double.toString(scale));
-                var p=Planet.create(random.nextLong(),geo,TerrainOptions.read(settings,false));
+                settings.setProperty("plateauSize","0.6");
+                // 各半数检查旧档坡长和新版的中性倍率。
+                var options=world%4<2?TerrainOptions.read(settings,true):TerrainOptions.DEFAULT;
+                var p=Planet.create(random.nextLong(),geo,options);
                 check(!p.valleys().isEmpty() && p.zones().routes().isEmpty(),"missing mountain valley");
                 for(var s:p.valleys()) {
                     check(s.transition()==scale,"transition");

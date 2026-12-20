@@ -111,7 +111,7 @@ final class EarthLayout {
         return Math.max(f,.33-4*Math.sqrt(x*x+z*z));
     }
 
-    private double extras(double x,double z) {
+    private double cap(double x,double z) {
         // 海洋占比很高时，陆核的最高点可能偏离原点。将出生地保护区也纳入面积校准。
         double origin=-1;
         if(Math.abs(x)<.17 && Math.abs(z)<.17)
@@ -131,9 +131,32 @@ final class EarthLayout {
             }
             cap=Math.max(margin,latitude-.94);
         }
+        return cap;
+    }
+
+    private double belt(double x,double z) {
+        return Math.abs(noise(x,z,chainBands,41)+.26*noise(x,z,chainBands*3,42));
+    }
+
+    // 用生成群岛时的同一条带状场区分岛链与散岛。沿陆桥平滑接回大陆。
+    double reliefScale(int bx,int bz,TerrainOptions.Land land) {
+        if(geo.islands()==0 || (land.island()==land.continent() && land.chain()==land.continent()))
+            return land.continent();
+        double x=Math.floorMod((long)bx+2L*geo.pole(),4L*geo.pole())/(double)geo.pole()-2;
+        double z=(double)bz/geo.pole();
+        double main=Math.max(mainland(x,z)-shore,cap(x,z));
+        double island=1-PeakHeight.fade(main,-.018,.014);
+        if(island==0)return land.continent();
+        double chain=geo.chains()==0?0:1-PeakHeight.fade(chainCut+1.9*belt(x,z),.96,1.07);
+        double scale=land.island()+chain*(land.chain()-land.island());
+        return land.continent()+island*(scale-land.continent());
+    }
+
+    private double extras(double x,double z) {
+        double cap=cap(x,z);
         if(geo.islands()==0 || Math.abs(z)>.94) return cap;
         // 岛弧沿宽尺度场的等值线排列，散岛使用更高的露出阈值。
-        double belt=Math.abs(noise(x,z,chainBands,41)+.26*noise(x,z,chainBands*3,42));
+        double belt=belt(x,z);
         double cut=Math.min(islandCut,chainCut+1.9*belt+islandCut-1.015);
         double peaks=.82*noise(x,z,islandBands,43)+.28*noise(x,z,islandBands*2,44)
                 +.14*noise(x,z,islandBands*5,45);

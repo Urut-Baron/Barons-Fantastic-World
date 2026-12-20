@@ -31,8 +31,11 @@ public record RegionalRift(DensityFunction layout, DensityFunction detail, Densi
             if (weight || influence == 0) return influence;
             double h=icecrown.height(blockX,blockZ,meander.compute(point),detail.compute(point),spur.compute(point));
             var settings=AtlasSettings.active;
-            if(settings.planet()==null||!settings.geography().hangingValleys())return h;
-            return CanyonRock.sculpt(settings.planet().seed(),blockX,blockZ,h,smooth(.1,.76,influence));
+            if(settings.planet()==null)return h;
+            if(settings.geography().hangingValleys())
+                h=CanyonRock.sculpt(settings.planet().seed(),blockX,blockZ,h,smooth(.1,.76,influence));
+            // 固定裂谷河床 Y61，只放大两岸的相对高差。
+            return h+Math.max(0,h-61)*(settings.terrain().rift().height()-1);
         }
         double x = blockX, z = blockZ;
         boolean regional = AtlasSettings.active.enabled() && AtlasSettings.active.regionalContinents();

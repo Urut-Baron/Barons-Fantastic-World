@@ -87,7 +87,10 @@ public final class PlateauEdgeCheck {
 
     // alpha.69 新默认：极距 32000、高原 0.6×、过渡 1.5×。面积收缩，坡面外延且同高差更缓。
     private static void alpha69(SplittableRandom rng) {
-        var current=TerrainOptions.DEFAULT;
+        var props=new java.util.Properties();
+        props.setProperty("plateauSize","0.6");
+        props.setProperty("plateauTransition","1.5");
+        var current=TerrainOptions.read(props,true);
         var steep=new TerrainOptions(current.plateau(),current.grassland(),current.mountain(),current.ocean(),current.rift(),1);
         int plates=0,extended=0,profiles=0,worlds=0,widths=0;
         long cells=0,table=0,widthFast=0,widthSlow=0;

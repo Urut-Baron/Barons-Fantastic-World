@@ -30,7 +30,8 @@ final class StoneArch {
             for(int turn=-2;turn<=2;turn++) {
                 double angle=normal+.38*turn;
                 var site=new Site(key,x,z,Math.cos(angle),Math.sin(angle),1380,207+19*Planet.point(5,7,key),
-                        Planet.point(3,7,key)>.36,!zones.mountainValleys(),!curved,curved,zones.apronTransition(),zones.mountainValleys());
+                        Planet.point(3,7,key)>.36,!zones.mountainValleys(),!curved,curved,zones.apronTransition(),zones.mountainValleys(),
+                        zones.options().valley(),zones.options().plateau().height());
                 // 台面必须有实际纵深。前方只要求地势向外降低，不再用坡长决定能否放置断崖。
                 double back=edge.inside(site.x(-950,0),site.z(-950,0));
                 double plain=edge.inside(site.x(1330,0),site.z(1330,0));

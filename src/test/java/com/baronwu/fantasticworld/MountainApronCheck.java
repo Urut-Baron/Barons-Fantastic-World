@@ -125,11 +125,11 @@ public final class MountainApronCheck {
         var dry=new AlpineSoil(0,.25,new SnowDrift(-1,0,0,false));
         check(dry.weathered(580,.78,0,0,1).depth()>=3,"foothill soil");
         check(dry.weathered(580,3,0,0,6).depth()==0 && dry.weathered(910,.7,0,0,1).depth()==0,"bare wall");
-        // 读取玩家可选的过渡档位，并比较同一处崖肩的实际落差。
+        // 读取旧世界保存的过渡档位，并比较同一处崖肩的实际落差。
         double last=Double.POSITIVE_INFINITY;
         for(double scale:new double[]{.5,1.5,4}) {
             var settings=new Properties();
-            TerrainOptions.DEFAULT.write(settings);
+            settings.setProperty("plateauSize","0.6");
             settings.setProperty("plateauTransition",Double.toString(scale));
             var options=TerrainOptions.read(settings,true);
             var planet=Planet.create(0,previous(16000),options);

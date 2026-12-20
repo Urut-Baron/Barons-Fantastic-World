@@ -12,7 +12,7 @@ final class MountainValley {
     private MountainValley() {}
     static final int START=-465, VIEW=-132, MOUTH=312, POOL=565;
 
-    // 过渡倍率保留可调空间。限制最短坡长，避免最陡档变回垂壁。
+    // 旧世界沿用保存的坡长。新世界只调谷宽与谷肩，出山距离不受影响。
     static double end(Site s) {
         return START+750*Math.pow(s.transition()/1.5,.105);
     }
@@ -75,7 +75,8 @@ final class MountainValley {
         double broad=s.noise(u/186,v/156,7613),fine=s.noise(u/40,v/38,7614);
         double grain=s.noise(u/12,v/10,7615);
         double fan=fade(u,-72,460);
-        double base=586-470*descent((u-START)/(end(s)-START));
+        double base=TerrainScale.FOOT+(TerrainScale.TABLE-TerrainScale.FOOT)*s.tableHeight()
+                *(1-descent((u-START)/(end(s)-START)));
         double floor=base+4*s.noise(u/110,1,7616)+.9*s.noise(u/38,3,7617);
         // 冲积扇上的天然堤比水位略高，谷口外的林地仍允许低洼积水。
         double levee=fade(u,183,358)*(1-fade(u,910,1060))*(1-fade(side,91,168));
@@ -83,7 +84,9 @@ final class MountainValley {
         double flat=24+12*fade(u,-398,40)+130*fan+10*broad;
         double out=fade(side,14,85);
         double ribs=side+out*(34*broad+12*fine+3*grain);
-        double slope=fade(ribs,flat,flat+(d>0?239:303)+35*broad);
+        // 谷宽围绕干岸外缘变化，末端完全交还给水道和冲积扇。
+        double width=1+(s.valleyScale().width()-1)*(1-fan);
+        double slope=fade(ribs,14+(flat-14)*width,14+(flat-14+(d>0?239:303)+35*broad)*width);
         double fadeOut=1-fade(u+68*broad,d>0?105:224,d>0?654:804);
         double height=(d>0?157:228)+56*broad+18*fine+5*grain;
         double ridge=height*slope*fadeOut*(1-fade(side,399,864));
@@ -95,7 +98,7 @@ final class MountainValley {
             double notch=Math.abs(s.noise(u/123,(v+.42*u)/61,7624));
             ridge+=envelope*(176+66*broad+32*fine-59*notch);
         }
-        double surface=floor+ridge+out*(5*broad+2.6*fine+.75*grain);
+        double surface=floor+ridge*s.valleyScale().height()+out*(5*broad+2.6*fine+.75*grain);
         surface+=levee*Math.max(0,LAKE+7-surface);
         // 谷口的浅水先收在比水面高六格的滩地内，滩外才接回起伏的草地。
         double bank=shore(s,u,d,fine,grain);

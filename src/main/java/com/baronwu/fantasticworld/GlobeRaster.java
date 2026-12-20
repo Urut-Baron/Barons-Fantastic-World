@@ -28,7 +28,11 @@ final class GlobeRaster {
         int height(int x,int z) {
             var at=new DensityFunction.SinglePointContext(x,0,z);
             double c=coast.compute(at);
-            if(c<-.19)return sea-1-(int)((-.19-c)*74);
+            if(c<-.19) {
+                double ocean=tall?TerrainScale.ocean(settings.planet(),x,z):1;
+                double d=(-.19-c)*74;
+                return sea-1-(int)(d*ocean/(1+(ocean-1)*d/127));
+            }
             double base=sea+24*(c+.19);
             double h=base+lift.compute(at);
             if(tall) {
@@ -41,6 +45,7 @@ final class GlobeRaster {
                             *(1-PeakHeight.fade(zone.range(),0,.28))*PeakHeight.fade(h,94,200);
                 }
                 h=settings.geography().alpine()?PeakHeight.balanced(h,table):PeakHeight.shape(h);
+                h=TerrainScale.surface(settings.terrain(),h,table,TerrainScale.lowland(settings.planet(),x,z));
                 if(zones!=null && zones.asymmetric()) {
                     var valley=Ravine.at(zones.routes(),x,z);
                     if(valley!=null)h-=valley.cut()*Math.max(0,h-valley.bed());

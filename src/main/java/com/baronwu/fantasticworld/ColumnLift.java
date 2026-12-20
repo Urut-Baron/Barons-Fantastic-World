@@ -66,12 +66,12 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift,
         AtlasSettings settings = AtlasSettings.active;
         if (mountainDepth.isEmpty() || !settings.geography().smoothMountains()
                 || settings.planet() == null) {
-            return shifted(p, rise);
+            return shifted(p, rise,1,1);
         }
         int y = p.blockY();
         var profile = columns.surface.profile(this, settings, p.blockX(), p.blockZ(), rise);
         double blend = profile.blend();
-        if (blend == 0 && (profile.shore() == 0 || y <= MountainSurface.SEA)) return shifted(p, rise);
+        if (blend == 0 && (profile.shore() == 0 || y <= MountainSurface.SEA)) return shifted(p,rise,profile.low(),profile.depth());
         double mountain;
         if (y <= MountainSurface.CAVE_TOP) {
             mountain = argument.compute(p);
@@ -88,14 +88,14 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift,
             }
         }
         if (blend >= 1) return mountain;
-        double low = shifted(p, rise);
+        double low = shifted(p,rise,profile.low(),profile.depth());
         // 潮线以上允许削掉坡脚的直坎，零抬升列始终不能填海。
         if (y > MountainSurface.SEA && mountain < low) blend = Math.max(blend, profile.shore());
         return low + blend * (mountain - low);
     }
 
-    private double shifted(FunctionContext p, double rise) {
-        int sampleY = sourceY(p.blockY()) - (int)Math.round(rise);
+    private double shifted(FunctionContext p,double rise,double low,double depth) {
+        int sampleY = sourceY(TerrainScale.sourceY(p.blockY(),low,depth)) - (int)Math.round(rise);
         if (sampleY == p.blockY()) return argument.compute(p);
         return argument.compute(new SinglePointContext(p.blockX(), sampleY, p.blockZ()));
     }

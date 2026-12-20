@@ -41,7 +41,7 @@ final class MountainSurface {
     private WeakReference<ColumnLift> source = new WeakReference<>(null);
     private AtlasSettings settings;
     private final long[] keys = new long[32*32];
-    record Profile(double height, double blend, double shore, CliffProfile cliff,Ravine.Gallery gallery) {}
+    record Profile(double height, double blend, double shore, CliffProfile cliff,Ravine.Gallery gallery,double low,double depth) {}
     private final Profile[] profiles = new Profile[keys.length];
 
     Profile profile(ColumnLift column, AtlasSettings active, int x, int z, double raw) {
@@ -59,7 +59,7 @@ final class MountainSurface {
         return profiles[slot];
     }
 
-    private static final Profile UNCHANGED = new Profile(0, 0, 0,null,null);
+    private static final Profile UNCHANGED = new Profile(0, 0, 0,null,null,1,1);
 
     private Profile sample(ColumnLift column, AtlasSettings active, int x, int z, double raw) {
         Planet planet = active.planet();
@@ -89,7 +89,10 @@ final class MountainSurface {
         double margin=bed>0 ? planet.earth().margin(x,z) : 0;
         double coastFade=fade(margin,.006,.028);
         double floorMix=bed*fade(margin,-.012,0);
-        if (blend==0 && coast==0 && floorMix==0 && ravine==null && (cliff==null||!site.controlsSurface())) return UNCHANGED;
+        double low=TerrainScale.lowland(planet,x,z);
+        double ocean=TerrainScale.ocean(planet,x,z);
+        if (blend==0 && coast==0 && floorMix==0 && ravine==null && (cliff==null||!site.controlsSurface()))
+            return low==1 && ocean==1 ? UNCHANGED : new Profile(0,0,0,null,null,low,ocean);
         boolean alpine=active.geography().alpine();
         boolean detailed=alpine && active.geography().detailedSlopes();
         double gx=0, gz=0;
@@ -191,6 +194,8 @@ final class MountainSurface {
             double wall=fade(valley.weight(),.035,.24)*(1-fade(floorMix,.02,.45))*(1-fjord);
             height=CanyonRock.sculpt(seed,x,z,height,steep*wall);
         }
+        // 先缩放主体，再与自带独立谷肩、固定水位的河谷混合。
+        height=TerrainScale.surface(active.terrain(),height,plateau,low);
         if(cliff!=null)height=cliff.top(height);
         // alpha.75 沿层理削蚀山腰，峰顶、雪原、平地和冰锥岩檐不参与。
         if(broad && zones.naturalFoothills() && height>635 && height<1150 && profile.range()>.06 && fjord<.1) {
@@ -199,7 +204,7 @@ final class MountainSurface {
             if(exposed>0)height-=exposed*MountainBeds.column(seed,x,z,true).erosion(height);
         }
         if(cliff!=null && site.controlsSurface())blend=Math.max(blend,cliff.blend());
-        return new Profile(height,keep*blend,keep*shore,cliff,ravine==null?null:ravine.gallery());
+        return new Profile(height,keep*blend,keep*shore,cliff,ravine==null?null:ravine.gallery(),low,ocean);
     }
 
     static double density(double height, int y) {
