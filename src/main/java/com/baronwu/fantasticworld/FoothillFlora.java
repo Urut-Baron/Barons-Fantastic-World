@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.worldgen.features.TreeFeatures;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,6 +26,10 @@ final class FoothillFlora {
 
     static double coverage(Site s,double u,double v) {
         if(u< -550 || u>1280 || v< -960 || v>1060)return 0;
+        if(s.valley()) {
+            double offset=Math.abs(v-MountainValley.axis(s,u));
+            return fade(u,-550,-429)*(1-fade(u,970,1250))*(1-fade(offset,226,557));
+        }
         double foot=MountainApron.damp(s,u,v);
         double slope=fade(u,-550,-387)*(1-fade(u,1040,1280))
                 *fade(v,234,459)*(1-fade(v,826,1060));
@@ -68,10 +73,10 @@ final class FoothillFlora {
             if(!sediment(b))continue;
             boolean alluvial=y<=173 && MountainApron.damp(s,u,v)>.27+.18*patch;
             // 在山肩的平缓地带保留几片可扎根的土壤，石壁、悬挑和湖岸不覆土。
-            double offset=v-MountainApron.axis(s,u);
-            boolean shoulder=y<590 && v>408 && Math.abs(offset)<142 && patch>-.32;
+            double offset=v-(s.valley()?MountainValley.axis(s,u):MountainApron.axis(s,u));
+            boolean shoulder=s.valley()?Math.abs(offset)<74 : y<590 && v>408 && Math.abs(offset)<142 && patch>-.32;
             if(!alluvial && !shoulder)continue;
-            var cliff=MountainApron.profile(s,u,v);
+            var cliff=CliffProfile.at(s,x,z);
             if(cliff==null || (cliff.wall()<14 && !shoulder) || cliff.shore()<1.17 || cliff.blend()<.95
                     || Math.abs(cliff.top(y)-y)>4)continue;
             changed|=world.setBlock(p,Blocks.GRASS_BLOCK.defaultBlockState(),2);
@@ -81,6 +86,12 @@ final class FoothillFlora {
             }
         }
         return changed;
+    }
+
+    // 水草所在的格仍是河水。区分可跨越的浅水和含水的实心结构。
+    private static boolean creek(BlockState b) {
+        return b.getFluidState().is(FluidTags.WATER) && !b.isSolid()
+                && (b.is(Blocks.WATER) || b.is(Blocks.SEAGRASS) || b.is(Blocks.TALL_SEAGRASS));
     }
 
     private static boolean sediment(BlockState b) {
@@ -102,6 +113,32 @@ final class FoothillFlora {
             int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
             if(y<87 || y>692 || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
             var ground=world.getBlockState(p.setY(y));
+            // 主水道已避开小径。若其他模组的浅溪穿过小径，只在水面上补窄木板，
+            // 留住水源和河床，不跨区块追踪河道，也不在深水和主河汊上搭桥。
+            if(s.valley() && opening && u>240 && Math.abs(v-MountainValley.track(s,u))<1.65
+                    && y>=MountainApron.LAKE && creek(ground)) {
+                var c=MountainValley.profile(s,u,v);
+                if(c!=null && c.shore()>1.12 && Math.abs(c.floor()-y-1)<=3
+                        && world.isEmptyBlock(p.setY(y+2)) && world.isEmptyBlock(p.setY(y+3))) {
+                    int depth=1;
+                    while(depth<=3 && creek(world.getBlockState(p.setY(y-depth))))depth++;
+                    if(depth<=3 && world.getBlockState(p).isSolid()) {
+                        changed|=world.setBlock(p.setY(y+1),Blocks.SPRUCE_PLANKS.defaultBlockState(),2);
+                    }
+                }
+                continue;
+            }
+            // alpha.76 沿干岸留下宽窄不一的土径。林隙其余部分仍恢复为草坡。
+            if(s.valley() && opening && y<=626 && AlpineSurface.mountainMaterial(ground)
+                    && !ground.is(Blocks.SNOW_BLOCK) && !ground.is(Blocks.PACKED_ICE) && !ground.is(Blocks.BLUE_ICE)) {
+                double edge=Math.abs(v-MountainValley.track(s,u));
+                double patch=s.noise(u/7,v/8,7618)+.29*Planet.point(x,z,s.seed());
+                if(edge<1.65+patch && patch>-.79) {
+                    var block=patch<-.38?Blocks.GRAVEL:patch>.49?Blocks.ANDESITE:Blocks.COARSE_DIRT;
+                    changed|=world.setBlock(p,block.defaultBlockState(),2);
+                    continue;
+                }
+            }
             // 树木放置完毕后，林隙重新长草，只零散露出碎石，避免做成一条铺装路。
             if(opening && y<=633 && (ground.is(Blocks.GRAVEL) || ground.is(Blocks.TUFF) || ground.is(Blocks.ANDESITE))
                     && world.getBlockState(p.setY(y-1)).is(BlockTags.DIRT)

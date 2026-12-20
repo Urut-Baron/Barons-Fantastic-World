@@ -4,24 +4,25 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
-默认主世界可在 Y=-64～1599 建造。alpha.75 的弧形下山坡向冰崖侧弯折，主崖仍有冰锥和悬挑。山脚和下部坡面长出混交疏林，崖脚低地增加浅塘。往上能看到风化岩层和积雪，山前保留观景草地。
+默认主世界可在 Y=-64～1599 建造。alpha.76 用山谷连接高山与平原。翻过主峰旁的鞍部，沿弯曲的草坡和土径下行，两侧的山脊逐渐降低，在平原前展开成宽阔的谷口。新布局停用原冰锥断崖及其浮空岩道。
 
-新世界默认启用。创建前在 `config/barons-fantastic-world.properties` 中设置 `naturalFoothills=false`、保留 `alpineBands=true` 可沿用 alpha.74 的地形与植被。旧存档缺少该键时沿用原规则。高原大小滑条可调回默认的 0.60 倍，过渡倍率也作用于弧坡与冰崖的交界。
+新世界默认启用山谷。若要沿用 alpha.75，可在创建前将 `config/barons-fantastic-world.properties` 中的 `mountainValleys` 设为 `false`，保留 `naturalFoothills=true`。旧存档缺少山谷开关时继续使用原有规则。
 
 alpha.74 让宽峰肩再退低一些，迎风山脊露岩，沟内积雪向林线延伸。山前的云杉林更密，观景草甸仍留空。已创建的世界沿用保存的布局。想在新世界沿用 alpha.73，可在创建前把 `config/barons-fantastic-world.properties` 中的 `alpineBands` 设为 `false`，保留 `snowcapDetail=true`。不要中途切换存档里的地形规则。
 
 alpha.73 收窄部分峰肩，让迎风处露出岩肋，背风沟里的雪延伸到更低的山坡。高原林团之间留出草地，林内有少量更高的云杉。旧存档沿用原规则。若要在新世界使用 alpha.72 的山形与林带，可在创建前将全局配置中的 `snowcapDetail` 设为 `false`，保留 `snowyRanges=true` 和 `curvedFoothills=true`。改全局配置不会改动已有区块。
 
-内陆高山沿高原前缘展开。翻过山肩，一侧是可以步行下山的实心弧坡，另一侧保留冰锥断崖。中途从林间空地能望向崖脚。坡下逐渐暖湿，崖脚平原有更浓密的林冠，足够温暖时可以长出丛林树。
+从山口到平原的纵向距离默认约 750 格，沿弯道步行稍远。低地有浅水河湾、砾石滩和小池塘，暖湿林地偶有丛林树。林间小径遇到浅溪时会尝试铺一小段木板。
 
 在当前世界输入 `/bfw locate` 查看距离最近的一组。使用地图传送时沿用原权限和落点检查。
 
 | 命令 | 观察点 |
 | --- | --- |
-| `/bfw go slope` | 从弧坡中段的林隙俯瞰崖下平原 |
-| `/bfw go grove` | 从崖脚林地回望冰锥 |
+| `/bfw go valley` | 从干岸回望山谷和雪峰 |
+| `/bfw go slope` | 从山谷中段向下看平原 |
+| `/bfw go grove` | 从林间小径看谷口水湾 |
 | `/bfw go plateau` | 从高原林间空地仰望主峰。主峰距落点约 800 格，视距有限时可沿正前方靠近 |
-| `/bfw go ice` | 在悬空岩台上看冰锥 |
+| `/bfw go ice` | 仅用于保留冰崖的历史布局 |
 
 远景验证可在允许命令的新世界里使用 `/gamemode spectator`、`/weather clear` 和 `/time set noon`。用 `/bfw go plateau` 到达草甸，朝初始方向接近山脚和山肩。使用远景模组时，先让沿途区块生成并完成远景缓存，再返回草甸。普通视距 8 个区块约为 128 格，无法直接看到八百格外的主峰。
 

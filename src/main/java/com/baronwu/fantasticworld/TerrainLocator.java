@@ -22,7 +22,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"ice","slope","grove","arch","ridge","plateau","ravine","outlet"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","plateau","ravine","outlet"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -56,9 +56,16 @@ final class TerrainLocator {
             source.sendFailure(Component.literal("该存档没有启用 BFW 高原山系，请检查存档的 serverconfig 配置。"));return 0;
         }
         if(!active(level)) {
-            source.sendFailure(Component.literal("当前主世界未使用 BFW 悬崖密度函数。请检查世界类型及覆盖主世界噪声设置的模组或数据包。"));return 0;
+            source.sendFailure(Component.literal("当前主世界未使用 BFW 山地密度函数。请检查世界类型及覆盖主世界噪声设置的模组或数据包。"));return 0;
         }
-        if(name.isEmpty() && planet.zones().curved())
+        boolean valleys=planet.zones().mountainValleys();
+        if(valleys && name.equals("ice")) {
+            source.sendFailure(Component.literal("当前世界使用山谷布局，请用 /bfw go valley 前往谷口。"));
+            return 0;
+        }
+        if(name.isEmpty() && valleys)
+            say(source,"BFW · 当前世界　山谷共 "+planet.valleys().size()+" 组，以下为最近一组。");
+        else if(name.isEmpty() && planet.zones().curved())
             say(source,"BFW · 当前世界　弧坡和冰崖共 "+planet.valleys().size()+" 组，以下为最近一组。");
         else if(name.isEmpty() && planet.zones().linked())
             say(source,"BFW · 当前世界　高原、冰崖和石拱共 "+planet.valleys().size()+" 组，以下为最近一组。");
@@ -66,9 +73,22 @@ final class TerrainLocator {
                 +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
-        Target ice=null,foot=null,shoulder=null,table=null;
+        Target ice=null,valley=null,foot=null,shoulder=null,table=null;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
+            if(site.valley()) {
+                // 直接按谷底距离选址，不能再依赖冰锥、浮空岩道和低温筛选。
+                var mouth=valleyPoint(site,"valley",MountainValley.MOUTH,MountainValley.VIEW,"谷口干岸，回望山口");
+                var slope=valleyPoint(site,"slope",MountainValley.VIEW,MountainValley.MOUTH,"沿山谷俯瞰平原");
+                var grove=valleyPoint(site,"grove",MountainValley.POOL,MountainValley.POOL-85,"浅水旁的林间小径");
+                var plateau=target(site,"plateau",-1060,0,-230,0,"从高原望向主峰");
+                double distance=Math.hypot(mouth.x-pos.x,mouth.z-pos.z);
+                if(distance>=nearest || !inside(level,wrap,mouth.x,mouth.z)
+                        || !inside(level,wrap,slope.x,slope.z) || !inside(level,wrap,grove.x,grove.z)
+                        || !inside(level,wrap,plateau.x,plateau.z))continue;
+                valley=mouth;shoulder=slope;foot=grove;table=plateau;nearest=distance;
+                continue;
+            }
             double cold=-level.getChunkSource().randomState().sampler().temperature().compute(
                     new DensityFunction.SinglePointContext(site.x(),810,site.z()));
             var blades=FrostSpire.plan(site,cold);
@@ -117,21 +137,24 @@ final class TerrainLocator {
             nearest=distance;
         }
         int count=0;
-        for(var t:new Target[]{ice,foot,shoulder,table,head,exit}) {
+        for(var t:new Target[]{valley,ice,foot,shoulder,table,head,exit}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!name.isEmpty()){
                 // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
-                float pitch=planet.zones().snowy() && t.name().equals("plateau") ? -15f : 20f;
+                float pitch=planet.zones().snowy() && t.name().equals("plateau") ? -15f : t.name().equals("valley") ? -17f : 20f;
                 AtlasTeleport.request(source.getPlayerOrException(),
                         new AtlasProtocol.Jump(level.dimension().location(),t.x,t.z),t.yaw(),pitch);
             }
             say(source,"/bfw go "+t.name+"　预计 X "+t.x+(t.y>0?" Y "+t.y:"")+" Z "+t.z+" · "+t.detail);
             count++;
         }
-        if(ice==null && (name.isEmpty()||name.equals("ice")))
+        if(!valleys && ice==null && (name.isEmpty()||name.equals("ice")))
             say(source,"未找到可达冰崖。请检查悬谷开关、山地权重、气候和世界边界。");
         if(count==0)source.sendFailure(Component.literal("当前布局或边界内没有符合条件的目标。"));
         return count;
+    }
+    private static Target valleyPoint(HangingValleys.Site s,String name,double u,double look,String detail) {
+        return target(s,name,u,MountainValley.track(s,u),look,MountainValley.axis(s,look),detail);
     }
     private static Target target(HangingValleys.Site s,String name,double u,double v,double a,double b,String detail) {
         return new Target(name,s.x(u,v),s.z(u,v),0,detail,s.x(a,b),s.z(a,b));
