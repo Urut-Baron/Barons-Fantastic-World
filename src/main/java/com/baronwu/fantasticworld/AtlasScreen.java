@@ -136,11 +136,13 @@ public final class AtlasScreen extends Screen {
     private Button button(int x,int w,String label,Runnable action) {
         return addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
     }
-    void applyOptions(TerrainOptions terrain,double cold,boolean travel,Geography geography) {
+    void applyOptions(TerrainOptions terrain,double cold,double biomeSize,boolean travel,Geography geography) {
         var current=AtlasSettings.active;
-        if (terrain.equals(current.terrain()) && cold==current.coldWeight() && travel==current.globeTravel() && geography.equals(current.geography())) return;
-        AtlasSettings.choice=new AtlasSettings.ClimateChoice(seed,cold,terrain,travel,geography);
-        AtlasSettings.active=current.withChoice(cold,travel,geography).layout(seed,terrain);
+        if (terrain.equals(current.terrain()) && cold==current.coldWeight() && biomeSize==current.biomeSize()
+                && travel==current.globeTravel() && geography.equals(current.geography())) return;
+        var choice=new AtlasSettings.ClimateChoice(seed,cold,biomeSize,terrain,travel,geography);
+        AtlasSettings.active=current.withChoice(choice);
+        AtlasSettings.choice=choice;
         AtlasSpawn.pending=null;
         detail="";
         hoverX=Integer.MIN_VALUE;
@@ -251,7 +253,7 @@ public final class AtlasScreen extends Screen {
         globeButton=addRenderableWidget(Button.builder(Component.literal("地球仪"),b->openGlobe()).bounds(44,21,48,18).build());
         globeButton.visible=hasFixedPoles() && wrap().z().period()==0;
         if (live == null) {
-            var weights=addRenderableWidget(Button.builder(Component.literal("地形权重"),b->minecraft.setScreen(new TerrainScreen(this)))
+            var weights=addRenderableWidget(Button.builder(Component.literal("地形设置"),b->minecraft.setScreen(new TerrainScreen(this)))
                     .bounds(width/2-33,21,66,18).build());
             weights.active=AtlasSettings.active.enabled();
         }

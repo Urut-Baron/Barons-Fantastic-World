@@ -89,7 +89,7 @@ final class GlobeScreen extends Screen {
             parent.updateJump(confirm,false);
             button("返回",cx+101,y,53,this::onClose);
         } else {
-            button("地形权重",cx-31,y,57,()->parent.editGlobe(view));
+            button("地形设置",cx-31,y,57,()->parent.editGlobe(view));
             button("随机出生",cx+29,y,54,()->parent.chooseSpawn(null));
             confirm=button("选这里出生",cx+86,y,68,()->{
                 if(chosen!=null && chosen.equals(reading) && parent.dry(sample))parent.chooseSpawn(chosen);

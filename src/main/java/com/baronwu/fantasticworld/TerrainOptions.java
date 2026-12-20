@@ -2,35 +2,58 @@ package com.baronwu.fantasticworld;
 
 import java.util.Properties;
 
-/**
- * 地形权重与尺度。Band 同时带权重和大小；transition 拉长高原边缘到平原的坡面。
- * 由 AtlasSettings 读写，Planet/ReliefZones/PlateauEdge 消费，TerrainScreen 调节。
- */
-record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, Band rift, double transition) {
-    record Band(double weight, double size) {
+import static com.baronwu.fantasticworld.AtlasSettings.number;
+
+/** 平面布局、相对起伏和旧存档的坡长分开保存。所有缩放都属于当前世界。 */
+record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, Band rift,
+                      double transition, Valley valley, Land land, boolean scaled) {
+    record Band(double weight, double size, double height) {
+        Band(double weight,double size) { this(weight,size,1); }
         private static final Band NORMAL = new Band(1,1);
         static Band read(Properties p, String name) {
-            return new Band(AtlasSettings.number(p,name+"Weight",1,name.equals("ocean")?.25:0,4),
-                            AtlasSettings.number(p,name+"Size",1,.25,4));
+            return new Band(number(p,name+"Weight",1,name.equals("ocean")?.25:0,4),
+                    number(p,name+"Size",1,.25,4),vertical(p,name));
         }
         void write(Properties p,String name) {
             p.setProperty(name+"Weight",Double.toString(weight));
             p.setProperty(name+"Size",Double.toString(size));
+            p.setProperty(name+"Height",Double.toString(height));
         }
     }
 
-    // alpha.69: 默认高原面积缩到约 2/3（share 随 size^0.85），过渡坡面拉长 1.5 倍。
-    static final TerrainOptions DEFAULT = new TerrainOptions(new Band(1,.6),Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,1.5);
-    // alpha.69 前的历史默认，供旧存档回退和场景检查钉住旧行为。
+    record Valley(double width,double height) {
+        static final Valley NORMAL=new Valley(1,1);
+    }
+    record Land(double continent,double island,double chain) {
+        static final Land NORMAL=new Land(1,1,1);
+        boolean adjusted() {return continent!=1 || island!=1 || chain!=1;}
+    }
+    private static double vertical(Properties p,String name) {
+        return number(p,name+"Height",1,.5,1.5);
+    }
+
+    static final TerrainOptions DEFAULT = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,
+            Band.NORMAL,Band.NORMAL,1.5,Valley.NORMAL,Land.NORMAL,true);
     static final TerrainOptions LEGACY = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,1);
+    TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
+        this(plateau,grassland,mountain,ocean,rift,transition,Valley.NORMAL,Land.NORMAL,false);
+    }
+
+    // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
+    double plateauScale() { return plateau.size()*(scaled?.50:1); }
 
     static TerrainOptions read(Properties p, boolean world) {
-        // 旧存档缺少 plateauTransition 时保持 1×，避免已生成区块旁突然改坡。
+        boolean versioned="1".equals(p.getProperty("terrainScaleVersion"));
+        boolean legacy=world && !versioned;
         var table=Band.read(p,"plateau");
-        if(!world && !p.containsKey("plateauSize"))table=new Band(table.weight(),DEFAULT.plateau().size());
+        // alpha.69–76 自动写出的全局默认值，已建世界绝不迁移。
+        if(!world && !versioned && table.size()==.6)
+            table=new Band(table.weight(),1,table.height());
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
                 Band.read(p,"ocean"),Band.read(p,"rift"),
-                AtlasSettings.number(p,"plateauTransition",world?1:1.5,.5,4));
+                legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
+                new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley")),
+                new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
     }
 
     void write(Properties p) {
@@ -39,6 +62,15 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         mountain.write(p,"mountain");
         ocean.write(p,"ocean");
         rift.write(p,"rift");
-        p.setProperty("plateauTransition",Double.toString(transition));
+        if(!scaled) {
+            p.setProperty("plateauTransition",Double.toString(transition));
+            return;
+        }
+        p.setProperty("terrainScaleVersion","1");
+        p.setProperty("valleySize",Double.toString(valley.width()));
+        p.setProperty("valleyHeight",Double.toString(valley.height()));
+        p.setProperty("continentHeight",Double.toString(land.continent()));
+        p.setProperty("islandHeight",Double.toString(land.island()));
+        p.setProperty("archipelagoHeight",Double.toString(land.chain()));
     }
 }

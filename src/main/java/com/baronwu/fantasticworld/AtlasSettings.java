@@ -15,12 +15,22 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
     int poleDistance() { return geography.pole(); }
     double continentSize() { return geography.size(); }
     double islandFrequency() { return geography.islands(); }
-    record ClimateChoice(long seed, double weight, TerrainOptions terrain, boolean travel, Geography geography) {}
+    record ClimateChoice(long seed, double weight, double biomeSize, TerrainOptions terrain, boolean travel, Geography geography) {}
     static volatile ClimateChoice choice;
 
     AtlasSettings withChoice(double weight,boolean travel,Geography geography) {
-        return new AtlasSettings(biomeSize,geography,enabled,regionalContinents,
+        return climate(weight,biomeSize,travel,geography);
+    }
+
+    private AtlasSettings climate(double weight,double size,boolean travel,Geography geography) {
+        return new AtlasSettings(size,geography,enabled,regionalContinents,
                 weight,singleContinent,fixedPoles,rift,planetLayout,terrain,planet,travel);
+    }
+
+    // alpha.77 界面预览与新世界启动共用同一份数据，尤其是原来遗漏的群系尺度。
+    AtlasSettings withChoice(ClimateChoice selection) {
+        return climate(selection.weight(),selection.biomeSize(),selection.travel(),selection.geography())
+                .layout(selection.seed(),selection.terrain());
     }
 
     AtlasSettings layout(long seed,TerrainOptions options) {
@@ -39,7 +49,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
         AtlasSettings settings=preview();
         ClimateChoice current=choice;
         if (current!=null && current.seed()==seed)
-            return settings.withChoice(current.weight(),current.travel(),current.geography()).layout(seed,current.terrain());
+            return settings.withChoice(current);
         return settings.layout(seed,settings.terrain());
     }
 
@@ -57,7 +67,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
         active = stored.layout(server.getWorldData().worldGenOptions().seed(),stored.terrain());
     }
 
-    private static AtlasSettings readOrCreate(Path path, AtlasSettings defaults, boolean world) {
+    static AtlasSettings readOrCreate(Path path, AtlasSettings defaults, boolean world) {
         try {
             Properties p = new Properties();
             if (!Files.exists(path)) {
@@ -75,7 +85,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
                 Path tmp = Files.createTempFile(path.getParent(), "bfw-", ".tmp");
                 try {
                     try (var out = Files.newOutputStream(tmp)) {
-                        p.store(out,"biomeSize/continentSize: 0.25..8; islandFrequency: 0..4; equatorToPoleBlocks: 1000..1000000; plateauTransition: 0.5..4");
+                        p.store(out,"biomeSize/continentSize: 0.25..8; islandFrequency: 0..4; equatorToPoleBlocks: 1000..1000000; terrain heights: 0.5..1.5");
                     }
                     Files.move(tmp, path);
                 } finally { Files.deleteIfExists(tmp); }

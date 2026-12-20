@@ -8,22 +8,24 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * alpha.49 出生地图的地理与地形设置。翻页不发布改动，应用时同时刷新采样器和本次建世界参数。
+ * alpha.77 出生地图的地理与地形设置。翻页不发布改动，应用时同时刷新采样器和本次建世界参数。
  * 旧布局保留原有地形页，防止出现对当前算法无效的大陆选项。
  */
 final class TerrainScreen extends Screen {
     private final AtlasScreen parent;
     private final boolean earth=AtlasSettings.active.planet()!=null && AtlasSettings.active.geography().earth();
     private final boolean zones=earth && AtlasSettings.active.geography().reliefZones();
-    private final String[] names={"高原","草原","山脉","海洋","裂谷","寒冷群系","大陆","岛屿","群岛","过渡"};
-    private final String[] hints={zones?"每块非极地大陆一个主高原，权重为零时关闭":"高原覆盖范围与连片大小",
-            "增加开阔草地倾向，仍受温度影响",zones?"高原边缘与寒冷海岸的山系强度和尺度":"额外山地覆盖与山系大小",
-            "权重调整海陆占比，大小调整海湾跨度","权重为零时关闭裂谷","调整冷暖分布，两极仍保持寒冷",
-            "提高权重增加大陆数量，增大尺寸使陆地更集中","权重为零关闭散岛和群岛，保留自然离岸碎片",
-            "权重调节岛链密度，大小调节成群范围","拉长高原边缘到平原的坡面，越大过渡越缓，仅新布局生效"};
-    private static final int[] GLOBAL={6,7,8,3}, LOCAL={0,9,1,2,4,5}, OLD={0,1,2,3,4,5};
+    private final String[] names={"高原","草原","山脉","海洋","裂谷","气候","大陆","岛屿","群岛","山谷"};
+    private final String[] hints={"水平调台面范围，垂直调台面抬升。权重为零时关闭",
+            "水平调草原斑块，垂直调草原地表起伏","水平调山脊宽度，垂直调相对台面的峰高",
+            "权重调海洋占比，水平调连片范围，垂直调水深","独立冰冠裂谷的范围与谷肩高度，权重为零时关闭",
+            "寒冷权重调冷暖，群系大小调气候斑块。请切到群系图查看",
+            "权重调大陆数量，水平调集中程度，垂直调陆地基底",
+            "散岛跨度与高度，权重为零时也关闭群岛","岛链的分布范围与岛上起伏，受岛屿权重影响",
+            "水平调两岸间距，垂直调谷肩起伏。谷口水位不变"};
+    private static final int[] GLOBAL={6,7,8,3,5}, LOCAL={0,1,2,9,4,5}, OLD={0,1,2,3,4,5};
     private static final int[] DISTANCES={16000,32000,64000,128000,256000};
-    private final double[][] values=new double[10][2];
+    private final double[][] values=new double[10][3];
     private int start,step,pole;
     private boolean global=earth, travel=AtlasSettings.active.globeTravel();
     private Component travelText() {
@@ -33,41 +35,51 @@ final class TerrainScreen extends Screen {
         return Component.literal("世界范围  "+(4*pole)+" × "+(2*pole));
     }
     TerrainScreen(AtlasScreen parent) {
-        super(Component.literal("地形权重与大小"));
+        super(Component.literal("地形与气候"));
         this.parent=parent;
-        load(AtlasSettings.active.terrain(),AtlasSettings.active.coldWeight(),AtlasSettings.active.geography());
+        var active=AtlasSettings.active;
+        load(active.terrain(),active.coldWeight(),active.biomeSize(),active.geography());
     }
-    private void load(TerrainOptions t,double cold,Geography geo) {
+    private void load(TerrainOptions t,double cold,double biome,Geography geo) {
         var bands=new TerrainOptions.Band[]{t.plateau(),t.grassland(),t.mountain(),t.ocean(),t.rift()};
-        for(int i=0;i<5;i++) { values[i][0]=bands[i].weight(); values[i][1]=bands[i].size(); }
-        values[5][0]=cold;
-        values[6]=new double[]{geo.continents(),geo.size()};
-        values[7]=new double[]{geo.islands(),geo.islandSize()};
-        values[8]=new double[]{geo.chains(),geo.chainSize()};
-        // alpha.69: 过渡倍率只有权重列一条滑条，随应用写入 TerrainOptions。
-        values[9][0]=t.transition();
+        for(int i=0;i<5;i++)values[i]=new double[]{bands[i].weight(),bands[i].size(),bands[i].height()};
+        values[5]=new double[]{cold,biome,1};
+        values[6]=new double[]{geo.continents(),geo.size(),t.land().continent()};
+        values[7]=new double[]{geo.islands(),geo.islandSize(),t.land().island()};
+        values[8]=new double[]{geo.chains(),geo.chainSize(),t.land().chain()};
+        values[9]=new double[]{1,t.valley().width(),t.valley().height()};
         pole=geo.pole();
     }
     private TerrainOptions.Band band(int i) {
-        return new TerrainOptions.Band(values[i][0],values[i][1]);
+        return new TerrainOptions.Band(values[i][0],values[i][1],values[i][2]);
+    }
+    private TerrainOptions terrain() {
+        return new TerrainOptions(band(0),band(1),band(2),band(3),band(4),TerrainOptions.DEFAULT.transition(),
+                new TerrainOptions.Valley(values[9][1],values[9][2]),
+                new TerrainOptions.Land(values[6][2],values[7][2],values[8][2]),true);
     }
     private void slider(int x,int y,int i,int j) {
-        double min=i==9 ? .5 : j==1 || i==3 || i==5 || i==6 ? .25 : 0;
-        int max=i==6 && j==1 ? 8 : 4;
-        // alpha.75 高原大小默认 0.60，四分之一档无法通过滑条调回原值。
-        int steps=i==0 && j==1 ? 20 : 4;
-        int slots=(int)((max-min)*steps);
-        var slider=new AbstractSliderButton(x,y,110,18,Component.empty(),(values[i][j]-min)/(max-min)) {
+        boolean relief=j==2 || i==9;
+        double min=relief?.5:j==1 || i==3 || i==5 || i==6 ? .25 : 0;
+        double max=relief?1.5:(i==6 || i==5) && j==1 ? 8 : 4;
+        int steps=relief || i==0 && j==1 ? 20 : 4;
+        int slots=(int)Math.round((max-min)*steps);
+        String label=i!=5?"":j==0?"寒冷 ":"群系大小 ";
+        var slider=new AbstractSliderButton(x,y,i==5 && j==1?154:74,18,Component.empty(),(values[i][j]-min)/(max-min)) {
             {updateMessage();}
             protected void updateMessage(){
-                setMessage(Component.literal(String.format(Locale.ROOT,"%.2f×",values[i][j])));
+                setMessage(Component.literal(label+String.format(Locale.ROOT,"%.2f×",values[i][j])));
             }
             protected void applyValue(){
-                values[i][j]=min+Math.round(value*slots)/(double)steps;
+                values[i][j]=(Math.round(min*steps)+Math.round(value*slots))/(double)steps;
                 updateMessage();
             }
         };
-        slider.active=i==5 || AtlasSettings.active.planet()!=null;
+        var active=AtlasSettings.active;
+        slider.active=i==5 || active.planet()!=null;
+        if(i==9)slider.active=zones && active.planet().zones().mountainValleys();
+        if(j==2 && i!=4 && i!=9)slider.active=zones && active.geography().smoothMountains();
+        if(j==2 && (i==0 || i==2))slider.active=zones && active.geography().broad();
         addRenderableWidget(slider);
     }
     private Geography geography() {
@@ -84,40 +96,40 @@ final class TerrainScreen extends Screen {
     }
     private int[] rows() { return global?GLOBAL:earth?LOCAL:OLD; }
     @Override protected void init() {
-        start=Math.max(37,height/2-77);
-        step=Math.min(24,(height-start-53)/6);
+        start=Math.max(37,height/2-82);
+        step=Math.min(24,(height-start-49)/7);
         int x=width/2-144;
         var rows=rows();
         for(int r=0;r<rows.length;r++) {
             int i=rows[r],y=start+r*step;
-            slider(x+60,y,i,0);
-            // alpha.69: 过渡与寒冷群系一样只有权重列一条滑条。
-            if(i!=5 && i!=9) slider(x+178,y,i,1);
+            if(i!=9)slider(x+54,y,i,0);
+            slider(x+134,y,i,1);
+            if(i!=5)slider(x+214,y,i,2);
         }
         if(global) {
             addRenderableWidget(Button.builder(Component.literal("海陆预览"),b->{
                 minecraft.setScreen(new EarthPreview(this,AtlasSettings.active.planet().seed(),geography(),band(3)));
-            }).bounds(x,start+5*step,141,18).build());
+            }).bounds(x,start+6*step,141,18).build());
             addRenderableWidget(Button.builder(worldText(),b->{
                 int next=DISTANCES[0];
                 for(int d:DISTANCES) if(d>pole) { next=d; break; }
                 pole=next; b.setMessage(worldText());
-            }).bounds(x,start+4*step,288,18).build());
+            }).bounds(x,start+5*step,288,18).build());
         } else {
             var toggle=addRenderableWidget(Button.builder(travelText(),b->{
                 travel=!travel;b.setMessage(travelText());
-            }).bounds(x+178,start+(rows.length-1)*step,110,18).build());
+            }).bounds(x,start+6*step,141,18).build());
             toggle.active=AtlasSettings.active.planet()!=null && !PlanetTravel.external();
         }
         if(earth) addRenderableWidget(Button.builder(Component.literal(global?"地形与气候 →":"← 全球地理"),b->{
             global=!global; rebuildWidgets();
-        }).bounds(global?x+147:x+178,start+(global?5:1)*step,global?141:110,18).build());
+        }).bounds(x+147,start+6*step,141,18).build());
         addRenderableWidget(Button.builder(Component.literal("恢复默认"),b->{
-            travel=false;load(TerrainOptions.DEFAULT,1,earth?Geography.DEFAULT:AtlasSettings.active.geography());rebuildWidgets();
+            travel=false;load(TerrainOptions.DEFAULT,1,1,earth?Geography.DEFAULT:AtlasSettings.active.geography());rebuildWidgets();
         }).bounds(x,height-26,92,20).build());
         addRenderableWidget(Button.builder(Component.literal("取消"),b->onClose()).bounds(x+98,height-26,92,20).build());
         addRenderableWidget(Button.builder(Component.literal("应用"),b->{
-            parent.applyOptions(new TerrainOptions(band(0),band(1),band(2),band(3),band(4),values[9][0]),values[5][0],travel,geography());
+            parent.applyOptions(terrain(),values[5][0],values[5][1],travel,geography());
             onClose();
         }).bounds(x+196,height-26,92,20).build());
     }
@@ -125,8 +137,9 @@ final class TerrainScreen extends Screen {
         g.fill(0,0,width,height,0xff152328);
         int x=width/2-144;
         g.drawCenteredString(font,global?Component.literal("全球地理"):title,width/2,start-34,-1);
-        g.drawCenteredString(font,"权重",x+115,start-14,0xff9ed4dd);
-        g.drawCenteredString(font,"大小",x+233,start-14,0xff9ed4dd);
+        g.drawCenteredString(font,"权重",x+91,start-14,0xff9ed4dd);
+        g.drawCenteredString(font,"水平缩放",x+171,start-14,0xff9ed4dd);
+        g.drawCenteredString(font,"垂直缩放",x+251,start-14,0xff9ed4dd);
         String hint=AtlasSettings.active.planet()==null?"地形调节需要默认极地大陆布局":"应用后刷新预览，仅对本次新世界生效";
         var rows=rows();
         for(int r=0;r<rows.length;r++){
@@ -134,13 +147,12 @@ final class TerrainScreen extends Screen {
             boolean hover=my>=y && my<y+step;
             if(hover) {
                 hint=hints[i];
-                if(global && i==3) hint="目标海洋约 "+Math.round(100*(1-EarthLayout.landShare(values[3][0])))+"%，大小调节大洋连片程度";
-                if(i==9 && mx>=x+178) hint="切换到大陆、岛屿和海洋设置";
-                if(i==5 && mx>=x+178) hint="跨越极点或东西边界时传送";
+                if(global && i==3 && mx<x+134)hint="目标海洋约 "+Math.round(100*(1-EarthLayout.landShare(values[3][0])))+"%，海平面保持不变";
+                if(i==9 && (!zones || !AtlasSettings.active.planet().zones().mountainValleys()))hint="当前布局未启用山谷";
             }
             g.drawString(font,names[i],x,y+5,hover?0xffffce70:-1);
         }
-        if(global && my>=start+4*step && my<start+5*step) hint="点击切换世界大小，赤道到极点 "+pole+" 格";
+        if(global && my>=start+5*step && my<start+6*step)hint="点击切换世界大小，赤道到极点 "+pole+" 格";
         g.drawCenteredString(font,hint,width/2,height-43,0xffb3cdd1);
     }
     @Override public void onClose(){minecraft.setScreen(parent);}
