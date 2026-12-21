@@ -111,7 +111,9 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
 
     static boolean place(WorldGenLevel world,Site s,int x0,int z0,boolean finish) {
         AlpineDivide r=s.divide();
-        if(Math.abs(s.across(x0+8,z0+8))>(s.cascading()?1610:990)*r.scale()+13)return false;
+        // alpha.83 高原端横向收紧，斜向穿过区块的水道需多留一圈余量。
+        int pad=r.fan()==null?13:32;
+        if(Math.abs(s.across(x0+8,z0+8))>(s.cascading()?1610:990)*r.scale()+pad)return false;
         var pos=new BlockPos.MutableBlockPos();
         boolean changed=false;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {

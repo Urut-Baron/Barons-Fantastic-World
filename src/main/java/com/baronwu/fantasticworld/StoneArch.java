@@ -72,8 +72,11 @@ final class StoneArch {
                     if(Math.hypot(other.x()-s.x(),other.z()-s.z())<5350*(k+other.divide().scale()))continue next;
                 if(zones.edge().inside(s.x(-2170*k,0),s.z(-2170*k,0))< -120)continue;
                 if(zones.edge().inside(s.x(3490*k,0),s.z(3490*k,0))> -470)continue;
+                // alpha.83 在实际扇面上检查陆地，避免两翼伸进海里，又不要求扇形外的空角是陆地。
+                var fan=ValleyFan.plan(s,k);
                 for(int u=-2900;u<=3950;u+=360)for(int v=-2630;v<=2630;v+=375) {
-                    int x=s.x(u*k,v*k),z=s.z(u*k,v*k);
+                    int x=fan==null?s.x(u*k,v*k):s.x()+fan.project(u*k,v*k,s.dx(),-s.dz());
+                    int z=fan==null?s.z(u*k,v*k):s.z()+fan.project(u*k,v*k,s.dz(),s.dx());
                     if(earth.margin(x,z)<.009 || zones.fjord(x,z)>.12 || rift.weight(x,z)>0)continue next;
                 }
                 result.add(new Site(s.seed(),s.x(),s.z(),s.dx(),s.dz(),4300*k,s.bed(),s.lake(),

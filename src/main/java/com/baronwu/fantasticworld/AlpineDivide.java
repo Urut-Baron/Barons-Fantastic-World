@@ -7,7 +7,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * alpha.81 一条弧形分水岭和向外展开的三条谷地。选址时按陆地余量等比缩放平面。
  * 地图、地表、融水和小径用同一局部坐标。对外坐标以格为单位，内部用完整山组的距离。
  */
-record AlpineDivide(double scale,double table,double head,double rise,double width,double phase) {
+record AlpineDivide(double scale,double table,double head,double rise,double width,double phase,ValleyFan fan) {
     // 谷头与台面同高。坡长约为默认落差的六倍，坡尾另留一段低丘接原版地形。
     static final int PLAIN=3280, FALL=1360, LAKE=-2560;
 
@@ -18,13 +18,25 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         double head=zones.tableSurface(s.x(0,0),s.z(0,0));
         // 较窄大陆稍降低相对峰高，避免只缩短水平距离而把山坡立起来。
         return new AlpineDivide(k,table,head,Math.min(1,m.weight())*m.height()*(.62+.38*k),
-                Math.pow(m.size(),.17),Math.PI*Planet.point(1,2,s.seed()^8100));
+                Math.pow(m.size(),.17),Math.PI*Planet.point(1,2,s.seed()^8100),ValleyFan.plan(s,k));
     }
 
     private double envelope(Site s,double a,double b) {
         // 高原端沿弧形山脊收边。低地向外摊开，四角先接回本地地形，避免矩形的高台。
         double side=Math.abs(b);
         // 只有四周的渐变都必然为 1 时才提前返回。特别要避开台面两角和冲积扇外侧。
+        if(fan!=null) {
+            // alpha.83 扇缘的支脊交错伸入平原，先在两翼还给当地丘陵。河床和雪鞍始终在完整区内。
+            if(a>=-2330 && a<=3160 && side<1400)return 1;
+            double rim=fade(side,570,2680);
+            double drift=s.noise(a/683,b/462,8320);
+            double toes=s.noise(a/406,b/219,8321);
+            double back=fade(a,-3400+rim*256,-2985+rim*(493+139*drift));
+            double front=1-fade(a,3400-rim*(486+164*toes),4180+103*drift-rim*(237+180*toes));
+            double sideIn=1970+158*drift-370*fade(a,1220,3000);
+            double edge=1-fade(side,sideIn,2940+155*drift+42*toes);
+            return back*front*edge;
+        }
         if(a>=-2350 && a<=3240 && side<1810)return 1;
         double rim=fade(side,620,2750);
         double drift=s.noise(a/696,b/532,8122);
@@ -132,6 +144,8 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
             double apex=(1-fade(Math.abs(line),0,475))*(relief*summit-34*tooth);
             // 最高点略偏向谷侧，高鞍背后仍有一条能横穿山脊的缓线。
             crest+=.19*apex+18*Math.cos(draft/72+phase);
+            // alpha.83 扇内侧的弧长随山组缩短。只压缩鞍背的短波起伏，保留前方峰尖。
+            if(fan!=null)crest=520+(crest-520)*scale;
             cap+=apex+47*(.45-broken)-56*fade(broken,.45,.89);
         }
         double flank=delta<0 ? axis-LAKE : -axis;

@@ -102,6 +102,8 @@ final class CascadeValley {
         // 汇流以后两边仍是错落的低山。将远端的山脚延成一排排十几格高的草丘。
         double toe=fade(a,1250,2320)*(1-fade(a+97*warp,2180,3380));
         double lower=toe*(47*spur+62*mound+38*h+stone)*fade(d,186,571);
+        // alpha.83 两翼展开后，谷口宽丘更易挡住后方的雪脊。主瀑下游随河流收尾逐渐消去山肩。
+        if(r.fan()!=null)height*=1-fade(a,FINAL+180,3420);
         return height*land*(decay*(60+99*h+54*spur+76*mound+stone)+lower);
     }
 

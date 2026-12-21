@@ -28,10 +28,26 @@ final class HangingValleys {
         Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment) {
             this(seed,x,z,dx,dz,length,bed,lake,escarpment,false,false,0,false,TerrainOptions.Valley.NORMAL,1,null);
         }
-        int x(double u,double v) {return x+(int)Math.round(u*dx-v*dz);}
-        int z(double u,double v) {return z+(int)Math.round(u*dz+v*dx);}
-        double along(int a,int b) {return (a-x)*dx+(b-z)*dz;}
-        double across(int a,int b) {return (b-z)*dx-(a-x)*dz;}
+        // alpha.83 坐标在选址绑定后才生效。水系、小径、群系和定位共用曲面，旧山组保留原式。
+        private ValleyFan fan(){return relief==null || divide()==null ? null : divide().fan();}
+        int x(double u,double v) {
+            var f=fan();
+            return x+(f==null?(int)Math.round(u*dx-v*dz):f.project(u,v,dx,-dz));
+        }
+        int z(double u,double v) {
+            var f=fan();
+            return z+(f==null?(int)Math.round(u*dz+v*dx):f.project(u,v,dz,dx));
+        }
+        double along(int a,int b) {
+            var f=fan();
+            double p=(a-x)*dx+(b-z)*dz;
+            return f==null?p:f.along(p,(b-z)*dx-(a-x)*dz);
+        }
+        double across(int a,int b) {
+            var f=fan();
+            double q=(b-z)*dx-(a-x)*dz;
+            return f==null?q:f.across((a-x)*dx+(b-z)*dz,q);
+        }
         double noise(double u,double v,long salt) {return Planet.noise(u,v,seed^salt);}
     }
 

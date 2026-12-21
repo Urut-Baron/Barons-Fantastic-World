@@ -4,11 +4,15 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+alpha.83 从高原湖往平原看，雪山沿台缘弯成弧，左右两翼向高原回转，山谷和低山向外展开。扇缘的支脊长短不一，逐渐并入当地丘陵。三条支流仍在下游汇合。可用 `/bfw go plateau` 观察雪脊，在世界地图上缩小查看整片山系，再用 `/bfw go plain` 回望谷口。
+
+新世界默认启用。已有世界没有 `valleyFan` 时保留旧布局。若要在新世界保留 alpha.82 的布局，创建前在 `config/barons-fantastic-world.properties` 中设置 `valleyFan=false`。不要给已有存档强行切换布局，以免河道或山体在区块边界断开。
+
+### 以往版本的山形与回退
+
 alpha.82 保留偏向大陆一侧的高原、弧形雪脊和峰间高鞍。脊线谷侧增加尖峰，迎风岩肋露出原有岩层，背风雪槽夹有冰面。高原一侧仍有两条支流入湖。向平原下行时，三条支谷各有融水和上瀑，先后汇入一条河，再从谷口分股跌入同一座潭。两岸山肩逐渐降低，外侧步道绕开瀑口，中间的小径在汇流处过溪。
 
 新世界默认开启。在创建前将 `config/barons-fantastic-world.properties` 的 `cascadeValleys` 设为 `false` 可沿用 alpha.81 的独立三谷。已有存档缺少此键时沿用原规则，避免新旧区块在接缝处换布局。请勿在已探索的存档中强行开启。
-
-### 以往版本的山形与回退
 
 alpha.81 的高原偏向大陆一侧，弯曲的雪脊沿高原靠内陆的一边展开，峰间保留高鞍。山的另一侧有三条独立的谷地，从当地台面高度逐步下降，越接近平原，沿途的山肩越低。主谷小径在河岸上绕过湖口瀑布。分水岭另一面有两条雪山支流汇入高原湖。
 
@@ -40,7 +44,7 @@ alpha.76 从山口到平原的纵向距离默认约 750 格，沿弯道步行稍
 
 ### 在当前世界找山谷
 
-在主世界输入 `/bfw locate` 查看最近的一组。下表按 alpha.82 新世界列出，传送沿用地图的权限和安全落点检查。具体位置取决于存档、地图大小和其他模组。没有足够内陆空间时可能找不到完整山组。
+在主世界输入 `/bfw locate` 查看最近的一组。下表按 alpha.83 新世界列出，传送沿用地图的权限和安全落点检查。具体位置取决于存档、地图大小和其他模组。没有足够内陆空间时可能找不到完整山组。
 
 | 命令 | 观察点 |
 | --- | --- |
@@ -116,6 +120,7 @@ alpha.59 的默认新世界将高原台面抬高，山峰平滑趋近 Y1300，�
 | grasslandSize / mountainSize / riftSize | 1 | 0.25–4 | 草原斑块和起伏跨度、山脊宽度、独立冰冠裂谷范围 |
 | valleySpurs | true | true / false | 高原谷头和山前的多峰支脉，需要启用高原山谷 |
 | valleyRanges | true | true / false | 两岸山列向平原逐排降低。依赖 valleySpurs，关闭时沿用 alpha.79 支脉 |
+| valleyFan | true | true / false | 沿高原外缘弯曲雪脊，展开山谷和山脚。依赖 cascadeValleys，关闭时保留 alpha.82 布局 |
 | cascadeValleys | true | true / false | 启用山前低山、支流汇合、两级瀑布和兼容补植、补矿。依赖 alpineDivides，关闭时回退至 alpha.81 |
 | alpineDivides | true | true / false | 弧形分水岭、三条长谷、雪山融水与高原湖。依赖 valleyRanges，关闭时沿用 alpha.80 |
 | plateauValleys | true | true / false | 在高原主脊内生成宽底山谷，需要已启用山谷布局 |
