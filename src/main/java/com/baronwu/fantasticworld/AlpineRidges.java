@@ -24,6 +24,7 @@ final class AlpineRidges {
 
     // alpha.72 新山群已经远离换日线。按方块确定峰距，小世界也保留几百格宽的雪坡。
     // 宽脊和侧脊在交点抬高，交点之间形成鞍部。只处理原有山带，不移动冰崖和台面。
+    // 维护提示：这里塑造山脊起伏。新版相邻主峰的连接高度还要核对 AlpineDivide 中的鞍部。
     static double snowRange(long seed,int pole,int x,int z,double r,double peak) {
         // 以小世界为下限。极距变大时拉开峰距，大陆继续扩大也不让一条脊占满山带。
         double scale=Math.clamp(.4+.6*pole/16000.,1,3.2);

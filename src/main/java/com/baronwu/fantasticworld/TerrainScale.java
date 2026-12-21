@@ -38,6 +38,7 @@ final class TerrainScale {
     }
 
     // 低地仍走原版密度。以海面为锚，反求变换前的高度，不拉伸整条矿洞。
+    // 维护提示：这里从目标高度反查原始采样层，计算方向与把原地形拉伸到目标高度相反。
     static int sourceY(int y,double low,double depth) {
         if(y>SEA && low!=1) {
             double delta=y-SEA;

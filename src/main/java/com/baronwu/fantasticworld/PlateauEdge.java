@@ -89,6 +89,7 @@ final class PlateauEdge {
             // alpha.69: 坡面水平长度乘过渡倍率，同样的高差摊到更长的距离上。
             double ramp=(6800-5310*front)*transition;
             double table=fade(d,-ramp,0);
+            // 维护提示：此处控制高原边缘的区域权重。扇形两翼的弯曲由 ValleyFan 处理，避免在两处重复弯折。
             if(divides) {
                 // alpha.81 大陆中部的长脊顺着台缘等高线转弯，连接相距很远的三谷山组。
                 // 保留高原背面开口。小世界以实际格数限制坡度，海岸和峡湾不延伸山带。

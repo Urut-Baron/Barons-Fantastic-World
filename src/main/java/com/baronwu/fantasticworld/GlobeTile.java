@@ -45,6 +45,7 @@ final class GlobeTile {
                 int x=pos.x(),z=pos.z();
                 int h=relief!=null?relief.height(x,z):heights.height(x,z);
                 int bed=h;
+                // 维护提示：和 AtlasSurface 同步水面高度，避免同一处湖泊在两种地图上显示不同海拔。
                 h=CliffProfile.waterTop(x,z,h);
                 int y=Math.max(h+1,sea);
                 int rgb;

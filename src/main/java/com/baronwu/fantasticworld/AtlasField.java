@@ -60,6 +60,7 @@ public record AtlasField(int channel, DensityFunction base, DensityFunction isla
         }
         if (!s.enabled()) return base.compute(p);
         // 7 只用于新版群系路由内部的噪声。外层裂谷权重、纬度和地形必须看真实坐标。
+        // 维护提示：群系尺度要同时核对这里的气候采样和 AtlasBiomes 的区域选择，只改地图像素大小不会改变实景。
         boolean scaled=s.terrain().scaled();
         if(channel==7 && (!scaled || s.biomeSize()==1))return base.compute(p);
         double scale = channel == 0 ? s.continentSize() : channel==1 && scaled ? 1 : s.biomeSize();

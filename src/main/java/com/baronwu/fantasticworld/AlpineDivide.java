@@ -21,6 +21,7 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
                 Math.pow(m.size(),.17),Math.PI*Planet.point(1,2,s.seed()^8100),ValleyFan.plan(s,k));
     }
 
+    // 维护提示：内部快速返回满权重的区域必须完全落在各边缘渐变区以内，否则山脚会出现直切面。
     private double envelope(Site s,double a,double b) {
         // 高原端沿弧形山脊收边。低地向外摊开，四角先接回本地地形，避免矩形的高台。
         double side=Math.abs(b);
@@ -133,6 +134,7 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         // 脊顶的高鞍保留约七成山高。越靠近台面，冲沟与支棱一起减弱。
         double cap=410+164*knuckle+62*s.noise(b/635,0,8111)-57*broken;
         // 主脊上留一条宽缓的雪鞍。脊顶各峰共用缓变的脊高，不叠加短波陡坎。
+        // 维护提示：这部分支撑相邻峰之间的高鞍部。增强峰谷反差时保留连续脊背，避免两峰之间直接跌回高原。
         double crest=520+71*Math.cos(b/228+phase)+47*s.noise(b/465,0,8121);
         if(s.cascading()) {
             // alpha.82 在原弧形高鞍的两侧叠加斜向峰棱。半波约 420 格，峰间仍可沿鞍背穿行。
@@ -190,6 +192,7 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         if(mix<=0)return null;
         double base=table+(head-table)*fade(a,-2250,0);
         double height=base+crown(s,a,b);
+        // 维护提示：新版出山方向的起伏和瀑布在 CascadeValley 中调整。下面保留旧存档的纵坡。
         if(s.cascading())return CascadeValley.profile(this,s,a,b,height,mix);
         int arm=arm(s,a,b);
         double d=b-center(s,a,arm);

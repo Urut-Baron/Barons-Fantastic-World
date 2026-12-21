@@ -17,6 +17,7 @@ final class CliffGarden {
         var s=HangingValleys.at(planet.valleys(),x0+8,z0+8);
         if(s==null)return false;
         double u=s.along(x0+8,z0+8),v=s.across(x0+8,z0+8);
+        // 维护提示：这里用非短路或，写水成功后仍要准备岸边植被。改成短路或会跳过后半段。
         if(s.divided())return Meltwater.place(world,s,x0,z0,false) | FoothillFlora.prepare(world,s,x0,z0);
         if(s.curved()) {
             boolean changed=fillBasin(world,s,x0,z0);

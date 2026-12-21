@@ -190,6 +190,7 @@ final class ReliefZones {
         double targetX=col-.36*radius;
         double targetZ=row+direction*Math.min(.31*radius,Math.abs(row+.5-H*.5)*.7);
         // alpha.81 高原偏向大陆一翼。让赤道侧的弧形分水岭靠近大陆中部。
+        // 维护提示：高原在大陆上的偏移由这里决定。修改山谷的展开角度应去 ValleyFan，避免连高原湖区一起移动。
         if(mountainValleys && options.valley().divides()) {
             double skew=Planet.point(cells[0]%W,cells[0]/W,seed^8150);
             targetX=col+.39*skew*radius;

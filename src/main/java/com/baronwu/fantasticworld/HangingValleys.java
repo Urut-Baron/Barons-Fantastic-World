@@ -29,6 +29,7 @@ final class HangingValleys {
             this(seed,x,z,dx,dz,length,bed,lake,escarpment,false,false,0,false,TerrainOptions.Valley.NORMAL,1,null);
         }
         // alpha.83 坐标在选址绑定后才生效。水系、小径、群系和定位共用曲面，旧山组保留原式。
+        // 维护提示：世界坐标反查用 along、across，局部点定位用 x、z。两边必须取同一个扇形变换，河道和地表才能重合。
         private ValleyFan fan(){return relief==null || divide()==null ? null : divide().fan();}
         int x(double u,double v) {
             var f=fan();

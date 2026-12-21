@@ -63,6 +63,7 @@ final class MountainValley {
     }
 
     static CliffProfile profile(Site s,double u,double v) {
+        // 维护提示：新版先交给分水岭剖面，再按存档开关选择级联山谷。下方旧剖面不会参与新版叠加。
         if(s.divided())return s.divide().profile(s,u,v);
         if(s.relief()!=null)return s.relief().profile(s,u,v);
         if(u<=-784 || u>=1540 || Math.abs(v)>=1190)return null;

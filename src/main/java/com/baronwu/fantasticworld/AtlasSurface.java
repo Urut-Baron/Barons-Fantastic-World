@@ -14,6 +14,7 @@ record AtlasSurface(int floor, int y, boolean wet, Holder<Biome> biome, double t
         while(top>=bottom && blocks.getBlock(top).isAir()) top--;
         int floor=top;
         while(floor>=bottom && !blocks.getBlock(floor).getFluidState().isEmpty()) floor--;
+        // 维护提示：地图需要最上层可见水面。河床高度应在覆盖这一步之前读取。
         top=CliffProfile.waterTop(x,z,top);
         int y=Math.min(bounds.getMaxBuildHeight()-1,top+1);
         double temperature=state.sampler().temperature().compute(new DensityFunction.SinglePointContext(x,y,z));

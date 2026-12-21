@@ -52,6 +52,7 @@ public final class BaronsFantasticWorld {
         bus.addListener(PlanetTravel::tick);
         bus.addListener(AtlasTeleport::tick);
         bus.addListener(BoatVoyage::paired);
+        // 维护提示：地形定位按当前世界布局计算。改变山谷投影时同时检查 TerrainLocator 的落点。
         bus.addListener(TerrainLocator::register);
         bus.addListener(AtlasSpawn::onCreate);
         bus.addListener(AtlasSpawn::onStarted);

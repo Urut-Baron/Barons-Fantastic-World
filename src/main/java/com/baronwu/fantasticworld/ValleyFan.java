@@ -14,6 +14,7 @@ record ValleyFan(double scale, double growth, double left, double right) {
                 1+.08*Planet.point(2,0,s.seed()^8301),1+.08*Planet.point(3,0,s.seed()^8301));
     }
 
+    // 维护提示：草图中的分区只表示先后顺序。调山前扩散幅度改这里，调山脉环抱高原的弧度改 bow，河流汇合另由 AlpineDivide.center 控制。
     private double width(double u) {
         // 从高原湖畔到落地潭连续展开，两端导数为零，保证湖岸和低地不继续被拉长。
         return .78+growth*fade(u/scale,-2400,2850);
@@ -26,6 +27,7 @@ record ValleyFan(double scale, double growth, double left, double right) {
     }
 
     // 先展开横向，再让两翼向高原回弯。反算时先解出顺流距离，宽度始终为正，不会折叠。
+    // 维护提示：检查俯视轮廓时要按世界坐标采样。按等距的局部网格直接绘图会抵消展开效果，误把谷地画成长方形。
     int project(double u,double v,double forward,double side) {
         double q=v*width(u);
         return (int)Math.round((u-bow(q))*forward+q*side);

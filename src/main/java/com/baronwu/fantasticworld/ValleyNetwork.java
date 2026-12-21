@@ -9,6 +9,7 @@ import static com.baronwu.fantasticworld.ReliefZones.*;
  */
 final class ValleyNetwork {
     // rise 是谷底相对低地基准的高度。floor 表示宽谷底的覆盖程度，weight 包含两侧谷坡。
+    // 维护提示：普通谷段的 ravine 可以为空。只在有裂谷剖面时附加三维侵蚀，避免把普通谷底也凿穿。
     record Section(double rise, double floor, double weight, Ravine ravine) {
         Section(double rise,double floor,double weight) {this(rise,floor,weight,null);}
     }

@@ -12,6 +12,7 @@ final class CascadeValley {
     static final int FINAL=2550;
     static int upper(int arm){return 790+235*arm;}
     // 总落差由缓降、各自的上瀑和汇流后的大瀑共同承担。最后一段仍有坡降。
+    // 维护提示：两级瀑布按源头到出口的总高差分配，余量交给缓坡。调整占比时要给上下游都留出下降空间。
     private static final double FIRST=.19, LAST=.30;
 
     static double trail(AlpineDivide r,Site s,double a,int arm) {
@@ -81,12 +82,14 @@ final class CascadeValley {
         boolean below=last>=0;
         double y=line(r,a,arm,below);
         double step=first>=0 && first*r.scale()<1.85 ? FIRST : below && last*r.scale()<2.15 ? LAST : 0;
+        // 维护提示：这里存水帘顶端的绝对高度，零表示没有水帘。Meltwater.place 从下游水面向上补齐落差。
         int fall=step>0 && bank<.79 ? (int)Math.floor(y+step*(r.head()-91)):0;
         double depth=5+8*(1-fade(pool,.29,1));
         return new Meltwater(bank,(int)Math.floor(y),depth,fade(-a,104,545),fall);
     }
 
     // 谷山由错开的矮山簇和宽缓山肩构成。顺流的基面及相对高度分别降低。
+    // 维护提示：山谷的小山叠在逐渐下降的谷底上。调整山丘起伏时不要连河床一起抬升，也不要复用雪山峰高。
     private static double hills(AlpineDivide r,Site s,double a,double b,double d) {
         double warp=s.noise(a/381,b/429,8204);
         double x=a+.26*b+133*warp, z=b+106*s.noise(a/360,b/296,8205);

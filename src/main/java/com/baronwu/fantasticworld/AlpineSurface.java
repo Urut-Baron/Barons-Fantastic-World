@@ -158,6 +158,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         return changed;
     }
 
+    // 维护提示：新增可覆盖岩石时要排除需保留的矿石和其他模组装饰，防止后处理把它们埋掉。
     static boolean mountainMaterial(BlockState s) {
         return natural(s) || s.is(Blocks.CALCITE) || s.is(Blocks.TUFF);
     }

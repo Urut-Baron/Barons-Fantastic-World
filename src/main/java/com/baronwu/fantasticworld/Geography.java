@@ -29,6 +29,7 @@ record Geography(boolean earth, int pole, double continents, double size, double
 
     boolean flanksEnabled() { return chainsEnabled() && detailedSlopes && alpineFlanks; }
 
+    // 维护提示：这里读取地形大类开关。山谷内部采用哪一代布局还取决于 TerrainOptions.read 的存档参数。
     static Geography read(Properties p, boolean world, Geography defaults) {
         return new Geography(Boolean.parseBoolean(p.getProperty("earthLayout",world?"false":"true")),
                 (int)number(p,"equatorToPoleBlocks",defaults.pole,1000,1000000),

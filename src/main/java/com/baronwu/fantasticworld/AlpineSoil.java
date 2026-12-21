@@ -6,6 +6,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 record AlpineSoil(int depth, double temperature, SnowDrift snow) {
     // alpha.75 坡脚有连续风化土。沿沟加厚，陡坎减薄，雪线附近才大面积露出基岩。
     AlpineSoil weathered(int y,double slope,double hollow,double grain,int face) {
+        // 维护提示：补土要保留高处裸岩和积雪。若下坡无法长树，先检查土层厚度，再调整植被落点。
         if(y>=880 || face>=5 || snow.depth()>0)return this;
         double edge=796+39*grain+24*hollow;
         double cover=(1-fade(y,edge-92,edge))*(1-fade(slope-.23*grain,1.08,2.46));

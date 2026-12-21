@@ -20,6 +20,7 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
                 layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null,zones,java.util.List.of());
         if(zones==null || !geo.hangingValleys() || !geo.flanksEnabled() || !geo.openValleys() || !geo.canyonValleys()
                 || (!zones.linked() && options.mountain().weight()<.5) || options.plateau().weight()==0)return base;
+        // 维护提示：从这里追踪山组选址。预览和区块生成要复用同一布局，单独重选会让地图标记偏离实际谷口。
         var sites=zones.linked() ? zones.mountainSites() : HangingValleys.plan(zones,layout,pole,seed,base.rift());
         return new Planet(seed,pole,options,base.north,base.halfWidth,base.halfLength,base.southAngle,
                 base.northAngle,layout,base.marine,base.zones,sites);

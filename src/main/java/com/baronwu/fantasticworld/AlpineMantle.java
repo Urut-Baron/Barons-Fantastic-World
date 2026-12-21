@@ -61,6 +61,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                         double exposure=site.divide().exposure(site,x,z);
                         // 只在陡而凸的岩肋削薄雪盖，仍由原岩层函数决定露出的石材。
                         double windward=exposure*fade(slope,.46,1.04)*fade(y,842,963);
+                        // 维护提示：调整冰雪暴露比例时保留原岩层，优先改变表面覆盖条件，避免破坏雪下的侵蚀纹理。
                         if(site.cascading()) {
                             // 迎风斜棱失雪，冰留在背风汇雪沟内。山腹仍由原始岩层与覆雪确定。
                             var range=site.divide();

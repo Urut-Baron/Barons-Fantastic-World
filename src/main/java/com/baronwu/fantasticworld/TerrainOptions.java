@@ -49,6 +49,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         // alpha.69–76 自动写出的全局默认值，已建世界绝不迁移。
         if(!world && !versioned && table.size()==.6)
             table=new Band(table.weight(),1,table.height());
+        // 维护提示：以下开关按地形版本逐层启用。旧世界缺键时保持原布局，不能直接套用新世界默认值，否则新区块可能断层。
         boolean floor=!legacy && Boolean.parseBoolean(p.getProperty("plateauValleys",world?"false":"true"));
         // alpha.80 已有世界只有明确写入 valleyRanges 才能更换两岸轮廓。
         boolean spurs=floor && Boolean.parseBoolean(p.getProperty("valleySpurs",world?"false":"true"));

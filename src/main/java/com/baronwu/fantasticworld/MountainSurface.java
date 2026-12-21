@@ -85,6 +85,7 @@ final class MountainSurface {
         var site=HangingValleys.at(planet.valleys(),x,z);
         var cliff=site==null ? null : CliffProfile.at(site,x,z);
         // alpha.81 分水岭内部已给出最终山面，无需再为被完全替代的旧山体采样 16 个邻点。
+        // 维护提示：完整覆盖区的剖面已含高原基底，再加一次会抬高河床。边缘仍需与外围地形平滑混合。
         if(site!=null && site.divided() && cliff!=null && cliff.blend()==1 && rift==0)
             return new Profile(cliff.floor(),1,0,cliff,null,1,1,0);
         var spurs=site!=null && site.relief()!=null ? site.relief().spurs() : null;

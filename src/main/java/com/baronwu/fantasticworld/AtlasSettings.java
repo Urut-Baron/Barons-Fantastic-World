@@ -67,6 +67,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
         active = stored.layout(server.getWorldData().worldGenOptions().seed(),stored.terrain());
     }
 
+    // 维护提示：区分已有世界与新建世界的默认值。调全局设置后先确认实际加载的是哪份配置。
     static AtlasSettings readOrCreate(Path path, AtlasSettings defaults, boolean world) {
         try {
             Properties p = new Properties();

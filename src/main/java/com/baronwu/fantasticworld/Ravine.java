@@ -89,6 +89,7 @@ record Ravine(double bed,double cut,double core,Gallery gallery) {
     }
 
     // 沿背山一侧试探多条出谷方向，要求台面、过渡带和陆上低地依次出现。
+    // 维护提示：旧高原裂谷与新版融水河道分开规划。修复瀑布或悬河时不要重新启用深裂谷。
     static List<Route> plan(ReliefZones zones,EarthLayout earth,int pole,long seed) {
         var routes=new ArrayList<Route>();
         for(var center:zones.centers()) {

@@ -23,6 +23,7 @@ public final class ValleyFanCheck {
         return Math.hypot(s.x(a*k,v)-s.x(a*k,-v),s.z(a*k,v)-s.z(a*k,-v))/k;
     }
 
+    // 维护提示：在投影后的世界坐标里检查弧度和展宽，避免正反变换同时出错却通过往返测试。
     private static void shape(Planet p,Site s) {
         var r=s.divide();
         double k=r.scale();

@@ -35,6 +35,7 @@ public record RegionalRift(DensityFunction layout, DensityFunction detail, Densi
             if(settings.geography().hangingValleys())
                 h=CanyonRock.sculpt(settings.planet().seed(),blockX,blockZ,h,smooth(.1,.76,influence));
             // 固定裂谷河床 Y61，只放大两岸的相对高差。
+            // 维护提示：以基准水位为锚点缩放露出部分，不能直接乘整个高度，否则水下地形也会漂移。
             return h+Math.max(0,h-61)*(settings.terrain().rift().height()-1);
         }
         double x = blockX, z = blockZ;

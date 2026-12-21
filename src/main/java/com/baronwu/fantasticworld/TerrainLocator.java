@@ -77,6 +77,7 @@ final class TerrainLocator {
         Target ice=null,valley=null,foot=null,shoulder=null,table=null;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
+            // 维护提示：定位点必须经过山组投影。移动瀑布口时同步核对 CascadeValley 的落差位置，避免传送到旧河段。
             if(site.divided()) {
                 var r=site.divide();
                 double k=r.scale();

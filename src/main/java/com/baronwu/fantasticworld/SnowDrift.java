@@ -18,6 +18,7 @@ record SnowDrift(double reserve,int depth,int iceStart,boolean blue) {
 
     static SnowDrift snowfield(int y,double slope,double hollow,double shade,double chute,
                               double warmth,double wind,double grain,double rib,boolean detail,boolean bands) {
+        // 维护提示：背阴凹槽积雪、突出的岩脊露岩。调整远景雪线时保留这种局部差异，避免整座山出现水平白边。
         double lee=Math.clamp(.55*shade+.32*hollow-.34*rib,-1,1);
         double wall=fade(slope,1.25,3.54);
         double scour=wall*(115+238*fade(rib,-.14,.75))*(1-.72*chute);

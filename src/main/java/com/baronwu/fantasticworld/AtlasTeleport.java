@@ -23,6 +23,7 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 final class AtlasTeleport {
     // 半径不超过半个区块，中心及相邻八个区块足以覆盖所有候选列。
     private static final int RADIUS = 6, TIMEOUT = 30 * 20;
+    // 维护提示：定位传送可指定观察方向，普通地图传送要保留玩家原朝向，不能把缺省角度当成零度。
     private record Pending(AtlasProtocol.Jump request, int start, Float yaw, float pitch) {}
     private static final Map<ServerPlayer, Pending> pending = new WeakHashMap<>();
 

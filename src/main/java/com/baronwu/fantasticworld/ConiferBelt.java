@@ -51,6 +51,7 @@ final class ConiferBelt {
     }
 
     // 温度直接使用气候采样器的结果，其中已有海拔降温。寒带林线较低，过冷与过暖两端均淡出。
+    // 维护提示：这里描述针叶林适生程度。调整林线上限时同时核对雪线与低处混交林的交叠范围。
     static double suitability(int y,double temperature,double wet,double slope) {
         double cold=fade(temperature,-1.42,-.88)*(1-fade(temperature,-.19,.11));
         double moisture=.41+.59*fade(wet,-.76,.18);

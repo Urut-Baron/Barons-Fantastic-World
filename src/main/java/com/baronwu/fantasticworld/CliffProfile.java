@@ -25,6 +25,7 @@ record CliffProfile(Site site,double u,double v,double front,double side,double 
         return c!=null&&c.waterBasin()&&c.floor<=c.waterline()
                 ? Math.max(ground,c.waterline()) : ground;
     }
+    // 维护提示：当前山谷也使用这份剖面。水面供地图显示，河床供密度计算，两种高度不可互换。
     boolean waterBasin() {
         return shore<1.09 && (site.valley() ? blend()>=.999 : weight>=.85);
     }

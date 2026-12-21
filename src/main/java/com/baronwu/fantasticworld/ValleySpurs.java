@@ -25,6 +25,7 @@ record ValleySpurs(List<Peak> peaks,double lip) implements ValleyRelief.Flank {
         }
     }
 
+    // 维护提示：这里只规划旧版支脉。排查某个世界的山谷前先看 ValleyRelief.plan 选用了哪条路径。
     static ValleySpurs plan(Site s,TerrainOptions.Band mountain,double lip) {
         var peaks=new ArrayList<Peak>();
         double size=Math.clamp(Math.pow(mountain.size(),.23),.78,1.22);

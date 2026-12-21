@@ -13,6 +13,7 @@ record MountainBeds(long seed,double offset,double thickness,double seam) {
     }
 
     // 软层向内退让，硬层保留突出的棱。只在山腰以上侵蚀，不改变山顶轮廓。
+    // 维护提示：侵蚀用于打破整齐的层面。检查岩层连续性应比较相邻列，避免逐方块随机造成碎斑。
     double erosion(double y) {
         double layer=(y-800+offset+4*seam)/thickness;
         double band=layer-Math.floor(layer);

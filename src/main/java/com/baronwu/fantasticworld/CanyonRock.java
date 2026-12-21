@@ -12,6 +12,7 @@ final class CanyonRock {
         return h-d*(1-fade(Math.abs(d),radius*.49,radius));
     }
 
+    // 维护提示：这里处理岩壁局部形状。高原到平原的整体落差应由纵剖面分配，避免靠局部侵蚀修正谷底。
     static double sculpt(long seed,int x,int z,double h,double mask) {
         if(mask<=0 || h<=108)return h;
         double tilt=18*Planet.noise(x/192.,z/192.,seed^0x7761);

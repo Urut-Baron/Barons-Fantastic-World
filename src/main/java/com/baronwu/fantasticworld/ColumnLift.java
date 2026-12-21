@@ -86,6 +86,7 @@ public record ColumnLift(DensityFunction argument, DensityFunction lift,
         } else {
             // 新山面已在按列估高时完成峰顶收束，旧世界继续使用原来的逆变换。
             mountain = MountainSurface.density(profile.height(), settings.geography().tallPeaks() ? y : sourceY(y));
+            // 维护提示：这里只处理最终密度中的切削。若预览和实际山体轮廓都异常，先查上游 MountainSurface。
             if(carve && profile.cliff()!=null)
                 mountain=profile.cliff().density(p.blockX(),y,p.blockZ(),profile.height(),mountain);
             if(carve && profile.gallery()!=null)

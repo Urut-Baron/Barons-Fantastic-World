@@ -31,6 +31,7 @@ final class AlpineFeatures {
     static ConfiguredFeature<?,?> tree(Registry<ConfiguredFeature<?,?>> trees,RandomSource rand,
                                        boolean cold,ConfiguredFeature<?,?> fallback) {
         // 保留约三分之一的原种和林内高树。随机起点后环查，未安装的模组不占落点。
+        // 维护提示：这里决定已有落点是否尝试换树种。调林地疏密应查上游落点筛选，增加此概率不会增加树的数量。
         if(rand.nextDouble()>=.67)return fallback;
         var choices=cold?COLD:MILD;
         int start=rand.nextInt(choices.size());
@@ -48,6 +49,7 @@ final class AlpineFeatures {
     private static final List<TagKey<Block>> METALS=List.of(tag("ores/zinc"),tag("ores/tin"),
             tag("ores/lead"),tag("ores/silver"),tag("ores/nickel"),tag("ores/aluminum"));
 
+    // 维护提示：这里只为露头选矿种。模组矿石还需匹配矿种和宿主岩标签，不能据此认定其地下矿脉也已生成。
     static Block metal(long seed,int x,int y,int z,boolean dark,Block fallback) {
         // 低频场对整簇选材，不另外造矿点。公共金属标签还需与主世界母岩标签相交。
         if(FaceNoise.field(seed^0x820bL,x,y,z,43,31)<.19)return fallback;

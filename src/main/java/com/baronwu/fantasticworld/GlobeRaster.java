@@ -52,6 +52,7 @@ final class GlobeRaster {
                     var site=HangingValleys.at(settings.planet().valleys(),x,z);
                     var cliff=site==null?null:CliffProfile.at(site,x,z);
                     if(cliff!=null) {
+                        // 维护提示：地球仪也要套用局部山谷剖面，仅取大陆基础高度会漏掉出山谷地。
                         h=cliff.top(h);
                         if(site.divided() && cliff.waterBasin())h=Math.max(h,cliff.waterline());
                     }

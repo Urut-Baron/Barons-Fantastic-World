@@ -15,6 +15,7 @@ final class AlpineFlora {
     private final double[] temperatures=new double[256];
     private final boolean[] stable=new boolean[256];
 
+    // 维护提示：先筛选能种树的地表，再选择树种。若整片山坡无树，优先检查坡度和地表稳定性。
     void candidate(int x,int y,int z,double temperature,double slope,int depth,int[] heights,int k,int side) {
         if (slope>1.18 || temperature<-.71 || y>=945) return;
         int slot=(x&15)+16*(z&15);

@@ -9,6 +9,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  */
 record ValleyRanges(double spacing,double scale,double height,double amplitude,double lean)
         implements ValleyRelief.Flank {
+    // 维护提示：旧版排山的起伏在这里规划。修改级联山谷的小山高度应查 CascadeValley.hills。
     static ValleyRanges plan(Site s,TerrainOptions.Band mountain) {
         // 在约 1400 格的出山段留出三到四道脊。压缩尺度变化，避免极端倍率把山列合并成一座山。
         double size=Math.pow(mountain.size(),.22);

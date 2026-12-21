@@ -16,6 +16,7 @@ record ValleyRelief(double back,double lip,double start,Flank spurs,AlpineDivide
     static final int HEAD=-980, BREAK=-330, PLAIN=285;
 
     static ValleyRelief plan(Site s,ReliefZones zones) {
+        // 维护提示：这里按存档选择地形算法。旧版支脉和排山是独立方案，不能和新山系重复累加。
         if(s.divided()) {
             var divide=AlpineDivide.plan(s,zones);
             return new ValleyRelief(divide.table(),divide.head(),0,null,divide);

@@ -10,6 +10,7 @@ import static com.baronwu.fantasticworld.HangingValleys.Site;
 record CliffTrail(Site site,double center,double reach,double distance,double altitude,double tilt) {
     record Shelf(int top,int depth,double rim) {}
 
+    // 维护提示：浮空路段属于旧冰崖方案。新版山谷的步行路线由 AlpineDivide.trail 描述。
     static CliffTrail plan(Site s) {
         return new CliffTrail(s,64*Planet.point(2,1,s.seed()),89+21*Planet.point(2,2,s.seed()),
                 271+12*Planet.point(2,3,s.seed()),s.bed()+279+38*Planet.point(2,4,s.seed()),

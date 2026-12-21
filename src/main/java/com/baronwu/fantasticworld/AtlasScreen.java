@@ -136,6 +136,7 @@ public final class AtlasScreen extends Screen {
     private Button button(int x,int w,String label,Runnable action) {
         return addRenderableWidget(Button.builder(Component.literal(label),b->action.run()).bounds(x,height-23,w,20).build());
     }
+    // 维护提示：验证设置生效要对照同一布局的预览和实际生成，避免把更换布局造成的差异当成缩放效果。
     void applyOptions(TerrainOptions terrain,double cold,double biomeSize,boolean travel,Geography geography) {
         var current=AtlasSettings.active;
         if (terrain.equals(current.terrain()) && cold==current.coldWeight() && biomeSize==current.biomeSize()

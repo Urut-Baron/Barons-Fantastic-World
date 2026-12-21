@@ -47,6 +47,7 @@ final class FoothillFlora {
     }
 
     // alpha.75 保留本地群系的树，只在湿热低处偶尔混入小型丛林树。
+    // 维护提示：山脚混交林的树种选择与落点密度分开。增加湿润树种比例时保留普通林木的空间。
     static Tree mixed(double t,double wet,double roll,boolean low) {
         if(low && roll<.065*fade(t,.26,.58)*fade(wet,.22,.56))return Tree.JUNGLE;
         double conifers=1-fade(t,-.82,.12);

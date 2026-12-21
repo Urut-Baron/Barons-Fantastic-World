@@ -55,6 +55,7 @@ record AtlasBiomes(Lookup lookup, boolean estimated, String path, BiomeManager m
 
         static Holder<Biome> sample(terrablender.worldgen.IExtendedParameterList<Holder<Biome>> regions,
                                     Climate.Sampler climate,int x,int y,int z,double scale) {
+            // 维护提示：气候采样已由 AtlasField 缩放。这里只对区域选择的位置做对应变换，避免气候频率被重复缩放。
             return regions.findValuePositional(climate.sample(x,y,z),
                     (int)Math.floor(x/scale),y,(int)Math.floor(z/scale));
         }

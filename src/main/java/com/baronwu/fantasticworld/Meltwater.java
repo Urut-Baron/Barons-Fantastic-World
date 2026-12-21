@@ -15,6 +15,7 @@ import static com.baronwu.fantasticworld.AlpineDivide.*;
  */
 record Meltwater(double bank,int level,double depth,double frost,int fall) {
     // 河床和水位由同一剖面决定。水线外先筑出岸唇，再融入山坡，防止水悬在空中。
+    // 维护提示：河心、岸坡和原地表在这里衔接。检查悬河时对比同一横截面的原地面、修正河床和水位。
     double bed(double ground) {
         double shore=level-depth+(depth+4)*fade(bank,.38,1.12);
         return shore+(ground-shore)*fade(bank,1.12,1.72);
@@ -52,6 +53,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
         return height-Math.max(0,height-rim)*weight*(1-fade(Math.abs(offset),17,252));
     }
 
+    // 维护提示：高原侧汇入湖泊，出山侧流向平原。两侧共用局部坐标，不能按世界坐标的正负判断上下游。
     static Meltwater at(AlpineDivide r,Site s,double a,double b) {
         if(s.cascading() && a>=-1090)return CascadeValley.water(r,s,a,b);
         if(a< -3210 || a>3390 || Math.abs(b)>990)return null;
@@ -109,6 +111,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
         return new Meltwater(bank,(int)Math.floor(Math.min(1300,line)),depth,ice,fall);
     }
 
+    // 维护提示：这里实际写入水方块。若预览有河而实景缺水，检查 CliffGarden 的两次调用和水帘高度。
     static boolean place(WorldGenLevel world,Site s,int x0,int z0,boolean finish) {
         AlpineDivide r=s.divide();
         // alpha.83 高原端横向收紧，斜向穿过区块的水道需多留一圈余量。

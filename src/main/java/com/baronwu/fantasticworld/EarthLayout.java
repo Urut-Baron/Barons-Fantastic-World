@@ -139,6 +139,7 @@ final class EarthLayout {
     }
 
     // 用生成群岛时的同一条带状场区分岛链与散岛。沿陆桥平滑接回大陆。
+    // 维护提示：这里选择当地陆地的起伏倍率。调整大陆轮廓大小时要区分水平范围和垂直起伏。
     double reliefScale(int bx,int bz,TerrainOptions.Land land) {
         if(geo.islands()==0 || (land.island()==land.continent() && land.chain()==land.continent()))
             return land.continent();

@@ -19,6 +19,7 @@ record FrostSpire(long key, int tier, double u0, double v0, double height, doubl
                   boolean melt, int lampX, int lampZ, int tipX, int tipZ) {
     record Slice(int bottom,int top,double mid,double side,double half) {}
 
+    // 维护提示：仅维护旧版冰刺形状。新山系的冰雪覆盖由 AlpineMantle 处理，不能通过启用旧冰崖来补冰。
     static List<FrostSpire> plan(Site site,double cold) {
         if(site.valley())return List.of();
         if(site.linked())return crystals(site,cold);

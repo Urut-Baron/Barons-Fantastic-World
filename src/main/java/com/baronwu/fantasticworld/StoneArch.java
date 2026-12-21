@@ -59,6 +59,7 @@ final class StoneArch {
     }
 
     // alpha.81 先给整片弧形山系找连续陆地。小大陆缩小整片地貌，不裁断外侧谷道。
+    // 维护提示：类名沿用早期石拱方案。这里为整组高原、分水岭和出山谷地选址，缩小时要保留三者的相对位置。
     private static List<Site> divides(List<Choice> choices,ReliefZones zones,EarthLayout earth,int pole,IcecrownRift rift) {
         var result=new ArrayList<Site>();
         // 只在建图时做稀疏陆地检查。先安置完整山系，再检查尚有空间的小型大陆。
@@ -73,6 +74,7 @@ final class StoneArch {
                 if(zones.edge().inside(s.x(-2170*k,0),s.z(-2170*k,0))< -120)continue;
                 if(zones.edge().inside(s.x(3490*k,0),s.z(3490*k,0))> -470)continue;
                 // alpha.83 在实际扇面上检查陆地，避免两翼伸进海里，又不要求扇形外的空角是陆地。
+                // 维护提示：候选点还没绑定地形表，必须用候选尺度直接投影两翼再检查海岸，否则展开后谷口可能落海。
                 var fan=ValleyFan.plan(s,k);
                 for(int u=-2900;u<=3950;u+=360)for(int v=-2630;v<=2630;v+=375) {
                     int x=fan==null?s.x(u*k,v*k):s.x()+fan.project(u*k,v*k,s.dx(),-s.dz());

@@ -54,6 +54,7 @@ public final class PlateauBiome {
         if (planet==null || planet.zones()==null || !planet.zones().plateauPeaks()) return original;
         // 台面群系跟随高原。雪峰的温度仍由真实海拔决定。
         double scale=planet.options().plateau().height();
+        // 维护提示：低海拔繁茂洞穴替换仅针对旧冰崖。新山谷保留原群系，以便其他模组按自身群系规则布置植被。
         if(h<116+324*scale) {
             if(h<80||planet.valleys().isEmpty())return original;
             int bx=QuartPos.toBlock(x),bz=QuartPos.toBlock(z);

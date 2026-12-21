@@ -22,6 +22,7 @@ record MountainApron(double surface,double influence) {
 
     // 崖脚积湿沿谷口散开。高原背面和独立峡湾使用原有气候。
     static double damp(Site s,double u,double v) {
+        // 维护提示：当前山前草甸跟随分水岭坐标，修改旧版坡脚范围不会改变新版河岸的分布。
         if(s.divided())return s.divide().meadow(s,u,v)*fade(u/s.divide().scale(),210,1600);
         if(u< -148 || u>1210 || Math.abs(v)>960)return 0;
         if(s.valley())return fade(u,-148,227)*(1-fade(u,830,1210))
