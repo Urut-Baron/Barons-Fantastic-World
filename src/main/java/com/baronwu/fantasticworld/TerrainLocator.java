@@ -22,7 +22,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","plateau","left","right","falls","lake","plain","ravine","outlet"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -73,7 +73,7 @@ final class TerrainLocator {
                 +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
-        Target left=null,right=null,falls=null,lake=null,ridge=null,plain=null;
+        Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,plain=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
@@ -95,6 +95,14 @@ final class TerrainLocator {
                 ridge=target(site,"ridge",r.spine(site,0)*k,0,r.spine(site,440)*k,440*k,"沿雪鞍向邻峰走");
                 falls=target(site,"falls",1525*k,r.trail(site,1525*k,0),1360*k,
                         Meltwater.channel(r,site,1360)*k,"从下游望向瀑布");
+                if(site.cascading()) {
+                    int step=CascadeValley.upper(0),end=CascadeValley.FINAL;
+                    upper=route(site,"upper",0,step+235,step,"从下游回望主谷上瀑");
+                    merge=route(site,"merge",-1,2160,1970,"从左岸望向汇流口");
+                    shoulder=route(site,"slope",0,step-150,step+20,"沿河下行到第一段跌水");
+                    falls=route(site,"falls",0,end+338,end,"从潭边回望汇流后的大瀑布");
+                    plain=route(site,"plain",0,3310,end,"从平原回望汇流瀑布和雪山");
+                }
                 continue;
             }
             if(site.valley()) {
@@ -158,13 +166,13 @@ final class TerrainLocator {
             nearest=distance;
         }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,falls,lake,ridge,ice,foot,shoulder,table,head,exit}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,ice,foot,shoulder,table,head,exit}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
                 // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
                 float pitch=switch(t.name()) {
-                    case "plateau","lake","plain","falls" -> -13f;
+                    case "plateau","lake","plain","falls","upper" -> -13f;
                     case "ridge","grove" -> ridge==null?20f:-5f;
                     case "valley" -> ridge==null?-17f:14f;
                     default -> 15f;
