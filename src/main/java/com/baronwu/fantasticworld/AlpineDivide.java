@@ -128,6 +128,8 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
 
     private double crown(Site s,double a,double b) {
         double axis=spine(s,b),delta=a-axis;
+        // alpha.84 此处决定山谷内的最终高度。核心区不再经过 MountainSurface 的旧版峰肩切削。
+        if(s.massifs())return s.relief().massif().lift(s,this,a,b,axis);
         double rib=b+delta*.26+46*s.noise(a/290,b/370,8108);
         double knuckle=1-Math.abs(s.noise(rib/305,a/586,8109));
         double broken=Math.abs(s.noise(rib/119,a/278,8110));
@@ -163,6 +165,9 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
     double exposure(Site s,int x,int z) {
         double a=s.along(x,z)/scale,b=s.across(x,z)/scale;
         double delta=a-spine(s,b);
+        // alpha.84 裸岩沿抬起的山肋走，雪槽保留连片白坡。退到山脚前把控制权交还给当地气候。
+        if(s.massifs())return envelope(s,a,b)*fade(Math.abs(delta),24,155)
+                *(1-fade(a,-452,0))*AlpineMassif.rib(s,a,b);
         double rib=b+delta*.26+46*s.noise(a/290,b/370,8108);
         return envelope(s,a,b)*fade(Math.abs(delta),25,124)
                 *fade(Math.abs(s.noise(rib/63,delta/306,8112)),.16,.78);

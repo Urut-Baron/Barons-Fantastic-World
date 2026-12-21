@@ -90,11 +90,19 @@ final class CascadeValley {
 
     // 谷山由错开的矮山簇和宽缓山肩构成。顺流的基面及相对高度分别降低。
     // 维护提示：山谷的小山叠在逐渐下降的谷底上。调整山丘起伏时不要连河床一起抬升，也不要复用雪山峰高。
-    private static double hills(AlpineDivide r,Site s,double a,double b,double d) {
+    private static double hills(AlpineDivide r,Site s,double a,double b,double d,double path) {
         double warp=s.noise(a/381,b/429,8204);
         double x=a+.26*b+133*warp, z=b+106*s.noise(a/360,b/296,8205);
         double h=1-fade(Math.abs(Math.sin(x/188+r.phase()+.44*Math.sin(z/127))),.02,1);
         double spur=1-fade(Math.abs(Math.sin(z/141-x/413+warp)),0,1);
+        // alpha.84 只缩小两岸小峰间距。把两组高度渐混，若直接渐变周期，越远的山脚相位跳得越大。
+        if(s.massifs() && d>200) {
+            double mix=fade(d,200,356)*fade(path,24,116);
+            double shortH=1-fade(Math.abs(Math.sin(x/173+r.phase()+.44*Math.sin(z/127))),.02,1);
+            double shortSpur=1-fade(Math.abs(Math.sin(z/130-x/413+warp)),0,1);
+            h+=mix*(shortH-h);
+            spur+=mix*(shortSpur-spur);
+        }
         double mound=fade(s.noise(x/235,z/196,8206),-.59,.65);
         double stone=15*s.noise(x/74,z/88,8207)+6*s.noise(x/34,z/46,8208);
         double size=s.valleyScale().width();
@@ -132,8 +140,8 @@ final class CascadeValley {
         double last=descent(a-lip(r,s,b)+edge*shoulder,d,365+edge*561,95);
         drop+=LAST*last;
         double floor=base(r,a)-(r.head()-91)*drop;
-        double h=hills(r,s,a,b,d);
         double path=Math.min(Math.abs(b-trail(r,s,a,side)),Math.abs(b-trail(r,s,a,0)));
+        double h=hills(r,s,a,b,d,path);
         double open=fade(path,9,82);
         double texture=1.35*grain+4*s.noise(a/248,b/171,8209)*open;
         // 外岸步道跟随山肩，越过瀑口时保留连续的下坡面。
@@ -166,6 +174,12 @@ final class CascadeValley {
                     *(1-fade(a,-2340,-2220))*(r.table()-6+2*grain-height);
         } else if(a<0) {
             double cut=fade(a,arm==0?-864:-744,arm==0?-752:-616)*(1-fade(d,49,337));
+            // alpha.84 冰槽上缘提早收坡，沿槽腰逐渐张开。保住河床及其两侧的 49 格平台。
+            if(s.massifs()) {
+                double head=arm==0?-752:-616;
+                double shoulder=fade(a,head-220,head);
+                cut=shoulder*(1-fade(d,49,237+100*fade(a,head-60,-395)));
+            }
             height+=cut*(line(r,a,arm,false)+9-height);
         }
         if(a> -575) {

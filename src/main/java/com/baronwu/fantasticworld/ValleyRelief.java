@@ -7,7 +7,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * alpha.78 在同一条高原山脊内下切宽底山谷。选址时只保留当地两个台面高程和出山坡起点。
  * u 沿谷下行，v 横穿山脊。地表、地球仪与岸边植被复用同一横断面。
  */
-record ValleyRelief(double back,double lip,double start,Flank spurs,AlpineDivide divide) {
+record ValleyRelief(double back,double lip,double start,Flank spurs,AlpineDivide divide,AlpineMassif massif) {
     interface Flank {
         double top(Site site,double u,double v);
     }
@@ -19,7 +19,9 @@ record ValleyRelief(double back,double lip,double start,Flank spurs,AlpineDivide
         // 维护提示：这里按存档选择地形算法。旧版支脉和排山是独立方案，不能和新山系重复累加。
         if(s.divided()) {
             var divide=AlpineDivide.plan(s,zones);
-            return new ValleyRelief(divide.table(),divide.head(),0,null,divide);
+            // alpha.84 每座山只按谷道排一次大小峰。逐列采样不再搜索邻峰或反复计算谷头。
+            return new ValleyRelief(divide.table(),divide.head(),0,null,divide,
+                    s.massifs()?AlpineMassif.plan(s,divide):null);
         }
         double back=level(s,zones,HEAD),lip=level(s,zones,BREAK);
         // 中央匀坡占折算坡长的 85%。手动抬高台面时向上游借长度，不侵入低地水道。
@@ -28,7 +30,7 @@ record ValleyRelief(double back,double lip,double start,Flank spurs,AlpineDivide
         Flank spurs=null;
         if(s.valleyScale().ranges())spurs=ValleyRanges.plan(s,zones.options().mountain());
         else if(s.valleyScale().spurs())spurs=ValleySpurs.plan(s,zones.options().mountain(),lip);
-        return new ValleyRelief(back,lip,start,spurs,null);
+        return new ValleyRelief(back,lip,start,spurs,null,null);
     }
 
     private static double level(Site s,ReliefZones zones,double u) {

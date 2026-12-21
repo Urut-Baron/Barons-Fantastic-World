@@ -1,0 +1,98 @@
+package com.baronwu.fantasticworld;
+
+import static com.baronwu.fantasticworld.HangingValleys.Site;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+
+/**
+ * alpha.84 从三条融水槽反推分水岭上各峰的位置。a 向平原，b 横过山谷，单位为未缩放的格。
+ * ValleyRelief 在选址时建一次峰群。AlpineDivide 与地表覆雪共用同一组斜向山肋。
+ */
+final class AlpineMassif {
+    private final Peak[] peaks;
+    private AlpineMassif(Peak[] peaks) {this.peaks=peaks;}
+
+    // 高度是相对台面的高差。峰顶两侧坡度不同，随下坡方向逐渐分成两条斜脊。
+    record Peak(double a,double b,double height,double lean,double spread) {
+        double relief(double a,double b,double warp,double width) {
+            double run=a-this.a;
+            // 顶部保留折线，迎谷一面的脊延伸约 800 格。越往下，横向越舒缓。
+            double front=Math.max(0,run);
+            double axis=b-this.b-run*lean+warp*fade(Math.abs(run),0,188);
+            double side=Math.abs(axis)/width;
+            double fall=(run<0?-run*1.36:run*.74);
+            double flank=side*(1.08-.38*fade(front,0,510));
+            // 支脊从同一峰头岔开，避开中间的汇雪槽。两坡相接取高面，不把峰高相加。
+            double branch=front*spread;
+            double rib=Math.abs(side-branch)*.89+branch*.51;
+            return height-fall-Math.min(flank,rib);
+        }
+    }
+
+    Peak main() {return peaks[0];}
+
+    static AlpineMassif plan(Site s,AlpineDivide r) {
+        // 两道内脊夹着主谷。主峰落在其中一条脊上，留约三成谷距给主冰槽。
+        int lead=Planet.point(0,0,s.seed()^8400)<0?-1:1;
+        double mid=r.center(s,-650,0);
+        var peaks=new Peak[8];
+        for(int i=0;i<2;i++) {
+            int side=i==0?lead:-lead;
+            double outer=r.center(s,-605,side);
+            double offset=outer-mid;
+            double centre=mid+offset*(.34+.065*Planet.point(i,1,s.seed()^8401));
+            // 主谷上端弯向峰脚时，让峰头避开冰槽最宽的 237 格，不让后续切谷把一侧削平。
+            double bend=r.center(s,-850,0);
+            centre=bend+side*Math.max(275,side*(centre-bend));
+            // 一主一副，两旁的小峰前后错开，避免等距的锯齿。谷侧小峰比主脊低一层。
+            peaks[i]=peak(s,r,centre,202,i==0?777:626,i);
+            peaks[2+i]=peak(s,r,mid+.78*offset,151,556,2+i);
+            peaks[4+i]=peak(s,r,outer+side*(390+96*Planet.point(i,2,s.seed()^8401)),221,597,4+i);
+            peaks[6+i]=peak(s,r,mid+.55*offset,434,435,6+i);
+        }
+        return new AlpineMassif(peaks);
+    }
+
+    private static Peak peak(Site s,AlpineDivide r,double b,double offset,double height,int i) {
+        // 一次性错开峰位。主峰离鞍背最少约 160 格，给后坡保留爬升距离。
+        double a=r.spine(s,b)+offset+41*Planet.point(i,0,s.seed()^8402);
+        return new Peak(a,b,height+(i==0?16:39)*Planet.point(i,1,s.seed()^8402),
+                .23*Planet.point(i,2,s.seed()^8402),.54+.16*Planet.point(i,3,s.seed()^8402));
+    }
+
+    // 约百格宽的弯曲长肋在下方分岔。接近 1 是凸起的岩肋，接近 0 是肋间的雪槽。
+    static double rib(Site s,double a,double b) {
+        double x=b+.23*a+56*s.noise(b/326,a/402,8403)+12*s.noise(b/107,a/146,8404);
+        double fold=s.noise(x/148,a/495,8405)+.27*s.noise((x-.48*a)/77,a/230,8406);
+        return 1-fade(Math.abs(fold),-.075,.74);
+    }
+
+    double lift(Site s,AlpineDivide r,double a,double b,double axis) {
+        double delta=a-axis,side=Math.abs(b);
+        double span=(delta<0?axis-AlpineDivide.LAKE:-axis)*(.62+.38*r.width());
+        if(Math.abs(delta)>=span || side>=2860)return 0;
+        // 鞍背位于各个峰头之后，仍是一条连续可横穿的缓脊。两翼随高原弧线回转。
+        double crest=417+r.scale()*(49*Math.cos(b/253+r.phase())+42*s.noise(b/466,0,8121));
+        double base=crest*(1-fade(Math.abs(delta),0,span));
+        double detail=fade(Math.abs(delta),15/r.scale(),161);
+        double taper=1-fade(side,1880,2860);
+        if(detail==0)return r.rise()*base*taper;
+        double high=base;
+        if(delta>0) {
+            double warp=49*s.noise(b/249,a/323,8407)+12*s.noise(b/117,a/149,8408);
+            for(var peak:peaks) {
+                double h=peak.relief(a,b,warp,r.width());
+                high=Math.max(high,h);
+            }
+        }
+        double fold=rib(s,a,b);
+        // 用长肋定大坡，再以旧版交叉切削收窄宽肩。峰尖、鞍道及冰槽底都不参与二次削低。
+        double shoulder=1-fade(high,607,765);
+        double rock=shoulder*(78*(fold-.48)+23*s.noise((b-.36*a)/93,a/239,8409));
+        double altitude=r.head()+r.rise()*high;
+        double cut=altitude<=920 || shoulder==0 ? 0 : AlpineRidges.summitCut(s.seed(),
+                s.x(a*r.scale(),b*r.scale()),s.z(a*r.scale(),b*r.scale()),altitude,1,true);
+        double edge=1-fade(Math.abs(delta)/span,.57,1);
+        double height=base+detail*edge*(high-base+rock-.53*shoulder*cut);
+        return r.rise()*Math.max(0,height)*taper;
+    }
+}
