@@ -22,7 +22,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -74,7 +74,7 @@ final class TerrainLocator {
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
         Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,plain=null;
-        Target ice=null,valley=null,foot=null,shoulder=null,table=null;
+        Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
             // 维护提示：定位点必须经过山组投影。移动瀑布口时同步核对 CascadeValley 的落差位置，避免传送到旧河段。
@@ -94,6 +94,9 @@ final class TerrainLocator {
                 table=target(site,"plateau",-2810*k,465*k,-1280*k,0,"从湖畔望向弧形山脊");
                 lake=target(site,"lake",-2530*k,-472*k,-2260*k,0,"高原湖与入湖支流");
                 ridge=target(site,"ridge",r.spine(site,0)*k,0,r.spine(site,440)*k,440*k,"沿雪鞍向邻峰走");
+                // alpha.84 同一个峰头给出正面和近景。按本山组坐标转向，不能把所有山都当成朝北。
+                if(site.massifs() && (name.isEmpty() || name.equals("front")))front=lookout(site,false);
+                if(site.massifs() && (name.isEmpty() || name.equals("peak")))peak=lookout(site,true);
                 falls=target(site,"falls",1525*k,r.trail(site,1525*k,0),1360*k,
                         Meltwater.channel(r,site,1360)*k,"从下游望向瀑布");
                 if(site.cascading()) {
@@ -167,13 +170,15 @@ final class TerrainLocator {
             nearest=distance;
         }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,ice,foot,shoulder,table,head,exit}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,front,peak,ice,foot,shoulder,table,head,exit}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
                 // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
                 float pitch=switch(t.name()) {
                     case "plateau","lake","plain","falls","upper" -> -13f;
+                    case "front" -> -32f;
+                    case "peak" -> -49f;
                     case "ridge","grove" -> ridge==null?20f:-5f;
                     case "valley" -> ridge==null?-17f:14f;
                     default -> 15f;
@@ -189,6 +194,48 @@ final class TerrainLocator {
         if(count==0)source.sendFailure(Component.literal("当前布局或边界内没有符合条件的目标。"));
         return count;
     }
+    // alpha.84 仅在玩家查找观景点时采样。候选点先沿谷岸或鞍背错开，再比较到峰顶的遮挡；
+    // 使用投影后的世界坐标连直线，不能沿扇形网格连线。安全站立仍由 AtlasTeleport 判定。
+    static Target lookout(HangingValleys.Site s,boolean close) {
+        var r=s.divide();
+        var m=s.relief().massif().main();
+        double k=r.scale();
+        int tx=s.x(m.a()*k,m.b()*k),tz=s.z(m.a()*k,m.b()*k);
+        double top=CliffProfile.at(s,tx,tz).floor();
+        double best=Double.POSITIVE_INFINITY;
+        Target choice=null;
+        for(int i=0;i<(close?45:13);i++) {
+            double a,b;
+            if(close) {
+                // 每排在两侧各取七个位置。先走鞍背，再退到背坡，最后才选偏向峰头的支棱。
+                int j=i%15;
+                b=m.b()+(j%2==0?1:-1)*((j+1)/2)*34;
+                a=r.spine(s,b)+(i<15?0:i<30?-12:152);
+            } else {
+                a=50+i*38;
+                b=r.trail(s,a*k,0)/k;
+            }
+            int x=s.x(a*k,b*k),z=s.z(a*k,b*k);
+            double length=Math.hypot(tx-x,tz-z);
+            if(close && (length>247 || length<72))continue;
+            double eye=CliffProfile.at(s,x,z).floor()+2;
+            double blocked=0;
+            // 近景逐格，远景每八格取一点。跳过脚下和峰尖的取整误差。
+            for(int j=3;j<length-10;j+=close?1:8) {
+                double t=j/length;
+                var c=CliffProfile.at(s,(int)Math.round(x+(tx-x)*t),(int)Math.round(z+(tz-z)*t));
+                blocked=Math.max(blocked,c.floor()-(eye+t*(top-eye)));
+                if(blocked>=best)break;
+            }
+            if(blocked<best) {
+                choice=new Target(close?"peak":"front",x,z,0,close?"从雪脊近看主峰":"主谷岸边，回望雪山正面",tx,tz);
+                best=blocked;
+                if(best<1)break;
+            }
+        }
+        return choice;
+    }
+
     private static Target route(HangingValleys.Site s,String name,int arm,double a,double look,String text) {
         var r=s.divide();
         double u=a*r.scale(),to=look*r.scale();
