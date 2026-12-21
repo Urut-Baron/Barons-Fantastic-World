@@ -53,6 +53,31 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
         return height-Math.max(0,height-rim)*weight*(1-fade(Math.abs(offset),17,252));
     }
 
+    // alpha.84 与冰板共用湖岸形状。入湖溪流也有很小的 bank，不能只用 bank 区分河与湖。
+    private static double lakeDistance(Site s,double a,double b) {
+        return Math.hypot((a-LAKE)/292,(b-47*Math.sin(a/139))/399)
+                +.12*s.noise(a/154,b/162,8174)+.043*s.noise(a/42,b/44,8175);
+    }
+
+    enum Sheet { OPEN, CLEAR, BLUE, SEAM, SNOW }
+
+    // 只在高原湖最上面一两层成冰，冰下保留水。两族斜交的浅色裂纹不凿开水面。
+    Sheet sheet(Site s,double a,double b) {
+        if(!s.massifs() || a> -2230 || level<460 || bank>=.95 || fall!=0)return Sheet.OPEN;
+        double shore=lakeDistance(s,a,b);
+        if(shore>=.96)return Sheet.OPEN;
+        double patch=s.noise(a/87,b/115,8410);
+        // 将高原垂直压低时冰盖先从岸边退去，低海拔的暖湖沿用原水面。
+        if(shore>fade(level,460,546)+.11*patch)return Sheet.OPEN;
+        double drift=s.noise(a/35,b/53,8411);
+        if(shore+.16*patch+.09*drift>.81)return Sheet.SNOW;
+        double u=a+7*drift+14*patch;
+        double x=s.noise((u+.47*b)/94,b/181,8412);
+        double z=s.noise((b-.36*u)/123,u/162,8413);
+        if(Math.abs(x)<.032 || Math.abs(z)<.022 && patch<.27)return Sheet.SEAM;
+        return patch+.29*drift<-.29 ? Sheet.BLUE : Sheet.CLEAR;
+    }
+
     // 维护提示：高原侧汇入湖泊，出山侧流向平原。两侧共用局部坐标，不能按世界坐标的正负判断上下游。
     static Meltwater at(AlpineDivide r,Site s,double a,double b) {
         if(s.cascading() && a>=-1090)return CascadeValley.water(r,s,a,b);
@@ -61,8 +86,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
         double bank,line,depth,ice;
         int fall=0;
         if(a< -1090) {
-            double shore=Math.hypot((a-LAKE)/292,(b-47*Math.sin(a/139))/399)
-                    +.12*s.noise(a/154,b/162,8174)+.043*s.noise(a/42,b/44,8175);
+            double shore=lakeDistance(s,a,b);
             double side=inlet(s,a,b<0?-1:1);
             double stream=Math.hypot((b-side)/(21+6*s.noise(a/142,b/80,8176)),
                     Math.max(0,Math.max(a+1434,-2570-a))/62);
@@ -149,8 +173,22 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
                 if(!s.cascading() || w.fall==0)continue;
                 // 瀑口由上游供水。潭下有洞时只放下降水柱，绝不凭空铺一层水源封洞。
             }
+            var sheet=w.sheet(s,a,b);
             for(int h=y;h<=Math.max(w.level,w.fall);h++) {
                 var state=world.getBlockState(pos.set(x,h,z));
+                // 植被后只复原本湖顶层。水草、含水结构、矿石与模组作物不能当成水来替换。
+                if(sheet!=Sheet.OPEN && (h==w.level || h==w.level-1 && sheet==Sheet.SNOW)
+                        && (state.isAir() || state.is(Blocks.WATER) || state.is(Blocks.ICE) || state.is(Blocks.SNOW))) {
+                    var ice=switch(sheet) {
+                        case BLUE -> Blocks.BLUE_ICE;
+                        case SEAM -> Blocks.PACKED_ICE;
+                        case SNOW -> h==w.level ? Blocks.SNOW_BLOCK : Blocks.PACKED_ICE;
+                        default -> Blocks.ICE;
+                    };
+                    if(!state.is(ice))changed|=world.setBlock(pos,ice.defaultBlockState(),2);
+                    continue;
+                }
+                if(s.massifs() && state.getBlock() instanceof BushBlock && AlpineFeatures.foreign(state))continue;
                 // 保留湖冰，只有溢流口接近瀑布的短水舌需要开放。
                 boolean outlet=finish && state.is(Blocks.ICE) && (s.cascading()
                         ? CascadeValley.spillway(a,w) : a>=FALL-7 && a<FALL && Math.abs(b-channel(r,s,a))<10);

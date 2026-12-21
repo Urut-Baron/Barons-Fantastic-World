@@ -99,6 +99,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
                 var above=world.getBlockState(pos.set(x,y+1,z));
                 dust=above.is(Blocks.SNOW) && above.getValue(SnowLayerBlock.LAYERS)==1;
                 planted=detailed && above.getBlock() instanceof net.minecraft.world.level.block.BushBlock;
+                if(planted && site!=null && site.massifs() && AlpineFeatures.foreign(above))continue;
                 if (!planted && !dust && !above.isAir() && !above.is(net.minecraft.tags.BlockTags.LEAVES)) continue;
             }
             int k = (z-z0+RADIUS)*SIDE + x-x0+RADIUS;

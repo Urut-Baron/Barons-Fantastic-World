@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import java.util.List;
 
@@ -40,6 +41,11 @@ final class AlpineFeatures {
             if(feature!=null)return feature;
         }
         return fallback;
+    }
+
+    // alpha.84 植物的存活条件由注册它的模组决定。后处理同时保留植株和根部基质。
+    static boolean foreign(BlockState state) {
+        return !BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("minecraft");
     }
 
     private static TagKey<Block> tag(String name) {

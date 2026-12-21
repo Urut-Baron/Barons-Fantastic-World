@@ -25,7 +25,15 @@ final class FoothillFlora {
     enum Tree { SPRUCE, BIRCH, OAK, JUNGLE }
 
     static double coverage(Site s,double u,double v) {
-        if(s.divided())return s.divide().meadow(s,u,v);
+        if(s.divided()) {
+            var r=s.divide();
+            double valley=r.meadow(s,u,v);
+            if(!s.massifs())return valley;
+            // alpha.84 汇流后两翼离主河很远。林带按整片谷山选范围，干岸和林隙仍由局部坡度决定。
+            double a=u/r.scale(),b=v/r.scale();
+            double hills=fade(a,-745,-130)*(1-fade(a,2460,3290))*(1-fade(Math.abs(b),1750,2480));
+            return Math.max(valley,hills);
+        }
         double begin=s.relief()!=null?ValleyRelief.HEAD-80:-550;
         if(u<begin || u>1280 || v< -960 || v>1060)return 0;
         if(s.valley()) {
@@ -76,8 +84,9 @@ final class FoothillFlora {
             double u=s.along(x,z),v=s.across(x,z);
             if(coverage(s,u,v)<=0)continue;
             int y=world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x,z)-1;
-            if(y<88 || y>633 || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
+            if(y<88 || y>(s.massifs()?706:633) || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
             var b=world.getBlockState(p.setY(y));
+            if(s.massifs() && AlpineFeatures.foreign(b))continue;
             double patch=s.noise(u/16,v/19,1301)+.23*s.noise(u/5,v/6,1302);
             // 植被完成之前露出碎石，避免在观景口和缓坡中线种下整排树木。
             if(MountainApron.open(s,u,v)) {
@@ -102,6 +111,9 @@ final class FoothillFlora {
             // 在山肩的平缓地带保留几片可扎根的土壤，石壁、悬挑和湖岸不覆土。
             double offset=v-localAxis(s,u,v);
             boolean shoulder=s.valley()?Math.abs(offset)<(s.cascading()?(224+53*patch)*s.divide().scale():74) : y<590 && v>408 && Math.abs(offset)<142 && patch>-.32;
+            // 在群系植被阶段之前为中低缓坡提供草皮。模组的野菜和树种仍按原群系与稀有度生成。
+            if(s.massifs() && y>=179 && patch>-.72 && Math.abs(offset)>88*s.divide().scale())
+                shoulder=true;
             if(!alluvial && !shoulder)continue;
             // 只在平缓河阶沉积土，只读当前区块内的相邻高度，避开瀑口。
             if(s.cascading() && (Math.abs(world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x^1,z)-1-y)>1
@@ -141,7 +153,7 @@ final class FoothillFlora {
             if(cover==0)continue;
             boolean opening=MountainApron.open(s,u,v);
             int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
-            if(y<87 || y>692 || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
+            if(y<87 || y>(s.massifs()?770:692) || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
             var ground=world.getBlockState(p.setY(y));
             // 主水道已避开小径。若其他模组的浅溪穿过小径，只在水面上补窄木板，
             // 留住水源和河床，不跨区块追踪河道，也不在深水和主河汊上搭桥。
@@ -177,14 +189,15 @@ final class FoothillFlora {
                 changed|=world.setBlock(p.setY(y),ground,2);
             }
             if(!ground.is(BlockTags.DIRT) && !ground.is(Blocks.MOSS_BLOCK))continue;
+            if(s.massifs() && AlpineFeatures.foreign(ground))continue;
             var point=new DensityFunction.SinglePointContext(x,y,z);
             double temp=state.sampler().temperature().compute(point);
             double wet=state.sampler().humidity().compute(point);
-            double growth=cover*fade(temp,-.91,-.36);
-            if(s.cascading()) {
-                // 寒带林线逐渐稀疏，温暖低地保留群系本身的疏密。
-                growth=cover*fade(temp,-1.38,-.64)*(1-fade(y,589,694));
-            }
+            // alpha.84 雪块和已有植物在上面已排除。无雪坡面允许耐寒混交林随海拔逐渐稀疏。
+            double growth;
+            if(s.massifs())growth=cover*fade(temp,-1.65,-.88)*(1-fade(y,648,770));
+            else if(s.cascading())growth=cover*fade(temp,-1.38,-.64)*(1-fade(y,589,694));
+            else growth=cover*fade(temp,-.91,-.36);
             if(growth<=0)continue;
             double moisture=fade(wet,-.55,.71);
             double grove=s.noise(u/63,v/53,1303)+.37*s.noise(u/16,v/18,1304);
@@ -202,6 +215,9 @@ final class FoothillFlora {
                     // 谷心保留不规则的草地，坡脚迎湿的一侧间断成林；树种仍取本地温湿度。
                     double d=v-localAxis(s,u,v);
                     double fringe=fade(Math.abs(d)+28*grove,16,109);
+                    // 不在河谷中央加密。林团内部的适生空位增加约三个百分点，坡度超过 1.18 不补树。
+                    if(s.massifs())chance+=hillside*fringe*(.018+.024*moisture)*(.24+.76*dense)
+                            *(1-fade(slope,.60,1.18));
                     chance*=.18+fringe*(.77+.29*moisture*fade(d,-73,71));
                 }
             }
@@ -226,6 +242,7 @@ final class FoothillFlora {
                 }
             }
             double plants=s.natural() ? .11+.21*moisture : .15+.50*moisture;
+            if(s.massifs())plants+=.16*fade(y,174,310)*(.44+.56*dense);
             if(random.nextDouble()>growth*plants)continue;
             double patch=s.noise(u/9,v/12,1305);
             var plant=moisture>.71 && patch>.51?Blocks.MOSS_CARPET:

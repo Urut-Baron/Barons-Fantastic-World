@@ -69,7 +69,16 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                             double hollowIce=site.noise((b+.27*a)/55,a/216,8219);
                             double ice=.56*tongue+.25*basin+.21*shade-.26*exposure+.12*grain+.37*hollowIce;
                             double erosion=exposure*fade(slope,.41,1.03)*fade(y,756,921);
-                            if(erosion>.39+.24*basin+.15*grain)
+                            // alpha.84 顶端恢复连续雪冠，雪线以下仍沿原土层过渡。上部背风槽优先蓄雪，
+                            // 迎风的陡肋局部露出 MountainBeds 原岩，避免整面山刷白或把峰尖剥光。
+                            boolean summit=site.massifs() && a> -2060 && a<0 && Math.abs(b)<2160;
+                            double cap=summit?fade((y-range.head())/Math.max(.01,range.rise()),588,712):0;
+                            if(summit && (cap>.65 || y>923 && exposure<.29
+                                    && slope<1.67+.44*basin && ice<.30)) {
+                                int depth=Math.max(soil.snow().depth(),4+(int)Math.round(6*cap));
+                                soil=new AlpineSoil(0,soil.temperature(),new SnowDrift(
+                                        Math.max(soil.snow().reserve(),depth),depth,depth,false));
+                            } else if(erosion*(1-cap)>.39+.24*basin+.15*grain)
                                 soil=new AlpineSoil(0,soil.temperature(),new SnowDrift(0,0,0,false));
                             else if(ice>.29 && y>816 && soil.snow().depth()>0) {
                                 int depth=Math.max(6,soil.snow().depth());
