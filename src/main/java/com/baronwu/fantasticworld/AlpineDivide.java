@@ -49,6 +49,23 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
 
     // 三条谷线在迎山的一端较近。每条有自己的大弯和支沟，出山后向两侧散开。
     double center(Site s,double a,int arm) {
+        if(s.cascading() && arm!=0) {
+            double mid=center(s,a,0);
+            double join=fade(a,arm<0?790:1160,arm<0?1850:2200);
+            if(join==1)return mid;
+            // 在逐渐收拢的两岸各留一道不等长的河曲，汇口前消除横向偏移。
+            double bend=83*Math.sin(a/152+phase+arm*2.7)+47*s.noise(a/231,arm,8217);
+            return mid+(separate(s,a,arm)+bend*fade(a,-315,240)-mid)*(1-join);
+        }
+        // 水帘在局部坐标内垂直下落，瀑唇附近暂时收住横向漂移，避免边汊错开。
+        if(s.cascading()) {
+            double offset=a-CascadeValley.FINAL;
+            a=CascadeValley.FINAL+offset*fade(Math.abs(offset),25,127);
+        }
+        return separate(s,a,arm);
+    }
+
+    private double separate(Site s,double a,int arm) {
         double angle=a/(348+36*arm)+phase+arm*1.7;
         return arm*(1110+362*fade(a,0,3100))+139*Math.sin(angle)
                 +59*s.noise(a/405,arm,8103)+22*s.noise(a/164,arm,8104);
@@ -65,6 +82,7 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
     // 小径始终在河岸以上。弯道处留出林隙，小径本身只露出几格宽的土石。
     double trail(Site s,double u,int arm) {
         double a=u/scale;
+        if(s.cascading())return scale*CascadeValley.trail(this,s,a,arm);
         // 绕开主谷湖口的侵蚀边坡，缩小版山组也能保住干岸。
         double shore=arm==0?109+39*fade(a,855,1140)*(1-fade(a,1350,1640)):35;
         return axis(s,u,arm)+scale*(shore+15*s.noise(a/137,arm,8105)
@@ -72,6 +90,8 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
     }
 
     double trailDistance(Site s,double u,double v) {
+        if(s.cascading())return Math.min(Math.abs(v-trail(s,u,0)),
+                Math.min(Math.abs(v-trail(s,u,-1)),Math.abs(v-trail(s,u,1))));
         return Math.abs(v-trail(s,u,arm(s,u/scale,v/scale)));
     }
 
@@ -102,6 +122,18 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         double cap=410+164*knuckle+62*s.noise(b/635,0,8111)-57*broken;
         // 主脊上留一条宽缓的雪鞍。脊顶各峰共用缓变的脊高，不叠加短波陡坎。
         double crest=520+71*Math.cos(b/228+phase)+47*s.noise(b/465,0,8121);
+        if(s.cascading()) {
+            // alpha.82 在原弧形高鞍的两侧叠加斜向峰棱。半波约 420 格，峰间仍可沿鞍背穿行。
+            double draft=b+.19*delta+71*s.noise(b/315,delta/372,8212);
+            double tooth=Math.abs(Math.sin(draft/137+phase));
+            double summit=(1-tooth)*(1-tooth);
+            double line=delta-133-50*Math.sin(b/242+phase);
+            double relief=201+69*s.noise(b/520,0,8218);
+            double apex=(1-fade(Math.abs(line),0,475))*(relief*summit-34*tooth);
+            // 最高点略偏向谷侧，高鞍背后仍有一条能横穿山脊的缓线。
+            crest+=.19*apex+18*Math.cos(draft/72+phase);
+            cap+=apex+47*(.45-broken)-56*fade(broken,.45,.89);
+        }
         double flank=delta<0 ? axis-LAKE : -axis;
         double span=flank*(.62+.38*width);
         double shoulder=1-fade(Math.abs(delta),0,span);
@@ -142,10 +174,11 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         double a=u/scale,b=v/scale;
         double mix=envelope(s,a,b);
         if(mix<=0)return null;
-        int arm=arm(s,a,b);
-        double d=b-center(s,a,arm);
         double base=table+(head-table)*fade(a,-2250,0);
         double height=base+crown(s,a,b);
+        if(s.cascading())return CascadeValley.profile(this,s,a,b,height,mix);
+        int arm=arm(s,a,b);
+        double d=b-center(s,a,arm);
         if(a> -855) {
             // 邻谷之间用软分水线，防止两条不同高度曲线在边界上拼出竖缝。
             double mid=center(s,a,0);

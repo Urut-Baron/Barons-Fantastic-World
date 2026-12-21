@@ -53,6 +53,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
     }
 
     static Meltwater at(AlpineDivide r,Site s,double a,double b) {
+        if(s.cascading() && a>=-1090)return CascadeValley.water(r,s,a,b);
         if(a< -3210 || a>3390 || Math.abs(b)>990)return null;
         // 高原一侧，两个源头各自从雪槽向湖岸下降，入湖前水位与湖面齐平。
         double bank,line,depth,ice;
@@ -110,14 +111,26 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
 
     static boolean place(WorldGenLevel world,Site s,int x0,int z0,boolean finish) {
         AlpineDivide r=s.divide();
-        if(Math.abs(s.across(x0+8,z0+8))>990*r.scale()+13)return false;
+        if(Math.abs(s.across(x0+8,z0+8))>(s.cascading()?1610:990)*r.scale()+13)return false;
         var pos=new BlockPos.MutableBlockPos();
         boolean changed=false;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
             var w=at(r,s,a,b);
             if(w==null || w.bank>1.12)continue;
+            // 两道外侧小径全程在岸上。主径在右支汇口处只跨一次溪，给水面留两格净空。
+            if(finish && s.cascading() && a>1720 && a<2200 && w.bank<=1.12
+                    && Math.abs(b*r.scale()-r.trail(s,a*r.scale(),0))<2.15) {
+                if(world.isEmptyBlock(pos.set(x,w.level+3,z)))
+                    changed|=world.setBlock(pos,Blocks.SPRUCE_PLANKS.defaultBlockState(),2);
+            }
             int y=(int)Math.floor(w.bed(w.level));
+            // alpha.82 密度恰好过零和表面砾石规则可使实底低一两格。只跟随浅凹槽，
+            // 深洞和别的模组已经铺好的水体都不填石。
+            if(s.cascading() && world.isEmptyBlock(pos.set(x,y,z))) {
+                int bottom=y-3;
+                while(y>bottom && world.isEmptyBlock(pos.set(x,y-1,z)))y--;
+            }
             double patch=s.noise(a/19,b/12,8178);
             var ground=world.getBlockState(pos.set(x,y,z));
             if(!finish && AlpineSurface.mountainMaterial(ground)) {
@@ -125,16 +138,24 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
                 changed|=world.setBlock(pos,rock.defaultBlockState(),2);
             }
             // 遇到其他模组挖出的深通道时不填悬空水源，保留原本的河床、结构和矿石。
-            if(!world.getBlockState(pos.set(x,y-1,z)).isSolid())continue;
+            // 薄至一格的实心河床也能承水，不能越过它向下搜到洞里。
+            boolean supported=s.cascading() && ground.isSolid() || world.getBlockState(pos.set(x,y-1,z)).isSolid();
+            if(!supported) {
+                if(!s.cascading() || w.fall==0)continue;
+                // 瀑口由上游供水。潭下有洞时只放下降水柱，绝不凭空铺一层水源封洞。
+            }
             for(int h=y;h<=Math.max(w.level,w.fall);h++) {
                 var state=world.getBlockState(pos.set(x,h,z));
                 // 保留湖冰，只有溢流口接近瀑布的短水舌需要开放。
-                boolean outlet=finish && state.is(Blocks.ICE) && a>=FALL-7 && a<FALL
-                        && Math.abs(b-channel(r,s,a))<10;
-                if(!outlet && !state.isAir() && !(state.getBlock() instanceof BushBlock)
+                boolean outlet=finish && state.is(Blocks.ICE) && (s.cascading()
+                        ? CascadeValley.spillway(a,w) : a>=FALL-7 && a<FALL && Math.abs(b-channel(r,s,a))<10);
+                // 冷群系可在植被阶段用细雪回填冰槽，只在已规划的冰舌内部复原冰面。
+                boolean glacial=finish && s.cascading() && h<=w.level && w.frost>.36 && w.bank<.83
+                        && (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.ICE));
+                if(!outlet && !glacial && !state.isAir() && !(state.getBlock() instanceof BushBlock)
                         && !state.is(Blocks.SNOW) && !state.is(Blocks.MOSS_CARPET))continue;
                 double frost=w.frost+.17*patch+.1*w.bank;
-                var block=h>w.level ? Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,8)
+                var block=!supported || h>w.level ? Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,8)
                         :frost>.8 && h==w.level ? Blocks.SNOW_BLOCK.defaultBlockState()
                         :frost>.36 ? (patch>.18?Blocks.BLUE_ICE:Blocks.PACKED_ICE).defaultBlockState()
                         :Blocks.WATER.defaultBlockState();

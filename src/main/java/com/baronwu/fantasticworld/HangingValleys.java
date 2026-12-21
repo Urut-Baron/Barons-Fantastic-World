@@ -14,6 +14,7 @@ final class HangingValleys {
     record Site(long seed,int x,int z,double dx,double dz,double length,double bed,boolean lake,boolean escarpment,boolean arched,boolean curved,double transition,boolean valley,
                 TerrainOptions.Valley valleyScale,double tableHeight,ValleyRelief relief) {
         boolean divided(){return valley && valleyScale.divides();}
+        boolean cascading(){return divided() && valleyScale.cascades();}
         AlpineDivide divide(){return relief.divide();}
         Site bindTable(ReliefZones zones) {
             if(!valley || !valleyScale.plateauFloor())return this;

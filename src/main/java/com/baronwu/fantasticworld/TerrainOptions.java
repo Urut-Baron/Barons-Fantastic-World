@@ -21,8 +21,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         }
     }
 
-    record Valley(double width,double height,boolean plateauFloor,boolean spurs,boolean ranges,boolean divides) {
-        static final Valley NORMAL=new Valley(1,1,true,true,true,true);
+    record Valley(double width,double height,boolean plateauFloor,boolean spurs,boolean ranges,boolean divides,boolean cascades) {
+        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true);
     }
     record Land(double continent,double island,double chain) {
         static final Land NORMAL=new Land(1,1,1);
@@ -36,7 +36,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
             Band.NORMAL,Band.NORMAL,1.5,Valley.NORMAL,Land.NORMAL,true);
     static final TerrainOptions LEGACY = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,1);
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
-        this(plateau,grassland,mountain,ocean,rift,transition,new Valley(1,1,false,false,false,false),Land.NORMAL,false);
+        this(plateau,grassland,mountain,ocean,rift,transition,new Valley(1,1,false,false,false,false,false),Land.NORMAL,false);
     }
 
     // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
@@ -53,11 +53,12 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         // alpha.80 已有世界只有明确写入 valleyRanges 才能更换两岸轮廓。
         boolean spurs=floor && Boolean.parseBoolean(p.getProperty("valleySpurs",world?"false":"true"));
         boolean ranges=spurs && Boolean.parseBoolean(p.getProperty("valleyRanges",world?"false":"true"));
+        boolean divides=ranges && Boolean.parseBoolean(p.getProperty("alpineDivides",world?"false":"true"));
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
                 Band.read(p,"ocean"),Band.read(p,"rift"),
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
-                        ranges && Boolean.parseBoolean(p.getProperty("alpineDivides",world?"false":"true"))),
+                        divides,divides && Boolean.parseBoolean(p.getProperty("cascadeValleys",world?"false":"true"))),
                 new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
     }
 
@@ -75,6 +76,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         p.setProperty("plateauValleys",Boolean.toString(valley.plateauFloor()));
         p.setProperty("valleySpurs",Boolean.toString(valley.spurs()));
         p.setProperty("valleyRanges",Boolean.toString(valley.ranges()));
+        p.setProperty("cascadeValleys",Boolean.toString(valley.cascades()));
         p.setProperty("alpineDivides",Boolean.toString(valley.divides()));
         p.setProperty("valleySize",Double.toString(valley.width()));
         p.setProperty("valleyHeight",Double.toString(valley.height()));

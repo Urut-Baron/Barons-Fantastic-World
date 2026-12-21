@@ -99,11 +99,14 @@ public final class AlpineDivideCheck {
         check(TerrainOptions.read(props,false).valley().divides(),"global defaults");
         props.setProperty("alpineDivides","false");
         check(TerrainOptions.read(props,false).equals(old),"rollback");
+        props.setProperty("alpineDivides","true");
+        props.remove("cascadeValleys");
+        var previous=TerrainOptions.read(props,true);
         var random=new SplittableRandom(8192);
         for(int pole:new int[]{16000,32000,64000}) {
             int groups=0;
             for(int i=0;i<12;i++) {
-                var p=Planet.create(random.nextLong(),new Geography(true,pole,1,1,1,1,1,1),TerrainOptions.DEFAULT);
+                var p=Planet.create(random.nextLong(),new Geography(true,pole,1,1,1,1,1,1),previous);
                 for(var site:p.valleys()) {
                     check(site.divided() && !site.escarpment() && !site.arched(),"old cliffs");
                     for(int arm=-1;arm<=1;arm++)valley(site,arm);
