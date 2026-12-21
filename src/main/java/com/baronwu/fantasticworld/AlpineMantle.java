@@ -55,13 +55,27 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 shade*=Math.tanh(-z/3500.);
                 var soil=AlpineSoil.sample(y,slope,basin,shade,AlpineRidges.chute(planet.seed(),x,z),
                         zones.trail(x,z),warmth,wind,grain,rib,zones.snowy(),zones.snowcapDetail(),zones.alpineBands());
-                if(y>842 && zones.options().valley().divides()) {
+                if(y>(zones.options().valley().cascades()?756:842) && zones.options().valley().divides()) {
                     var site=HangingValleys.at(planet.valleys(),x,z);
                     if(site!=null && site.divided()) {
                         double exposure=site.divide().exposure(site,x,z);
                         // 只在陡而凸的岩肋削薄雪盖，仍由原岩层函数决定露出的石材。
                         double windward=exposure*fade(slope,.46,1.04)*fade(y,842,963);
-                        if(windward>.57+.24*basin+.16*grain)
+                        if(site.cascading()) {
+                            // 迎风斜棱失雪，冰留在背风汇雪沟内。山腹仍由原始岩层与覆雪确定。
+                            var range=site.divide();
+                            double a=site.along(x,z)/range.scale(),b=site.across(x,z)/range.scale();
+                            double hollowIce=site.noise((b+.27*a)/55,a/216,8219);
+                            double ice=.56*tongue+.25*basin+.21*shade-.26*exposure+.12*grain+.37*hollowIce;
+                            double erosion=exposure*fade(slope,.41,1.03)*fade(y,756,921);
+                            if(erosion>.39+.24*basin+.15*grain)
+                                soil=new AlpineSoil(0,soil.temperature(),new SnowDrift(0,0,0,false));
+                            else if(ice>.29 && y>816 && soil.snow().depth()>0) {
+                                int depth=Math.max(6,soil.snow().depth());
+                                soil=new AlpineSoil(0,soil.temperature(),new SnowDrift(soil.snow().reserve(),
+                                        depth,ice>.33?0:2,ice>.43));
+                            }
+                        } else if(windward>.57+.24*basin+.16*grain)
                             soil=new AlpineSoil(0,soil.temperature(),new SnowDrift(0,0,0,false));
                     }
                 }
@@ -172,7 +186,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             } else {
                 next=block(beds==null?RockBody.at(seed,x,h,z):beds.at(h));
                 if (h>=350 && slope>.48 && d<=face+2)
-                    next=withOre(next,Outcrop.vein(seed,x,h,z));
+                    next=vein(next,seed,x,h,z);
             }
             if (!old.is(next)) changed|=world.setBlock(pos,next.defaultBlockState(),2);
         }
@@ -215,7 +229,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
             } else {
                 next=block(beds.at(h));
-                if (slope>.48 && d<=face+2) next=withOre(next,Outcrop.vein(planet.seed(),x,h,z));
+                if (slope>.48 && d<=face+2) next=vein(next,planet.seed(),x,h,z);
             }
             if (!old.is(next) || next==Blocks.GRASS_BLOCK && dust)
                 changed|=world.setBlock(pos,next.defaultBlockState(),2);
@@ -234,6 +248,16 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             case DIORITE -> Blocks.DIORITE;
             case BLACKSTONE -> Blocks.BLACKSTONE;
         };
+    }
+
+    private Block vein(Block rock,long seed,int x,int y,int z) {
+        var ore=Outcrop.vein(seed,x,y,z);
+        Block vanilla=withOre(rock,ore);
+        if(ore==null || planet.zones()==null || !planet.zones().options().valley().cascades())return vanilla;
+        var site=HangingValleys.at(planet.valleys(),x,z);
+        return site!=null && site.cascading()
+                ? AlpineFeatures.metal(seed,x,y,z,rock==Blocks.DEEPSLATE || rock==Blocks.BLACKSTONE,vanilla)
+                : vanilla;
     }
 
     private static Block withOre(Block rock,Outcrop.Ore ore) {

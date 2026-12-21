@@ -62,7 +62,10 @@ final class AlpineFlora {
                     double mix=t+.29*(random.nextDouble()-.5)-.60*forest;
                     var tree=mix>.55 ? TreeFeatures.OAK : mix>.315 ? TreeFeatures.BIRCH : TreeFeatures.SPRUCE;
                     if(mixed)tree=random.nextDouble()<.46 ? TreeFeatures.BIRCH : TreeFeatures.OAK;
-                    var feature=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getOrThrow(tree);
+                    var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+                    var feature=trees.getOrThrow(tree);
+                    if(site!=null && site.cascading())
+                        feature=AlpineFeatures.tree(trees,random,tree==TreeFeatures.SPRUCE,feature);
                     if (feature.place(world,gen,random,pos.immutable())) {
                         changed=true;
                         continue;

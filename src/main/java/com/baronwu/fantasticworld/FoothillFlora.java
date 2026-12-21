@@ -100,8 +100,11 @@ final class FoothillFlora {
             boolean alluvial=y<=173 && MountainApron.damp(s,u,v)>.27+.18*patch;
             // 在山肩的平缓地带保留几片可扎根的土壤，石壁、悬挑和湖岸不覆土。
             double offset=v-localAxis(s,u,v);
-            boolean shoulder=s.valley()?Math.abs(offset)<74 : y<590 && v>408 && Math.abs(offset)<142 && patch>-.32;
+            boolean shoulder=s.valley()?Math.abs(offset)<(s.cascading()?(224+53*patch)*s.divide().scale():74) : y<590 && v>408 && Math.abs(offset)<142 && patch>-.32;
             if(!alluvial && !shoulder)continue;
+            // 只在平缓河阶沉积土，只读当前区块内的相邻高度，避开瀑口。
+            if(s.cascading() && (Math.abs(world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x^1,z)-1-y)>1
+                    || Math.abs(world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x,z^1)-1-y)>1))continue;
             var cliff=CliffProfile.at(s,x,z);
             if(cliff==null || (cliff.wall()<14 && !shoulder) || cliff.shore()<1.17 || cliff.blend()<.95
                     || Math.abs(cliff.top(y)-y)>4)continue;
@@ -177,6 +180,10 @@ final class FoothillFlora {
             double temp=state.sampler().temperature().compute(point);
             double wet=state.sampler().humidity().compute(point);
             double growth=cover*fade(temp,-.91,-.36);
+            if(s.cascading()) {
+                // 寒带林线逐渐稀疏，温暖低地保留群系本身的疏密。
+                growth=cover*fade(temp,-1.38,-.64)*(1-fade(y,589,694));
+            }
             if(growth<=0)continue;
             double moisture=fade(wet,-.55,.71);
             double grove=s.noise(u/63,v/53,1303)+.37*s.noise(u/16,v/18,1304);
@@ -209,7 +216,10 @@ final class FoothillFlora {
                     case OAK -> TreeFeatures.OAK;
                     case JUNGLE -> giant?TreeFeatures.MEGA_JUNGLE_TREE:TreeFeatures.JUNGLE_TREE;
                 };
-                if(trees.getOrThrow(key).place(world,ctx.chunkGenerator(),random,p.immutable())) {
+                var tree=trees.getOrThrow(key);
+                if(s.cascading() && type!=Tree.JUNGLE)
+                    tree=AlpineFeatures.tree(trees,random,type==Tree.SPRUCE,tree);
+                if(tree.place(world,ctx.chunkGenerator(),random,p.immutable())) {
                     changed=true;
                     continue;
                 }

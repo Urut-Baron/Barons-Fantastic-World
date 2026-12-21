@@ -53,7 +53,9 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         int minY=detailed ? 110 : MIN_Y;
         boolean conifers=detailed && planet.zones()!=null && planet.zones().snowy();
         // 低地只在有针叶林候选群系的区块计算周边坡度，避免给海洋多读一整圈高度。
-        if (chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(minY) &&
+        var site=planet!=null && planet.zones()!=null && planet.zones().curved()
+                ? HangingValleys.at(planet.valleys(),x0+8,z0+8) : null;
+        if ((site==null || !site.cascading()) && chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(minY) &&
                 (!conifers || !ConiferBelt.lowland(world,x0,z0)))return changed;
         int[] heights = new int[SIDE*SIDE];
         // 先取雕刻前的岩面，树冠和刚铺过的薄雪不能影响相邻列的坡度。
@@ -86,6 +88,12 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             boolean dust = top.is(Blocks.SNOW) && top.getValue(SnowLayerBlock.LAYERS) == 1;
             if (dust) top = world.getBlockState(pos.set(x,--y,z));
             if (y < minY || !natural(top) && !(zones!=null && zones.alpineFlanks() && mountainMaterial(top))) continue;
+            // 已铺好的冰舌也属于天然材料，山体覆土不能再次把它涂成草皮或岩石。
+            if(site!=null && site.cascading() && (top.is(Blocks.PACKED_ICE) || top.is(Blocks.BLUE_ICE)
+                    || top.is(Blocks.SNOW_BLOCK))) {
+                var c=CliffProfile.at(site,x,z);
+                if(c!=null && c.waterBasin() && y<=c.waterline()+1)continue;
+            }
             boolean planted=false;
             if (mantle!=null && !dust) {
                 var above=world.getBlockState(pos.set(x,y+1,z));
@@ -143,10 +151,7 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             // 只移走本列覆盖岩面或冰面的单层浮雪，不挖空山体。
             if (dust && (!frozen || ice)) changed |= world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
         }
-        if(zones!=null && zones.curved()) {
-            var site=HangingValleys.at(planet.valleys(),x0+8,z0+8);
-            if(site!=null)changed|=FoothillFlora.grow(context,site,x0,z0,state,heights,SIDE);
-        }
+        if(site!=null)changed|=FoothillFlora.grow(context,site,x0,z0,state,heights,SIDE);
         if (flora!=null) changed|=flora.grow(world,context.chunkGenerator(),context.random(),planet.seed(),x0,z0);
         if(conifers)changed|=ConiferBelt.grow(context,planet,x0,z0,state,heights,SIDE);
         if (planet!=null && !planet.valleys().isEmpty()) changed|=CliffGarden.place(world,planet,x0,z0,climate);

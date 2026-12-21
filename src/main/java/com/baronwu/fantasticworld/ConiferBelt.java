@@ -172,6 +172,8 @@ final class ConiferBelt {
                     if(species<deciduous)
                         tree=configured.getOrThrow(species<deciduous*.61?TreeFeatures.BIRCH:TreeFeatures.OAK);
                 }
+                if(site!=null && site.cascading())
+                    tree=AlpineFeatures.tree(configured,treeRandom,t<-.33,tree);
                 if(!above.isAir())world.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
                 if(tree.place(world,ctx.chunkGenerator(),treeRandom,pos.immutable())) {
                     changed=true;
