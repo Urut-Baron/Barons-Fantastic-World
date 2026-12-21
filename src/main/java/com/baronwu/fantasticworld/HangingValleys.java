@@ -15,6 +15,7 @@ final class HangingValleys {
                 TerrainOptions.Valley valleyScale,double tableHeight,ValleyRelief relief) {
         boolean divided(){return valley && valleyScale.divides();}
         boolean cascading(){return divided() && valleyScale.cascades();}
+        boolean massifs(){return cascading() && valleyScale.massifs();}
         AlpineDivide divide(){return relief.divide();}
         Site bindTable(ReliefZones zones) {
             if(!valley || !valleyScale.plateauFloor())return this;
