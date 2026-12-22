@@ -129,6 +129,8 @@ final class ConiferBelt {
             if(slope>=1.14 || Math.abs(heights[k]-y)>2)continue;
             double gap=0;
             if(site!=null) {
+                // alpha.85 不在薄雪草坡或风蚀裸岩上二次铺土。
+                if(site.snowBelts() && AlpineClimate.above(planet,site,x,y,z)>=-AlpineClimate.FRINGE)continue;
                 double u=site.along(x,z),v=site.across(x,z);
                 // alpha.75 弧坡和谷口由 FoothillFlora 负责，不再重复补种第二层云杉。
                 if(MountainApron.open(site,u,v) || site.natural() && FoothillFlora.coverage(site,u,v)>0)continue;

@@ -76,15 +76,34 @@ final class FoothillFlora {
     }
 
     static boolean prepare(WorldGenLevel world,Site s,int x0,int z0) {
+        var planet=AtlasSettings.active.planet();
         double along=s.along(x0+8,z0+8),across=s.across(x0+8,z0+8);
         if(!s.divided() && (along<(s.relief()!=null?ValleyRelief.HEAD-105:-575) || along>1305 || across< -985 || across>1090))return false;
         var p=new BlockPos.MutableBlockPos();
         boolean changed=false;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             double u=s.along(x,z),v=s.across(x,z);
-            if(coverage(s,u,v)<=0)continue;
+            if(!s.snowBelts() && coverage(s,u,v)<=0)continue;
             int y=world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x,z)-1;
-            if(y<88 || y>(s.massifs()?706:633) || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
+            if(y<88 || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
+            // alpha.85 植被装饰前先给寒带铺底，不能等野花生成了才发现其下方需要覆雪。
+            // 只处理露天的天然地表，不改含水河床、矿石、建筑、模组基质和已有植株。
+            if(s.snowBelts()) {
+                if(AlpineClimate.above(planet,s,x,y,z)>=-AlpineClimate.FRINGE) {
+                    var surface=world.getBlockState(p.setY(y));
+                    if((AlpineSurface.mountainMaterial(surface) || surface.is(BlockTags.DIRT)
+                            || surface.is(Blocks.SAND)) && !AlpineFeatures.foreign(surface)
+                            && !surface.is(Blocks.BLUE_ICE) && !surface.is(Blocks.PACKED_ICE)
+                            && !surface.is(Blocks.SNOW_BLOCK)) {
+                        var column=CliffProfile.at(s,x,z);
+                        if(column!=null && !column.waterBasin() && Math.abs(y-column.floor())<12)
+                            changed|=world.setBlock(p,Blocks.SNOW_BLOCK.defaultBlockState(),2);
+                    }
+                    continue;
+                }
+                if(coverage(s,u,v)<=0)continue;
+            }
+            if(y>(s.massifs()?706:633))continue;
             var b=world.getBlockState(p.setY(y));
             if(s.massifs() && AlpineFeatures.foreign(b))continue;
             double patch=s.noise(u/16,v/19,1301)+.23*s.noise(u/5,v/6,1302);
@@ -154,6 +173,8 @@ final class FoothillFlora {
             boolean opening=MountainApron.open(s,u,v);
             int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
             if(y<87 || y>(s.massifs()?770:692) || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
+            // 风蚀露岩也属于寒带，不能因为没看到雪就把草皮和花补回去。
+            if(s.snowBelts() && AlpineClimate.above(AtlasSettings.active.planet(),s,x,y,z)>=-AlpineClimate.FRINGE)continue;
             var ground=world.getBlockState(p.setY(y));
             // 主水道已避开小径。若其他模组的浅溪穿过小径，只在水面上补窄木板，
             // 留住水源和河床，不跨区块追踪河道，也不在深水和主河汊上搭桥。

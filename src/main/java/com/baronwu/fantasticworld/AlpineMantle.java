@@ -47,6 +47,28 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         // 陡峭凸脊露出整片岩面，雪线不再逐格追随坡面的小台阶。
         double rib=.78*mass.getValue(u,0,v)+.74*field+.28*grain-.36*basin;
         double snow=y-snowLine-430*fade(slope,1.2,3.3)*fade(rib,.32,.74);
+        // alpha.85 先按山组雪线处理峰体和近岸高肩。它们可能已离开原版的高原范围。
+        if(zones!=null && zones.options().valley().snowBelts() && zones.snowy() && y>=210) {
+            var site=HangingValleys.at(planet.valleys(),x,z);
+            double excess=AlpineClimate.above(planet,site,x,y,z);
+            if(excess>=-AlpineClimate.FRINGE) {
+                double shade=(heights[k+6*side]-heights[k-6*side])/(12*Math.sqrt(1+slope*slope));
+                shade*=Math.tanh(-z/3500.);
+                var cold=AlpineClimate.surface(site,x,y,z,excess,slope,basin,shade,grain,wind,face);
+                boolean changed=flank(pos,x,y,z,face,slope,dust,planted,cold);
+                // 雪线附近的缓坡保留草甸基底。白色侧面由 snowy 控制，白色顶面要有真实雪层。
+                if(excess<0 && slope<.95 && face<=1 && world.getBlockState(pos.set(x,y,z)).is(Blocks.SNOW_BLOCK)) {
+                    var above=world.getBlockState(pos.setY(y+1));
+                    if(above.isAir() || above.is(Blocks.SNOW)) {
+                        var grass=Blocks.GRASS_BLOCK.defaultBlockState()
+                                .setValue(net.minecraft.world.level.block.SnowyDirtBlock.SNOWY,true);
+                        changed|=world.setBlock(pos.setY(y),grass,2);
+                        changed|=world.setBlock(pos.setY(y+1),Blocks.SNOW.defaultBlockState(),2);
+                    }
+                }
+                return changed;
+            }
+        }
         SnowDrift deposit=null;
         if (deposits || zones!=null && zones.plateauPeaks() && plateau>.65 && y>=440
                 && Math.abs((double)z)<.74*planet.pole() && zones.fjord(x,z)<.10) {
