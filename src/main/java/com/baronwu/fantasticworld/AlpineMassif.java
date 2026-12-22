@@ -9,7 +9,15 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  */
 final class AlpineMassif {
     private final Peak[] peaks;
-    private AlpineMassif(Peak[] peaks) {this.peaks=peaks;}
+    private final AlpineSpur[] spurs;
+    private AlpineMassif(Peak[] peaks,AlpineSpur[] spurs) {this.peaks=peaks;this.spurs=spurs;}
+
+    // alpha.85 从岸边仰望时，较低的近峰也会占据大部分视野。左右两岸各接一条支脊。
+    AlpineSpur spur(double b) {return b<0?spurs[0]:spurs[1];}
+
+    double foreland(Site s,double a,double b,double old) {
+        return spur(b).height(s,a,b,old);
+    }
 
     // 高度是相对台面的高差。峰顶两侧坡度不同，随下坡方向逐渐分成两条斜脊。
     record Peak(double a,double b,double height,double lean,double spread) {
@@ -49,7 +57,8 @@ final class AlpineMassif {
             peaks[4+i]=peak(s,r,outer+side*(390+96*Planet.point(i,2,s.seed()^8401)),221,597,4+i);
             peaks[6+i]=peak(s,r,mid+.55*offset,434,435,6+i);
         }
-        return new AlpineMassif(peaks);
+        return new AlpineMassif(peaks,s.snowBelts()?new AlpineSpur[]{
+                AlpineSpur.plan(s,r,-1),AlpineSpur.plan(s,r,1)}:null);
     }
 
     private static Peak peak(Site s,AlpineDivide r,double b,double offset,double height,int i) {
@@ -88,6 +97,14 @@ final class AlpineMassif {
         // 用长肋定大坡，再以旧版交叉切削收窄宽肩。峰尖、鞍道及冰槽底都不参与二次削低。
         double shoulder=1-fade(high,607,765);
         double rock=shoulder*(78*(fold-.48)+23*s.noise((b-.36*a)/93,a/239,8409));
+        // alpha.85 把主峰前方的平直斜面分成上部陡坡、中段岩肩和下部雪槽。
+        // 山腰顺着长肋斜向错开，避开峰尖及横越分水岭的鞍道。
+        if(s.snowBelts() && delta>0) {
+            double mid=fade(high,120,315)*(1-fade(high,540,710));
+            double bench=high+79*(fold-.5)+44*s.noise(a/223,b/207,8501);
+            double step=fade(bench,292,369)-fade(bench,381,544);
+            rock+=mid*(69*(fold-.57)+51*step+21*AlpineSpur.flute(s,a,b));
+        }
         double altitude=r.head()+r.rise()*high;
         double cut=altitude<=920 || shoulder==0 ? 0 : AlpineRidges.summitCut(s.seed(),
                 s.x(a*r.scale(),b*r.scale()),s.z(a*r.scale(),b*r.scale()),altitude,1,true);
