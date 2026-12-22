@@ -204,7 +204,9 @@ final class TerrainLocator {
         double top=CliffProfile.at(s,tx,tz).floor();
         double best=Double.POSITIVE_INFINITY;
         Target choice=null;
-        for(int i=0;i<(close?45:13);i++) {
+        // alpha.85 新近峰可能遮挡远景。保留原岸道作为首选，再试对岸和近岸的开阔点。
+        int candidates=close?45:s.snowBelts()?52:13;
+        for(int i=0;i<candidates;i++) {
             double a,b;
             if(close) {
                 // 每排在两侧各取七个位置。先走鞍背，再退到背坡，最后才选偏向峰头的支棱。
@@ -212,16 +214,22 @@ final class TerrainLocator {
                 b=m.b()+(j%2==0?1:-1)*((j+1)/2)*34;
                 a=r.spine(s,b)+(i<15?0:i<30?-12:152);
             } else {
-                a=50+i*38;
-                b=r.trail(s,a*k,0)/k;
+                a=50+i%13*38;
+                double mid=r.center(s,a,0);
+                b=switch(i/13) {
+                    case 0 -> r.trail(s,a*k,0)/k;
+                    case 1 -> mid-127;
+                    case 2 -> mid+76;
+                    default -> mid-76;
+                };
             }
             int x=s.x(a*k,b*k),z=s.z(a*k,b*k);
             double length=Math.hypot(tx-x,tz-z);
             if(close && (length>247 || length<72))continue;
             double eye=CliffProfile.at(s,x,z).floor()+2;
             double blocked=0;
-            // 近景逐格，远景每八格取一点。跳过脚下和峰尖的取整误差。
-            for(int j=3;j<length-10;j+=close?1:8) {
+            // 新山肩逐格验视线，旧版远景仍每八格取点。跳过脚下和峰尖的取整误差。
+            for(int j=3;j<length-10;j+=close || s.snowBelts()?1:8) {
                 double t=j/length;
                 var c=CliffProfile.at(s,(int)Math.round(x+(tx-x)*t),(int)Math.round(z+(tz-z)*t));
                 blocked=Math.max(blocked,c.floor()-(eye+t*(top-eye)));
