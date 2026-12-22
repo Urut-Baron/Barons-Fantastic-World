@@ -66,6 +66,18 @@ final class AlpineClimate {
         double bare=.82*scarp+exposure+.14*waist-.43*crest-.40*upper
                 +satellite*.41*grooves+.22*seams+.28*AlpineSpur.ledge(s,a,b);
         // 凸脊失雪后只露原岩。峰顶和坡度缓的雪台保留一层完整的雪冠。
+        if(s.faces()) {
+            // 斜向节理切断长直的雪岩边界。山腰凹槽聚雪，带棱的凸坡保留向峰顶延伸的碎岩。
+            double x1=a+.35*b,z1=b-.35*a;
+            double fracture=s.noise((x1+.72*z1)/7,(z1-.72*x1)/13,8618);
+            double fleck=s.noise((x1-.37*z1)/3.8,(z1+.37*x1)/6.3,8619);
+            double fine=s.noise(x1/11,z1/17,8617);
+            double bedding=s.noise((x1+z1)/19,(high+.37*z1-.19*x1)/6.5,8621);
+            double seamsFine=s.noise((x1+z1)/3,(x1-z1)/2.7,8622);
+            double crag=fade(high,40,163)*(1-fade(high,663,752));
+            bare+=crag*(.26*fracture+.31*fleck+.25*fine+.24*grain-.56*hollow
+                    +.27*crest+.30*bedding+.22*seamsFine-.14);
+        }
         if(bare>.92 && slope>.68 && high<733)
             return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
         int depth=2+(int)Math.round((3+6*fade(excess,0,212)+3*Math.max(0,hollow))*(1-.59*scarp));

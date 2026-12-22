@@ -205,10 +205,16 @@ final class TerrainLocator {
         double best=Double.POSITIVE_INFINITY;
         Target choice=null;
         // alpha.85 新近峰可能遮挡远景。保留原岸道作为首选，再试对岸和近岸的开阔点。
-        int candidates=close?45:s.snowBelts()?52:13;
+        int candidates=close?(s.faces()?141:45):s.snowBelts()?52:13;
         for(int i=0;i<candidates;i++) {
             double a,b;
-            if(close) {
+            if(close && i>=45) {
+                // 新支脊可能遮挡原鞍位。围绕峰心按实际视距补查三圈，仍逐格检查整条视线。
+                double angle=(i-45)*Math.TAU/32;
+                double radius=(194-51*((i-45)/32))/k;
+                a=m.a()+radius*Math.cos(angle);
+                b=m.b()+radius*Math.sin(angle);
+            } else if(close) {
                 // 每排在两侧各取七个位置。先走鞍背，再退到背坡，最后才选偏向峰头的支棱。
                 int j=i%15;
                 b=m.b()+(j%2==0?1:-1)*((j+1)/2)*34;

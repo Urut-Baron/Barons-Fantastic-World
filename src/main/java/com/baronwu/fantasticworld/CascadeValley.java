@@ -185,10 +185,14 @@ final class CascadeValley {
             if(s.massifs()) {
                 double head=arm==0?-752:-616;
                 double shoulder=fade(a,head-220,head);
-                cut=shoulder*(1-fade(d,49,237+100*fade(a,head-60,-395)));
+                double border=237+100*fade(a,head-60,-395);
+                if(s.faces())border+=AlpineFaces.bank(s,a,b)*fade(a,head-164,head+51);
+                cut=shoulder*(1-fade(d,49,border));
             }
             height+=cut*(line(r,a,arm,false)+9-height);
         }
+        if(s.faces() && a<0)
+            height+=AlpineFaces.erosion(s,r,a,b,d,height);
         if(a> -575) {
             double valley=valley(r,s,a,b,d,grain);
             // 在雪槽内部保留冰源剖面，外部逐步换成一层层低山。

@@ -65,6 +65,7 @@ record AlpineSpur(double a,double b,double summit,double lean,int side) {
         double rough=fade(reach,8,72)*(23*grooves+14*s.noise(x/59,z/65,8508)+25*gullies(s,x,z))
                 +fade(reach,0,34)*9*ledge(s,x,z);
         // 仅在新支脊相接处削低旧圆丘，向四周自然还原，避免围绕峰底形成环槽。
+        if(s.faces())rough+=.65*AlpineFaces.crags(s,x,z)*fade(reach,14,87);
         double body=Math.max(old*.76,ridge)+rough*fade(ridge,160,318);
         return old+weight*(body-old);
     }

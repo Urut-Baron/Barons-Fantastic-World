@@ -10,7 +10,12 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 final class AlpineMassif {
     private final Peak[] peaks;
     private final AlpineSpur[] spurs;
-    private AlpineMassif(Peak[] peaks,AlpineSpur[] spurs) {this.peaks=peaks;this.spurs=spurs;}
+    private final AlpineFaces faces;
+    private AlpineMassif(Peak[] peaks,AlpineSpur[] spurs,AlpineFaces faces) {
+        this.peaks=peaks;
+        this.spurs=spurs;
+        this.faces=faces;
+    }
 
     // alpha.85 从岸边仰望时，较低的近峰也会占据大部分视野。左右两岸各接一条支脊。
     AlpineSpur spur(double b) {return b<0?spurs[0]:spurs[1];}
@@ -58,7 +63,8 @@ final class AlpineMassif {
             peaks[6+i]=peak(s,r,mid+.55*offset,434,435,6+i);
         }
         return new AlpineMassif(peaks,s.snowBelts()?new AlpineSpur[]{
-                AlpineSpur.plan(s,r,-1),AlpineSpur.plan(s,r,1)}:null);
+                AlpineSpur.plan(s,r,-1),AlpineSpur.plan(s,r,1)}:null,
+                s.faces()?new AlpineFaces(s,peaks):null);
     }
 
     private static Peak peak(Site s,AlpineDivide r,double b,double offset,double height,int i) {
@@ -85,6 +91,11 @@ final class AlpineMassif {
         double detail=fade(Math.abs(delta),15/r.scale(),161);
         double taper=1-fade(side,1880,2860);
         if(detail==0)return r.rise()*base*taper;
+        if(faces!=null) {
+            // 谷侧、横切面和峰背共用同一组支脊。保留可通行的雪鞍及高原一侧湖盆。
+            double edge=1-fade(Math.abs(delta)/span,.57,1);
+            return r.rise()*faces.height(s,r,a,b,delta,base,detail*edge)*taper;
+        }
         double high=base;
         if(delta>0) {
             double warp=49*s.noise(b/249,a/323,8407)+12*s.noise(b/117,a/149,8408);
