@@ -22,8 +22,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     record Valley(double width,double height,boolean plateauFloor,boolean spurs,boolean ranges,boolean divides,boolean cascades,
-                  boolean fan,boolean massifs) {
-        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true);
+                  boolean fan,boolean massifs,boolean snowBelts) {
+        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true);
     }
     record Land(double continent,double island,double chain) {
         static final Land NORMAL=new Land(1,1,1);
@@ -37,7 +37,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
             Band.NORMAL,Band.NORMAL,1.5,Valley.NORMAL,Land.NORMAL,true);
     static final TerrainOptions LEGACY = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,1);
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
-        this(plateau,grassland,mountain,ocean,rift,transition,new Valley(1,1,false,false,false,false,false,false,false),Land.NORMAL,false);
+        this(plateau,grassland,mountain,ocean,rift,transition,new Valley(1,1,false,false,false,false,false,false,false,false),Land.NORMAL,false);
     }
 
     // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
@@ -61,11 +61,13 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         boolean fan=cascades && Boolean.parseBoolean(p.getProperty("valleyFan",world?"false":"true"));
         // alpha.84 峰群、坡面和湖冰共用开关。缺键的 alpha.83 世界继续使用原弧脊。
         boolean massifs=fan && Boolean.parseBoolean(p.getProperty("alpineMassifs",world?"false":"true"));
+        // alpha.85 谷头山肩和雪线共用版本标记。缺键的存档保留原高度、群系及地表。
+        boolean belts=massifs && Boolean.parseBoolean(p.getProperty("alpineSnowBelts",world?"false":"true"));
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
                 Band.read(p,"ocean"),Band.read(p,"rift"),
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
-                        divides,cascades,fan,massifs),
+                        divides,cascades,fan,massifs,belts),
                 new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
     }
 
@@ -83,6 +85,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         p.setProperty("plateauValleys",Boolean.toString(valley.plateauFloor()));
         p.setProperty("valleySpurs",Boolean.toString(valley.spurs()));
         p.setProperty("valleyRanges",Boolean.toString(valley.ranges()));
+        p.setProperty("alpineSnowBelts",Boolean.toString(valley.snowBelts()));
         p.setProperty("alpineMassifs",Boolean.toString(valley.massifs()));
         p.setProperty("valleyFan",Boolean.toString(valley.fan()));
         p.setProperty("cascadeValleys",Boolean.toString(valley.cascades()));

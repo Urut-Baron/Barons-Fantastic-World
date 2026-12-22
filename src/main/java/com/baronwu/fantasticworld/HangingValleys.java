@@ -16,6 +16,7 @@ final class HangingValleys {
         boolean divided(){return valley && valleyScale.divides();}
         boolean cascading(){return divided() && valleyScale.cascades();}
         boolean massifs(){return cascading() && valleyScale.massifs();}
+        boolean snowBelts(){return massifs() && valleyScale.snowBelts();}
         AlpineDivide divide(){return relief.divide();}
         Site bindTable(ReliefZones zones) {
             if(!valley || !valleyScale.plateauFloor())return this;
