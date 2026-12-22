@@ -1,13 +1,22 @@
 package com.baronwu.fantasticworld;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import java.util.List;
 
@@ -46,6 +55,58 @@ final class AlpineFeatures {
     // alpha.84 植物的存活条件由注册它的模组决定。后处理同时保留植株和根部基质。
     static boolean foreign(BlockState state) {
         return !BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("minecraft");
+    }
+
+    // alpha.86 两种高山草的根基由 RU 数据标签决定。未安装、标签缺失或被整合包改写时保留原土。
+    private static final ResourceLocation FROZEN_GRASS=ResourceLocation.parse("regions_unexplored:frozen_grass");
+    private static final ResourceLocation SPROUTS=ResourceLocation.parse("regions_unexplored:grass_sprouts");
+    private static final TagKey<Block> FROZEN_SOIL=TagKey.create(Registries.BLOCK,FROZEN_GRASS.withPrefix("supports/"));
+    private static final TagKey<Block> SPROUT_SOIL=TagKey.create(Registries.BLOCK,SPROUTS.withPrefix("supports/"));
+
+    // 邻区块的冰刺、岩斑会在本区块装饰结束后越界写入。只在新区块首次转为完整区块时收尾。
+    // 事件中禁止经 Level 查询方块或邻区块，避免等待未完成的加载。只用当前区块的高度表和方块。
+    static void finishSnowPlants(ChunkEvent.Load event) {
+        if(!event.isNewChunk() || !(event.getLevel() instanceof ServerLevel level)
+                || level.dimension()!=Level.OVERWORLD)return;
+        var planet=AtlasSettings.active.planet();
+        if(planet==null || !planet.options().valley().faces() || planet.zones()==null || !planet.zones().snowy()
+                || !(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator noise)
+                || !noise.stable(NoiseGeneratorSettings.OVERWORLD))return;
+        var chunk=event.getChunk();
+        if(chunk.getHighestFilledSectionIndex()<chunk.getSectionIndex(210))return;
+        int x0=chunk.getPos().getMinBlockX(),z0=chunk.getPos().getMinBlockZ();
+        var site=HangingValleys.at(planet.valleys(),x0+8,z0+8);
+        if(site==null || !site.faces())return;
+        var pos=new BlockPos.MutableBlockPos();
+        for(int i=0;i<16;i++)for(int j=0;j<16;j++) {
+            int y=chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,i,j);
+            if(y<210)continue;
+            int x=x0+i,z=z0+j;
+            var plant=chunk.getBlockState(pos.set(x,y+1,z));
+            if(!(plant.getBlock() instanceof BushBlock) || AlpineClimate.above(planet,site,x,y,z)<0)continue;
+            var old=chunk.getBlockState(pos.setY(y));
+            var support=coldSupport(plant,old);
+            if(support==old)continue;
+            var c=CliffProfile.at(site,x,z);
+            if(c!=null && !c.waterBasin() && c.blend()>=.90 && Math.abs(y-c.floor())<12)
+                chunk.setBlockState(pos,support,false);
+        }
+    }
+
+    static BlockState coldSupport(BlockState plant,BlockState ground) {
+        boolean grass=ground.is(Blocks.GRASS_BLOCK);
+        if(grass && (plant.is(Blocks.BROWN_MUSHROOM) || plant.is(Blocks.RED_MUSHROOM)))
+            return Blocks.SNOW_BLOCK.defaultBlockState();
+        var id=BuiltInRegistries.BLOCK.getKey(plant.getBlock());
+        // 只允许天然覆土、山岩和冰雪，跳过矿石与模组基质。
+        if(!AlpineSurface.mountainMaterial(ground))return ground;
+        if(id.equals(FROZEN_GRASS) && (grass || !ground.is(FROZEN_SOIL))
+                && Blocks.SNOW_BLOCK.defaultBlockState().is(FROZEN_SOIL))
+            return Blocks.SNOW_BLOCK.defaultBlockState();
+        if(id.equals(SPROUTS) && (grass || !ground.is(SPROUT_SOIL))
+                && Blocks.ANDESITE.defaultBlockState().is(SPROUT_SOIL))
+            return Blocks.ANDESITE.defaultBlockState();
+        return ground;
     }
 
     private static TagKey<Block> tag(String name) {
