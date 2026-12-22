@@ -1,0 +1,76 @@
+package com.baronwu.fantasticworld;
+
+import static com.baronwu.fantasticworld.HangingValleys.Site;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+
+/**
+ * alpha.85 群系、积雪和植被共用一条随山组升降的雪线。参数是方块坐标，不是四格群系坐标。
+ * 雪线边缘留薄雪草坡，以上由风蚀决定岩石或积雪。寒冷与有无积雪分开判断。
+ */
+final class AlpineClimate {
+    private AlpineClimate() {}
+    // 过渡带在雪线下方 22 格开始。群系再向外留出几格，覆盖原版群系边界的错位采样。
+    static final int FRINGE=22;
+    static double line(Site s,int pole,int x,int z) {
+        if(s==null || !s.snowBelts())return Double.POSITIVE_INFINITY;
+        var r=s.divide();
+        double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
+        if(a<=-2630 || a>=1560 || Math.abs(b)>=2650)return Double.POSITIVE_INFINITY;
+        // 暖岸、湖盆和通往平原的低山不整片降温。纬度越高，雪线越靠近谷头台面。
+        double latitude=Math.min(1,Math.abs((double)z)/pole);
+        double wind=31*s.noise(a/179,b/226,8510)+12*s.noise(a/57,b/65,8511);
+        double cold=Math.max(42,106-78*latitude+wind);
+        double edge=fade(a,270,1480)+fade(-a,1940,2630)+fade(Math.abs(b),1970,2650);
+        return r.head()+r.rise()*cold+920*edge;
+    }
+
+    static double above(Planet p,Site s,int x,int y,int z) {
+        if(y<210 || p==null || p.zones()==null || !p.zones().snowy())return Double.NEGATIVE_INFINITY;
+        return y-line(s,p.pole(),x,z);
+    }
+
+    // 群系只贴着这列实际存在的山坡延伸。谷底上空、深层洞穴不被垂直投影成冰冠峰脊。
+    static int biomeFloor(Planet p,int x,int z) {
+        if(!p.options().valley().snowBelts() || !p.zones().snowy())return Integer.MAX_VALUE;
+        var s=HangingValleys.at(p.valleys(),x,z);
+        double line=line(s,p.pole(),x,z);
+        if(!Double.isFinite(line))return Integer.MAX_VALUE;
+        var c=CliffProfile.at(s,x,z);
+        if(c==null || c.blend()<.90 || c.waterBasin() || c.floor()<line-FRINGE-10)return Integer.MAX_VALUE;
+        return (int)Math.floor(c.floor())-42;
+    }
+
+    // 这里只限制群系噪声的暖端。气候采样值不是 Biome 的降雪阈值，不能代替实际的寒带群系。
+    static double temperature(double normal,double excess) {
+        double cold=fade(excess,-FRINGE-18,100);
+        return normal+cold*(Math.min(normal,-.88)-normal);
+    }
+
+    static AlpineSoil surface(Site s,int x,int y,int z,double excess,double slope,
+                              double hollow,double shade,double grain,double wind,int face) {
+        var r=s.divide();
+        double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
+        double high=(y-r.head())/Math.max(.05,r.rise());
+        double rib=AlpineMassif.rib(s,a,b);
+        double groove=AlpineSpur.flute(s,a,b);
+        // 山腰朝外的岩肋要连成面。让陡度、坡向和雪沟控制裸岩宽度，避开按 Y 划出的固定腰带。
+        double scarp=fade(slope,.66,2.14)+.19*fade(face,1,5);
+        double exposure=.44*(rib-.5)+.19*groove-.43*hollow-.26*shade+.16*grain+.11*wind;
+        double waist=fade(high,48,168)*(1-fade(high,340,610));
+        double crest=fade(high,554,722);
+        // 横切主脊和临谷支峰的雪沟方向不同。凹处的积雪沿沟延长，支峰顶部比山腰更易留雪。
+        double satellite=fade(a,-510,-120)*(1-fade(a,457,865))*(1-fade(Math.abs(b),746,982));
+        double grooves=satellite==0?0:s.relief().massif().spur(b).gullies(s,a,b);
+        double upper=fade(high,284,415)*satellite;
+        double seams=s.noise((a-.38*b)/24,(b+.28*a)/38,8515);
+        double bare=.82*scarp+exposure+.14*waist-.43*crest-.40*upper
+                +satellite*.41*grooves+.22*seams+.28*AlpineSpur.ledge(s,a,b);
+        // 凸脊失雪后只露原岩。峰顶和坡度缓的雪台保留一层完整的雪冠。
+        if(bare>.92 && slope>.68 && high<733)
+            return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
+        int depth=2+(int)Math.round((3+6*fade(excess,0,212)+3*Math.max(0,hollow))*(1-.59*scarp));
+        // 冰只在深阴槽里露头。平坦冰湖和出水口交给 Meltwater。
+        boolean ice=high>236 && high<604 && hollow>.30 && groove<-.53 && shade>.12;
+        return new AlpineSoil(0,-1,new SnowDrift(depth,depth,ice?0:depth,ice && hollow>.63));
+    }
+}

@@ -345,9 +345,11 @@ final class ReliefZones {
         return y-(int)Math.round(208*warm);
     }
     double temperature(int x,int y,int z,double base) {
-        if(base<=-.48)return base;
-        // 对温暖台面追加降温，已经很冷的山顶不再叠加。气温值为游戏气候坐标。
-        return base-.42*highland(x,y,z)*smooth((base+.48)/.68);
+        // alpha.85 保留原有草甸的热量补偿。超过本地雪线后，同步压低暖端的气候采样。
+        double local=base<=-.48?base:base-.42*highland(x,y,z)*smooth((base+.48)/.68);
+        if(y<210 || !snowy || !options.valley().snowBelts() || mountainSites==null)return local;
+        var s=HangingValleys.at(mountainSites,x,z);
+        return AlpineClimate.temperature(local,y-AlpineClimate.line(s,pole,x,z));
     }
     double humidity(int x,int y,int z,double base,double edge) {
         double high=highland(x,y,z)*edge;

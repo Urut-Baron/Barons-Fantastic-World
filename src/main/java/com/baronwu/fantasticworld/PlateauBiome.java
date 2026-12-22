@@ -12,6 +12,10 @@ public final class PlateauBiome {
     public static final ResourceKey<Biome> KEY=ResourceKey.create(Registries.BIOME,
             ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"plateau"));
 
+    // alpha.85 冰冠峰脊自带降雪温度和独立草色。只在上部山坡取代草甸。
+    public static final ResourceKey<Biome> ICE=ResourceKey.create(Registries.BIOME,
+            ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"ice_crown"));
+
     private enum Belt { OUTSIDE, TABLE, SHOULDER, MOUNTAIN }
     private static Belt classify(Planet planet,int x,int z) {
         if (Math.abs(z)>=.74*planet.pole()) return Belt.OUTSIDE;
@@ -28,6 +32,7 @@ public final class PlateauBiome {
     private static final class Columns {
         Planet owner;
         final long[] keys=new long[16];
+        final int[] coldFloor=new int[16];
         final Belt[] belts=new Belt[16];
         Belt at(Planet planet,int x,int z) {
             if (owner!=planet) {
@@ -37,7 +42,9 @@ public final class PlateauBiome {
             int i=(x&3)+4*(z&3);
             long key=((long)x<<32)|Integer.toUnsignedLong(z);
             if (belts[i]==null || keys[i]!=key) {
-                belts[i]=classify(planet,QuartPos.toBlock(x),QuartPos.toBlock(z));
+                int bx=QuartPos.toBlock(x),bz=QuartPos.toBlock(z);
+                belts[i]=classify(planet,bx,bz);
+                coldFloor[i]=AlpineClimate.biomeFloor(planet,bx,bz);
                 keys[i]=key;
             }
             return belts[i];
@@ -52,7 +59,20 @@ public final class PlateauBiome {
         int h=QuartPos.toBlock(y);
         Planet planet=AtlasSettings.active.planet();
         if (planet==null || planet.zones()==null || !planet.zones().plateauPeaks()) return original;
-        // 台面群系跟随高原。雪峰的温度仍由真实海拔决定。
+        // 先处理真正处于雪线以上的山坡，再交给旧的台面和群系模组规则。
+        // 高度只算一次。保留地下和洞穴群系；不再让暖草甸延伸到积雪中间。
+        if(h>=208 && planet.options().valley().snowBelts()) {
+            var column=CACHE.get();
+            column.at(planet,x,z);
+            if(h>=column.coldFloor[(x&3)+4*(z&3)] && original.getKey()!=null
+                    && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_CAVE)
+                    && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_UNDERGROUND)
+                    && !original.is(Biomes.LUSH_CAVES) && !original.is(Biomes.DRIPSTONE_CAVES)
+                    && !original.is(Biomes.DEEP_DARK)) {
+                var lookup=original.unwrapLookup();
+                if(lookup!=null)return lookup.get(ICE).<Holder<Biome>>map(b->b).orElse(original);
+            }
+        }
         double scale=planet.options().plateau().height();
         // 维护提示：低海拔繁茂洞穴替换仅针对旧冰崖。新山谷保留原群系，以便其他模组按自身群系规则布置植被。
         if(h<116+324*scale) {

@@ -38,7 +38,10 @@ abstract class PlateauBiomeMixin {
         var source=(MultiNoiseBiomeSource)(Object)this;
         if (!bfw$overworld) return;
         var lookup=source.parameters().values().getFirst().getSecond().unwrapLookup();
-        if (lookup!=null) lookup.get(PlateauBiome.KEY).ifPresent(b->
-                ci.setReturnValue(Stream.concat(ci.getReturnValue(),Stream.of(b))));
+        if (lookup!=null) {
+            // alpha.85 两个可返回的群系都要参加地物排序。注册查找跟随当前存档，不缓存 Holder。
+            lookup.get(PlateauBiome.KEY).ifPresent(b->ci.setReturnValue(Stream.concat(ci.getReturnValue(),Stream.of(b))));
+            lookup.get(PlateauBiome.ICE).ifPresent(b->ci.setReturnValue(Stream.concat(ci.getReturnValue(),Stream.of(b))));
+        }
     }
 }

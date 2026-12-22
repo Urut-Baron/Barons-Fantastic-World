@@ -2,6 +2,8 @@
   "carvers": {},
   "downfall": 0.9,
   "effects": {
+    "grass_color": 14806515,
+    "foliage_color": 9875119,
     "fog_color": 12638463,
     "mood_sound": {
       "block_search_extent": 8,
