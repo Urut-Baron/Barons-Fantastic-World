@@ -192,13 +192,18 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
     }
 
     CliffProfile profile(Site s,double u,double v) {
+        return profile(s,u,v,true);
+    }
+
+    // 鞍口选址只读积雪前的地形，不能递归调用正在建立的雪鞍表。
+    CliffProfile profile(Site s,double u,double v,boolean drape) {
         double a=u/scale,b=v/scale;
         double mix=envelope(s,a,b);
         if(mix<=0)return null;
         double base=table+(head-table)*fade(a,-2250,0);
         double height=base+crown(s,a,b);
         // 维护提示：新版出山方向的起伏和瀑布在 CascadeValley 中调整。下面保留旧存档的纵坡。
-        if(s.cascading())return CascadeValley.profile(this,s,a,b,height,mix);
+        if(s.cascading())return CascadeValley.profile(this,s,a,b,height,mix,drape);
         int arm=arm(s,a,b);
         double d=b-center(s,a,arm);
         if(a> -855) {

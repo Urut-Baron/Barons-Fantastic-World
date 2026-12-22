@@ -22,7 +22,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -73,7 +73,7 @@ final class TerrainLocator {
                 +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
-        Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,plain=null;
+        Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
@@ -95,6 +95,7 @@ final class TerrainLocator {
                 lake=target(site,"lake",-2530*k,-472*k,-2260*k,0,"高原湖与入湖支流");
                 ridge=target(site,"ridge",r.spine(site,0)*k,0,r.spine(site,440)*k,440*k,"沿雪鞍向邻峰走");
                 // alpha.84 同一个峰头给出正面和近景。按本山组坐标转向，不能把所有山都当成朝北。
+                if(name.isEmpty() || name.equals("saddle"))saddle=snowPass(site);
                 if(site.massifs() && (name.isEmpty() || name.equals("front")))front=lookout(site,false);
                 if(site.massifs() && (name.isEmpty() || name.equals("peak")))peak=lookout(site,true);
                 falls=target(site,"falls",1525*k,r.trail(site,1525*k,0),1360*k,
@@ -170,7 +171,7 @@ final class TerrainLocator {
             nearest=distance;
         }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,front,peak,ice,foot,shoulder,table,head,exit}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,ice,foot,shoulder,table,head,exit}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
@@ -180,6 +181,7 @@ final class TerrainLocator {
                     case "front" -> -32f;
                     case "peak" -> -49f;
                     case "ridge","grove" -> ridge==null?20f:-5f;
+                    case "saddle" -> 12f;
                     case "valley" -> ridge==null?-17f:14f;
                     default -> 15f;
                 };
@@ -194,6 +196,32 @@ final class TerrainLocator {
         if(count==0)source.sendFailure(Component.literal("当前布局或边界内没有符合条件的目标。"));
         return count;
     }
+    // alpha.87 原 ridge 仍沿高鞍走。新落点选真实雪鞍，朝横向较低的一侧俯瞰。
+    static Target snowPass(HangingValleys.Site site) {
+        if(!site.saddles())return null;
+        var r=site.divide();
+        var f=r.fan();
+        var table=site.relief().massif().saddles(site);
+        for(var pass:table.passes) {
+            double p=pass.p(),q=pass.q(),u=f.along(p,q),v=f.across(p,q);
+            if(table.cover(site,u/r.scale(),v/r.scale())<.90)continue;
+            var c=r.profile(site,u,v);
+            if(c==null || c.blend()<.95 || c.waterBasin())continue;
+            double low=c.floor();
+            Target best=null;
+            for(int distance:new int[]{-112,112}) {
+                double x=p-pass.sin()*distance,z=q+pass.cos()*distance;
+                double a=f.along(x,z),b=f.across(x,z);
+                var side=r.profile(site,a,b);
+                if(side==null || side.floor()>=low)continue;
+                low=side.floor();
+                best=target(site,"saddle",u,v,a,b,"从两峰之间的积雪坡向谷底看");
+            }
+            if(best!=null)return best;
+        }
+        return null;
+    }
+
     // alpha.84 仅在玩家查找观景点时采样。候选点先沿谷岸或鞍背错开，再比较到峰顶的遮挡；
     // 使用投影后的世界坐标连直线，不能沿扇形网格连线。安全站立仍由 AtlasTeleport 判定。
     static Target lookout(HangingValleys.Site s,boolean close) {

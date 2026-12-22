@@ -82,6 +82,32 @@ final class AlpineFaces {
         return 44*s.noise(a/102,b/164,8612)+19*s.noise(a/41,b/89,8613);
     }
 
+    // alpha.87 旧版把数百格落差集中在冰槽边缘的一次插值中。坡脚从平台外起坡，
+    // 按实际水平距离展成碎石裙，往上接回分叉岩肋。谷底、峰顶和两谷分水线不动。
+    static double apron(Site s,AlpineDivide r,double a,double b,double d,int arm,
+                        double rock,double bed,double previous) {
+        if(r.rise()==0)return previous;
+        double head=arm==0?-752:-616;
+        if(a<=head-180 || d>=505 || rock<=bed)return previous;
+        // 以两条河道的中点为界，较窄的侧谷不能把削坡延伸到另一条支流。
+        double mid=r.center(s,a,0);
+        double limit=Math.min(505,.49*Math.abs(mid-r.center(s,a,b<mid?-1:1)));
+        double w=fade(a,head-180,head-18)*(1-fade(a,-430,-180))
+                *fade(d,49,89)*(1-fade(d,172,limit));
+        if(w<=0)return previous;
+        var main=s.relief().massif().main();
+        w*=fade(Math.hypot(a-main.a(),b-main.b()),31,157);
+        double run=(d-49)*r.scale();
+        double flute=AlpineSpur.flute(s,a,b);
+        double grade=.77+.25*fade(run,14,152)+.085*s.noise(a/219,b/183,8701);
+        double relief=run*grade+fade(run,4,74)*(10*flute+7*s.noise(a/69,b/51,8702));
+        // 保留原岩面的局部起伏。接近外缘时在约半个山肩内渐变回原高度。
+        double target=bed+.88*relief+.12*(rock-bed)*fade(run,0,74);
+        double gap=rock-target;
+        double shoulder=rock-.5*(gap+Math.sqrt(gap*gap+24*24));
+        return previous+w*Math.min(0,shoulder-previous);
+    }
+
     // 岩层沿斜向节理破碎。大型支脊由上面的几何决定，小尺度只影响山体表面。
     static double erosion(Site s,AlpineDivide r,double a,double b,double d,double y) {
         double edge=fade(a,-1930,-1400)*(1-fade(a,-535,-95))*(1-fade(Math.abs(b),1890,2680));
@@ -91,7 +117,15 @@ final class AlpineFaces {
                 *fade(Math.abs(a-r.spine(s,b)),18/r.scale(),80)
                 *Math.max(fade(d,56,143),1-fade(a,-995,-833));
         if(weight<=0)return 0;
-        return r.rise()*weight*crags(s,a,b);
+        double rough=crags(s,a,b);
+        if(s.saddles()) {
+            var beds=MountainBeds.folded(s,a,b);
+            // 同一层软岩既决定裸岩材质也实际内退。短支沟与碎石裙相接，峰尖不受影响。
+            double channel=AlpineSpur.flute(s,a,b);
+            double soft=beds.erosion(y)*(.62+.46*fade(channel,-.7,.5));
+            rough=.74*rough+4*channel-soft;
+        }
+        return r.rise()*weight*rough;
     }
 
     static double crags(Site s,double a,double b) {

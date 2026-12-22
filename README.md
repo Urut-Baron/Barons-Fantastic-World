@@ -4,13 +4,19 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
-alpha.86 调整雪山正面和侧面的轮廓。主峰四周有长短不同的支脊，脊线越过缺口和小峰，向山腰分开。凹沟留雪，陡面能看到破碎岩肩。山谷仍沿三条水道下降，进入低地后保留当地群系的植被。
+alpha.87 在两峰之间保留大小不同的雪鞍。背风缓坡上是积雪，雪面下有压实冰。陡缺口仍然露岩。主峰和支脊下方的冰槽侧坡变缓，三条山谷仍然向平原下降。无雪谷肩在植被生成前铺土，保留当地群系和模组作物的生成条件。
 
 在新建的默认世界用 `/bfw go front` 从谷岸看全貌，用 `/bfw go peak` 近看山肩与主峰。主峰可能超过客户端的渲染距离，近看时建议至少 16 个区块。回看同一座山时请保持种子、极距和地形设置相同。
 
-新世界默认开启 `alpineFaces`。已有世界缺少这个键时保留原有山形，走到未探索区也不会切换。想在新世界沿用 alpha.85 时，在创建前将 `config/barons-fantastic-world.properties` 的 `alpineFaces` 设为 `false`，保留 `alpineSnowBelts=true`。不要强行更改旧世界的地形选项，以免区块边界出现落差。
+用 `/bfw go saddle` 站到雪鞍上俯瞰谷地，`/bfw go ridge` 仍沿旧鞍道看邻峰。没有合适鞍口时不会削平山峰来做落点。用 `/bfw go slope` 或 `/bfw go grove` 看下行山谷和林地。
+
+新建默认世界开启 `alpineSaddles`，依赖 `alpineFaces`。缺少新键的旧世界保留旧地形算法。希望新世界沿用 alpha.86 时，创建前将 `config/barons-fantastic-world.properties` 的 `alpineSaddles` 设为 `false`。不要强行更改旧存档的地形开关，以免区块边界出现落差。
+
+高原草甸加入 `#c:is_plateau`。冰冠峰脊加入 `#c:is_mountain/peak`、`#c:is_cold/overworld` 和 `#c:is_snowy`。群系标签全局生效，具体地物仍由其他模组的规则决定。山谷沿用原群系。整合开发者可通过 [BfwLandform.surfaceAt](src/main/java/com/baronwu/fantasticworld/BfwLandform.java) 查询 BFW 的地表规划。
 
 ### 以往版本的山形与回退
+
+alpha.86 增加多面刃脊、肩峰与分叉的山腰。关闭 `alpineFaces` 并保留 `alpineSnowBelts=true` 可在新世界沿用 alpha.85。
 
 alpha.85 对谷头两岸的近峰增加了偏心的肩峰、斜向岩坎和向下分开的雪沟。雪线跟随本地台面、纬度和坡向起伏。冰冠峰脊使用低温群系，缓坡的草地有真实雪层，陡坡露出岩石，山脚以下仍保留原群系的植被。
 
@@ -62,13 +68,14 @@ alpha.76 从山口到平原的纵向距离默认约 750 格，沿弯道步行稍
 
 ### 在当前世界找山谷
 
-在主世界输入 `/bfw locate` 查看最近的一组。下表按 alpha.86 新世界列出，传送沿用地图的权限和安全落点检查。具体位置取决于存档、地图大小和其他模组。没有足够内陆空间时可能找不到完整山组。
+在主世界输入 `/bfw locate` 查看最近的一组。下表按 alpha.87 新世界列出，传送沿用地图的权限和安全落点检查。具体位置取决于存档、地图大小和其他模组。没有足够内陆空间时可能找不到完整山组。
 
 | 命令 | 观察点 |
 | --- | --- |
 | `/bfw go plateau`、`/bfw go lake` | 从高原望向分水岭，或从湖边看两条支流 |
 | `/bfw go peak`、`/bfw go front` | 从雪脊近看主峰，或从主谷岸边回望雪山正面 |
 | `/bfw go ridge` | 沿高鞍向邻峰看 |
+| `/bfw go saddle` | 在可积雪的鞍部向较低一侧看 |
 | `/bfw go valley` | 从主谷谷头沿融水方向下行 |
 | `/bfw go left`、`/bfw go right` | 面向平原的左、右两条侧谷 |
 | `/bfw go slope`、`/bfw go falls` | 从主谷上方看跌水，或从下游回望谷口大瀑布 |

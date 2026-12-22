@@ -29,6 +29,28 @@ record MountainBeds(long seed,double offset,double thickness,double seam) {
         return new MountainBeds(seed,tilt+Planet.point(0,0,seed^0x130eL)*48,74*stretch,Double.NaN);
     }
 
+    // alpha.87 雪山的层面随局部褶皱倾斜。高度剖面和最终方块共用层位，避免陡壁透出通长的横纹。
+    static MountainBeds folded(HangingValleys.Site s,double a,double b) {
+        double u=a+.38*b,v=b-.38*a;
+        double warp=s.noise(u/106,v/178,8703);
+        double shear=s.noise((u+29*warp)/49,v/92,8704);
+        double seam=s.noise(u/26,(v+15*shear)/45,8705)+.34*s.noise(u/10,v/13,8706);
+        double offset=94*s.noise(u/272,v/340,8707)+51*warp+23*shear+6*seam;
+        return new MountainBeds(s.seed(),offset,49+10*s.noise(u/195,v/179,8708),seam);
+    }
+
+    // 用成片侵入岩打断主层。高反差岩石只在局部露头，层间以石头和安山岩过渡。
+    RockBody outcrop(int y) {
+        double layer=(y-800+offset)/thickness;
+        double lens=seam+.32*Math.sin(layer*2.6)+.23*Math.sin(layer*6.1+seam);
+        if(lens<-.54)return lens<-.91?RockBody.BLACKSTONE:RockBody.DEEPSLATE;
+        if(lens>.77)return lens>1.05?RockBody.DIORITE:RockBody.GRANITE;
+        return switch(at(y)) {
+            case BLACKSTONE,ANDESITE,DEEPSLATE -> lens<-.24 ? RockBody.STONE : RockBody.ANDESITE;
+            default -> lens>.35?RockBody.ANDESITE:RockBody.STONE;
+        };
+    }
+
     RockBody at(int y) {
         // 相邻界面独立偏移，层厚约 40～115 格。以 Y800 为基准，挤压围绕山腰展开。
         double layer=(y-800+offset)/thickness;

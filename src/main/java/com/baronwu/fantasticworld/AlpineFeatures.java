@@ -88,7 +88,10 @@ final class AlpineFeatures {
             var support=coldSupport(plant,old);
             if(support==old)continue;
             var c=CliffProfile.at(site,x,z);
-            if(c!=null && !c.waterBasin() && c.blend()>=.90 && Math.abs(y-c.floor())<12)
+            // 谷源陡坡被邻区块的装饰切去二十余格时，冻草脚下也需要真实雪块。
+            // 仍只处理露天表层、已知植株和天然基质，不改矿石、模组作物或水面。
+            int tolerance=site.saddles()?36:12;
+            if(c!=null && !c.waterBasin() && c.blend()>=.90 && Math.abs(y-c.floor())<tolerance)
                 chunk.setBlockState(pos,support,false);
         }
     }

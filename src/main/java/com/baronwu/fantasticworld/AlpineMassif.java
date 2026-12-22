@@ -11,6 +11,16 @@ final class AlpineMassif {
     private final Peak[] peaks;
     private final AlpineSpur[] spurs;
     private final AlpineFaces faces;
+    // 山组第一次采样高鞍时生成一份不可变的选址结果。仅用本山组的几何，不读区块。
+    private volatile AlpineSaddles passes;
+    AlpineSaddles saddles(Site s) {
+        var value=passes;
+        if(value!=null)return value;
+        synchronized(this) {
+            if(passes==null)passes=AlpineSaddles.plan(s);
+            return passes;
+        }
+    }
     private AlpineMassif(Peak[] peaks,AlpineSpur[] spurs,AlpineFaces faces) {
         this.peaks=peaks;
         this.spurs=spurs;

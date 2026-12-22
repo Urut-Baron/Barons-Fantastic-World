@@ -164,7 +164,7 @@ final class CascadeValley {
         return floor+h*(.115+.885*shelf)*(.51+.49*open)+texture+buttress;
     }
 
-    static CliffProfile profile(AlpineDivide r,Site s,double a,double b,double rock,double mix) {
+    static CliffProfile profile(AlpineDivide r,Site s,double a,double b,double rock,double mix,boolean drape) {
         double k=r.scale(),grain=s.noise(a/76,b/94,8210);
         int arm=r.arm(s,a,b);
         double offsetToRiver=b-r.center(s,a,arm);
@@ -189,7 +189,11 @@ final class CascadeValley {
                 if(s.faces())border+=AlpineFaces.bank(s,a,b)*fade(a,head-164,head+51);
                 cut=shoulder*(1-fade(d,49,border));
             }
-            height+=cut*(line(r,a,arm,false)+9-height);
+            double bed=line(r,a,arm,false)+9;
+            double raw=height;
+            height+=cut*(bed-height);
+            if(s.saddles() && d>49 && a< -180)
+                height=AlpineFaces.apron(s,r,a,b,d,arm,raw,bed,height);
         }
         if(s.faces() && a<0)
             height+=AlpineFaces.erosion(s,r,a,b,d,height);
@@ -201,6 +205,10 @@ final class CascadeValley {
         }
         var w=a< -1090 ? Meltwater.at(r,s,a,b) : water(r,s,a,b,arm,offsetToRiver);
         if(w!=null)height=w.bed(height);
+        else if(drape && s.saddles() && AlpineSaddles.inRange(a,b)) {
+            // 雪枕只在侧缘略微隆起。老鞍道中心、裸岩和谷底不抬升，也不铲平鞍底。
+            height+=s.relief().massif().saddles(s).lift(s,a,b);
+        }
         height=TerrainScale.cap(height);
         return new CliffProfile(s,a*k,b*k,0,d,0,height,w==null?2:w.bank(),w==null?0:w.level(),
                 grain,0,null,null,new MountainApron(height,mix));

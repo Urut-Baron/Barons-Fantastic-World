@@ -55,7 +55,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 double shade=(heights[k+6*side]-heights[k-6*side])/(12*Math.sqrt(1+slope*slope));
                 shade*=Math.tanh(-z/3500.);
                 var cold=AlpineClimate.surface(site,x,y,z,excess,slope,basin,shade,grain,wind,face);
-                boolean changed=flank(pos,x,y,z,face,slope,dust,planted,cold);
+                boolean changed=flank(pos,x,y,z,face,slope,dust,planted,cold,site.saddles()?site:null);
                 // 雪线附近的缓坡保留草甸基底。白色侧面由 snowy 控制，白色顶面要有真实雪层。
                 if(excess<0 && slope<.95 && face<=1 && world.getBlockState(pos.set(x,y,z)).is(Blocks.SNOW_BLOCK)) {
                     var above=world.getBlockState(pos.setY(y+1));
@@ -68,6 +68,12 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 }
                 return changed;
             }
+        }
+        // 谷肩在植被阶段前已备好土。这里不再用高原通用裸岩线覆盖树根或把草地换回石头。
+        if(zones!=null && zones.options().valley().saddles() && y>=110 && slope<1.10 && face<=2) {
+            var local=HangingValleys.at(planet.valleys(),x,z);
+            if(local!=null && local.saddles() && world.getBlockState(pos.set(x,y,z)).is(net.minecraft.tags.BlockTags.DIRT)
+                    && FoothillFlora.loam(local,local.along(x,z),local.across(x,z))>0)return false;
         }
         SnowDrift deposit=null;
         if (deposits || zones!=null && zones.plateauPeaks() && plateau>.65 && y>=440
@@ -114,7 +120,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 if(zones.naturalFoothills())soil=soil.weathered(y,slope,basin,grain,face);
                 if (flora!=null && soil.depth()>0 && soil.snow().depth()==0)
                     flora.candidate(x,y,z,soil.temperature(),slope,soil.depth(),heights,k,side);
-                return flank(pos,x,y,z,face,slope,dust,planted,soil);
+                return flank(pos,x,y,z,face,slope,dust,planted,soil,null);
             }
             boolean meadow=y<770 && world.getBiome(pos.set(x,y,z)).is(PlateauBiome.KEY);
             if (meadow && slope<.48 && world.getBlockState(pos).is(Blocks.GRASS_BLOCK)) return false;
@@ -228,8 +234,9 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
     }
 
     private boolean flank(BlockPos.MutableBlockPos pos,int x,int y,int z,int face,double slope,
-                          boolean dust,boolean planted,AlpineSoil soil) {
-        var beds=MountainBeds.column(planet.seed(),x,z,planet.zones().naturalFoothills());
+                          boolean dust,boolean planted,AlpineSoil soil,HangingValleys.Site folded) {
+        var beds=folded==null?MountainBeds.column(planet.seed(),x,z,planet.zones().naturalFoothills()):
+                MountainBeds.folded(folded,folded.along(x,z)/folded.divide().scale(),folded.across(x,z)/folded.divide().scale());
         var snow=soil.snow();
         int cover=snow.depth();
         int dirt=soil.depth();
@@ -260,7 +267,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             } else if (d<cover+dirt) {
                 next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
             } else {
-                next=block(beds.at(h));
+                next=block(folded==null?beds.at(h):beds.outcrop(h));
                 if (slope>.48 && d<=face+2) next=vein(next,planet.seed(),x,h,z);
             }
             if (!old.is(next) || next==Blocks.GRASS_BLOCK && dust)

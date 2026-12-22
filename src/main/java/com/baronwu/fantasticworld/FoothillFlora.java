@@ -75,6 +75,18 @@ final class FoothillFlora {
         return s.divided()?s.divide().trailDistance(s,u,v):Math.abs(v-MountainValley.track(s,u));
     }
 
+    // 只补下行谷地的两翼。地面距谷底水道过近或逼近谷分水线时保留自然河滩与碎石坡。
+    static double loam(Site s,double u,double v) {
+        var r=s.divide();
+        double a=u/r.scale(),b=v/r.scale();
+        if(a<=-365 || a>=3250 || Math.abs(b)>2310)return 0;
+        double d=Math.abs(b-r.center(s,a,r.arm(s,a,b)));
+        double position=fade(a,-365,95)*(1-fade(a,2660,3250))*(1-fade(Math.abs(b),1780,2310));
+        double band=fade(d,62,153)*(1-fade(d,566,920));
+        double patch=s.noise(a/96,b/78,8710)+.28*s.noise(a/27,b/22,8711);
+        return position*band*fade(patch,-.75,.18);
+    }
+
     static boolean prepare(WorldGenLevel world,Site s,int x0,int z0) {
         var planet=AtlasSettings.active.planet();
         double along=s.along(x0+8,z0+8),across=s.across(x0+8,z0+8);
@@ -103,7 +115,8 @@ final class FoothillFlora {
                 }
                 if(coverage(s,u,v)<=0)continue;
             }
-            if(y>(s.massifs()?706:633))continue;
+            double loam=s.saddles()?loam(s,u,v):0;
+            if(loam==0 && y>(s.massifs()?706:633))continue;
             var b=world.getBlockState(p.setY(y));
             if(s.massifs() && AlpineFeatures.foreign(b))continue;
             double patch=s.noise(u/16,v/19,1301)+.23*s.noise(u/5,v/6,1302);
@@ -125,7 +138,9 @@ final class FoothillFlora {
                     continue;
                 }
             }
-            if(!sediment(b))continue;
+            boolean soil=loam>.05 && (b.is(Blocks.GRASS_BLOCK) || b.is(Blocks.DIRT)
+                    || b.is(Blocks.COARSE_DIRT) || b.is(Blocks.DEEPSLATE) || b.is(Blocks.TUFF));
+            if(!sediment(b) && !soil)continue;
             boolean alluvial=y<=173 && MountainApron.damp(s,u,v)>.27+.18*patch;
             // 在山肩的平缓地带保留几片可扎根的土壤，石壁、悬挑和湖岸不覆土。
             double offset=v-localAxis(s,u,v);
@@ -133,16 +148,19 @@ final class FoothillFlora {
             // 在群系植被阶段之前为中低缓坡提供草皮。模组的野菜和树种仍按原群系与稀有度生成。
             if(s.massifs() && y>=179 && patch>-.72 && Math.abs(offset)>88*s.divide().scale())
                 shoulder=true;
-            if(!alluvial && !shoulder)continue;
+            if(!alluvial && !shoulder && loam<.15)continue;
             // 只在平缓河阶沉积土，只读当前区块内的相邻高度，避开瀑口。
             if(s.cascading() && (Math.abs(world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x^1,z)-1-y)>1
                     || Math.abs(world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x,z^1)-1-y)>1))continue;
             var cliff=CliffProfile.at(s,x,z);
             if(cliff==null || (cliff.wall()<14 && !shoulder) || cliff.shore()<1.17 || cliff.blend()<.95
                     || Math.abs(cliff.top(y)-y)>4)continue;
-            changed|=world.setBlock(p,Blocks.GRASS_BLOCK.defaultBlockState(),2);
-            for(int d=1;d<=2;d++) {
-                if(!sediment(world.getBlockState(p.setY(y-d))))break;
+            if(!b.is(Blocks.GRASS_BLOCK))changed|=world.setBlock(p,Blocks.GRASS_BLOCK.defaultBlockState(),2);
+            int depth=2+(int)Math.round(loam*3);
+            for(int d=1;d<=depth;d++) {
+                var below=world.getBlockState(p.setY(y-d));
+                if(loam>0 && (below.is(Blocks.DIRT) || below.is(Blocks.COARSE_DIRT)))continue;
+                if(!sediment(below) && !(loam>0 && (below.is(Blocks.DEEPSLATE) || below.is(Blocks.TUFF))))break;
                 changed|=world.setBlock(p,Blocks.DIRT.defaultBlockState(),2);
             }
         }
@@ -242,6 +260,9 @@ final class FoothillFlora {
                     chance*=.18+fringe*(.77+.29*moisture*fade(d,-73,71));
                 }
             }
+            double valley=s.saddles() && !opening ? loam(s,u,v) : 0;
+            // 只在气候合适的林隙补栽。已有树、野菜、模组基质与小径保留。
+            chance*=1+.53*valley;
             p.setY(y+1);
             if(!opening && random.nextDouble()<growth*chance) {
                 Tree type=s.natural() ? mixed(temp,wet,random.nextDouble(),y<175)
@@ -264,7 +285,7 @@ final class FoothillFlora {
             }
             double plants=s.natural() ? .11+.21*moisture : .15+.50*moisture;
             if(s.massifs())plants+=.16*fade(y,174,310)*(.44+.56*dense);
-            if(random.nextDouble()>growth*plants)continue;
+            if(random.nextDouble()>growth*(plants+.22*valley))continue;
             double patch=s.noise(u/9,v/12,1305);
             var plant=moisture>.71 && patch>.51?Blocks.MOSS_CARPET:
                     random.nextDouble()<.18+.54*moisture?Blocks.FERN:Blocks.SHORT_GRASS;

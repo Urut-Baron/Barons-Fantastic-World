@@ -29,9 +29,13 @@ record ValleyFan(double scale, double growth, double left, double right) {
     // 先展开横向，再让两翼向高原回弯。反算时先解出顺流距离，宽度始终为正，不会折叠。
     // 维护提示：检查俯视轮廓时要按世界坐标采样。按等距的局部网格直接绘图会抵消展开效果，误把谷地画成长方形。
     int project(double u,double v,double forward,double side) {
-        double q=v*width(u);
-        return (int)Math.round((u-bow(q))*forward+q*side);
+        double q=acrossDistance(u,v);
+        return (int)Math.round(alongDistance(u,q)*forward+q*side);
     }
+
+    // 鞍口需要连续距离，不能先把两条轴取整成方块再算雪枕高度。
+    double acrossDistance(double u,double v) {return v*width(u);}
+    double alongDistance(double u,double q) {return u-bow(q);}
 
     double along(double p,double q) {return p+bow(q);}
     double across(double p,double q) {return q/width(along(p,q));}

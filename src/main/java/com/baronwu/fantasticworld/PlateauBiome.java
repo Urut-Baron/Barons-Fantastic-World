@@ -27,6 +27,10 @@ public final class PlateauBiome {
         return zone.range()<.36 ? Belt.TABLE : Belt.MOUNTAIN;
     }
 
+    static boolean tableAt(Planet planet,int x,int z) {
+        return classify(planet,x,z)==Belt.TABLE;
+    }
+
     // 区块内 16 个群系列跨高度复用，不缓存来自注册表的 Holder。
     private static final ThreadLocal<Columns> CACHE=ThreadLocal.withInitial(Columns::new);
     private static final class Columns {
