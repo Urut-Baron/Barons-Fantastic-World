@@ -58,7 +58,7 @@ final class TerrainScreen extends Screen {
         return new TerrainOptions(band(0),band(1),band(2),band(3),band(4),TerrainOptions.DEFAULT.transition(),
                 // 维护提示：调整宽高时原样带回存档的布局开关，避免拖动滑块意外切换山谷生成版本。
                 new TerrainOptions.Valley(values[9][1],values[9][2],valley.plateauFloor(),valley.spurs(),valley.ranges(),
-                        valley.divides(),valley.cascades(),valley.fan(),valley.massifs(),valley.snowBelts(),valley.faces(),valley.saddles()),
+                        valley.divides(),valley.cascades(),valley.fan(),valley.massifs(),valley.snowBelts(),valley.faces(),valley.saddles(),valley.shoulders()),
                 new TerrainOptions.Land(values[6][2],values[7][2],values[8][2]),true);
     }
     private void slider(int x,int y,int i,int j) {

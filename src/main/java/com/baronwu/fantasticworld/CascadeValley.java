@@ -116,6 +116,11 @@ final class CascadeValley {
         // alpha.83 两翼展开后，谷口宽丘更易挡住后方的雪脊。主瀑下游随河流收尾逐渐消去山肩。
         if(r.fan()!=null)height*=1-fade(a,FINAL+180,3420);
         double original=decay*(60+99*h+54*spur+76*mound+stone)+lower;
+        // alpha.88 仅替换河岸以外的谷坡起伏。先生成谷侧山肩，再让原有的谷头支峰接回主脊。
+        if(s.shoulders() && a>0 && a<3200 && d>200 && path>46) {
+            double mix=fade(a,0,390)*(1-fade(a,2710,3200))*fade(d,200,338)*fade(path,46,136);
+            original=s.relief().massif().shoulders.relief(s,a,b,original,mix,warp,stone);
+        }
         // alpha.85 只在谷头上方接入山肩。保留干岸、小径、两级落差和下游所有起伏。
         if(s.snowBelts() && a<920 && d>228 && path>46) {
             double blend=fade(d,228,328)*fade(path,46,137)*(1-fade(a,430,920));

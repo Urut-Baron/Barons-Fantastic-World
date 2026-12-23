@@ -11,6 +11,7 @@ final class AlpineMassif {
     private final Peak[] peaks;
     private final AlpineSpur[] spurs;
     private final AlpineFaces faces;
+    final ValleyShoulders shoulders;
     // 山组第一次采样高鞍时生成一份不可变的选址结果。仅用本山组的几何，不读区块。
     private volatile AlpineSaddles passes;
     AlpineSaddles saddles(Site s) {
@@ -21,10 +22,11 @@ final class AlpineMassif {
             return passes;
         }
     }
-    private AlpineMassif(Peak[] peaks,AlpineSpur[] spurs,AlpineFaces faces) {
+    private AlpineMassif(Peak[] peaks,AlpineSpur[] spurs,AlpineFaces faces,ValleyShoulders shoulders) {
         this.peaks=peaks;
         this.spurs=spurs;
         this.faces=faces;
+        this.shoulders=shoulders;
     }
 
     // alpha.85 从岸边仰望时，较低的近峰也会占据大部分视野。左右两岸各接一条支脊。
@@ -74,7 +76,8 @@ final class AlpineMassif {
         }
         return new AlpineMassif(peaks,s.snowBelts()?new AlpineSpur[]{
                 AlpineSpur.plan(s,r,-1),AlpineSpur.plan(s,r,1)}:null,
-                s.faces()?new AlpineFaces(s,peaks):null);
+                s.faces()?new AlpineFaces(s,peaks):null,
+                s.shoulders()?new ValleyShoulders(s,r,peaks[0],lead):null);
     }
 
     private static Peak peak(Site s,AlpineDivide r,double b,double offset,double height,int i) {

@@ -193,6 +193,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         long seed=planet.seed();
         var beds=planet.zones()!=null && planet.zones().linked() && planet.zones().fjord(x,z)<.1
                 ? MountainBeds.column(seed,x,z,planet.zones().naturalFoothills()) : null;
+        boolean varied=beds!=null && variedRock(x,z);
         int soilDepth=snow>0 ? 0 : SlopeCover.soilDepth(seed,x,y,z,slope,rockLine);
         if (soilDepth<0) return false;
         if (planted) soilDepth=Math.max(1,soilDepth);
@@ -222,9 +223,8 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 else next=Blocks.SNOW_BLOCK;
                 if (d==0) snowyTop=next==Blocks.SNOW_BLOCK;
             } else {
-                next=block(beds==null?RockBody.at(seed,x,h,z):beds.at(h));
-                if (h>=350 && slope>.48 && d<=face+2)
-                    next=vein(next,seed,x,h,z);
+                RockBody host=beds==null?RockBody.at(seed,x,h,z):beds.at(h);
+                next=rock(host,x,h,z,varied && inside<=3,h>=350 && slope>.48 && inside<=2);
             }
             if (!old.is(next)) changed|=world.setBlock(pos,next.defaultBlockState(),2);
         }
@@ -237,6 +237,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                           boolean dust,boolean planted,AlpineSoil soil,HangingValleys.Site folded) {
         var beds=folded==null?MountainBeds.column(planet.seed(),x,z,planet.zones().naturalFoothills()):
                 MountainBeds.folded(folded,folded.along(x,z)/folded.divide().scale(),folded.across(x,z)/folded.divide().scale());
+        boolean varied=folded!=null?folded.shoulders():variedRock(x,z);
         var snow=soil.snow();
         int cover=snow.depth();
         int dirt=soil.depth();
@@ -267,8 +268,8 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             } else if (d<cover+dirt) {
                 next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
             } else {
-                next=block(folded==null?beds.at(h):beds.outcrop(h));
-                if (slope>.48 && d<=face+2) next=vein(next,planet.seed(),x,h,z);
+                RockBody host=folded==null?beds.at(h):beds.outcrop(h);
+                next=rock(host,x,h,z,varied && d<=face+3,slope>.48 && d<=face+2);
             }
             if (!old.is(next) || next==Blocks.GRASS_BLOCK && dust)
                 changed|=world.setBlock(pos,next.defaultBlockState(),2);
@@ -276,6 +277,25 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         if (dust && (cover==0 || snow.iceStart()==0 || slope>1))
             changed|=world.setBlock(pos.set(x,y+1,z),Blocks.AIR.defaultBlockState(),2);
         return changed;
+    }
+
+    // 雪线以下的露岩仍需落在山组内部，避免把平原、远处高原和峡湾一并换色。
+    private boolean variedRock(int x,int z) {
+        if(!planet.options().valley().shoulders())return false;
+        var site=HangingValleys.at(planet.valleys(),x,z);
+        if(site==null || !site.shoulders())return false;
+        double k=site.divide().scale(),u=site.along(x,z);
+        return u> -2110*k && u<3150*k && Math.abs(site.across(x,z))<2080*k;
+    }
+
+    // 先用原来母岩判矿，保留矿脉位置和普通／深板岩矿的变种。只改裸岩面及邻近三格。
+    private Block rock(RockBody host,int x,int y,int z,boolean varied,boolean mineral) {
+        Block base=block(host);
+        if(mineral) {
+            Block ore=vein(base,planet.seed(),x,y,z);
+            if(ore!=base)return ore;
+        }
+        return varied?block(RockBody.exposed(planet.seed(),x,y,z,host)):base;
     }
 
     static Block block(RockBody rock) {
@@ -286,6 +306,8 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             case GRANITE -> Blocks.GRANITE;
             case DIORITE -> Blocks.DIORITE;
             case BLACKSTONE -> Blocks.BLACKSTONE;
+            case TUFF -> Blocks.TUFF;
+            case CALCITE -> Blocks.CALCITE;
         };
     }
 
