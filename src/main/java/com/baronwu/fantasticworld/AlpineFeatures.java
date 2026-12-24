@@ -18,6 +18,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -64,7 +65,12 @@ final class AlpineFeatures {
     private static final TagKey<Block> SPROUT_SOIL=TagKey.create(Registries.BLOCK,SPROUTS.withPrefix("supports/"));
 
     // 邻区块的冰刺、岩斑会在本区块装饰结束后越界写入。只在新区块首次转为完整区块时收尾。
-    // 事件中禁止经 Level 查询方块或邻区块，避免等待未完成的加载。只用当前区块的高度表和方块。
+    // ChunkEvent.Load 仍处在 ChunkStatusTasks.full 的区块生成任务里，此时直接写方块会让
+    // Sable 的 LevelChunk.setBlockState 物理钩子同步调用 Level.getChunk 读取邻域；而当前区块
+    // 要等这个任务结束才算完成，服务端主线程就会等待尚未返回的自己，导致整个集成服务器死锁。
+    // 因此事件里只读当前区块并登记改动，真正的写入排到主线程任务里，等当前区块任务结束再做。
+    private record SnowPlantFix(BlockPos pos,BlockState plant,BlockState ground,BlockState support) {}
+
     static void finishSnowPlants(ChunkEvent.Load event) {
         if(!event.isNewChunk() || !(event.getLevel() instanceof ServerLevel level)
                 || level.dimension()!=Level.OVERWORLD)return;
@@ -77,6 +83,7 @@ final class AlpineFeatures {
         int x0=chunk.getPos().getMinBlockX(),z0=chunk.getPos().getMinBlockZ();
         var site=HangingValleys.at(planet.valleys(),x0+8,z0+8);
         if(site==null || !site.faces())return;
+        var fixes=new ArrayList<SnowPlantFix>();
         var pos=new BlockPos.MutableBlockPos();
         for(int i=0;i<16;i++)for(int j=0;j<16;j++) {
             int y=chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,i,j);
@@ -92,8 +99,23 @@ final class AlpineFeatures {
             // 仍只处理露天表层、已知植株和天然基质，不改矿石、模组作物或水面。
             int tolerance=site.saddles()?36:12;
             if(c!=null && !c.waterBasin() && c.blend()>=.90 && Math.abs(y-c.floor())<tolerance)
-                chunk.setBlockState(pos,support,false);
+                fixes.add(new SnowPlantFix(new BlockPos(x,y,z),plant,old,support));
         }
+        if(fixes.isEmpty())return;
+        var server=level.getServer();
+        // execute 把任务排到服务端主线程队列，要等当前区块生成任务返回后才会执行；
+        // 到那时 ChunkStatusTasks.full 的 future 已经完成，Sable 再查询区块不会再等待自身。
+        server.execute(() -> {
+            for(var fix:fixes) {
+                // 延后执行期间区块可能卸载，植株或基质也可能被其他模组改写；上下文变了就跳过，
+                // 避免把已经变化的地表覆盖回这次补植的结果。
+                if(!level.isLoaded(fix.pos) || !level.getBlockState(fix.pos).equals(fix.ground)
+                        || !level.getBlockState(fix.pos.above()).equals(fix.plant))continue;
+                // 此时新区块可能已发给客户端，需要显式同步；这里只更新客户端，保持原先不触发
+                // 邻方块更新的行为，高度图、光照等仍由 Level.setBlock 正常维护。
+                level.setBlock(fix.pos,fix.support,Block.UPDATE_CLIENTS);
+            }
+        });
     }
 
     static BlockState coldSupport(BlockState plant,BlockState ground) {
