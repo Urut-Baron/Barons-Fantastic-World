@@ -78,7 +78,7 @@ public final class AlpineSaddlesCheck {
         Slopes before=new Slopes(),after=new Slopes();
         for(int pole:new int[]{16000,32000})for(int seed=0;seed<4;seed++) {
             var geo=new Geography(true,pole,1,1,1,1,1,1);
-            var p=Planet.create(seed,geo,TerrainOptions.DEFAULT);
+            var p=Planet.create(seed,geo,AlpineWatershedCheck.previous());
             var baseline=Planet.create(seed,geo,old);
             check(p.valleys().size()==baseline.valleys().size(),"layout");
             for(int i=0;i<p.valleys().size();i++) {

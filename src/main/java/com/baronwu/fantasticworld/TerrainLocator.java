@@ -22,7 +22,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -73,7 +73,7 @@ final class TerrainLocator {
                 +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
-        Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null;
+        Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null,crystal=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
@@ -96,6 +96,7 @@ final class TerrainLocator {
                 ridge=target(site,"ridge",r.spine(site,0)*k,0,r.spine(site,440)*k,440*k,"沿雪鞍向邻峰走");
                 // alpha.84 同一个峰头给出正面和近景。按本山组坐标转向，不能把所有山都当成朝北。
                 if(name.isEmpty() || name.equals("saddle"))saddle=snowPass(site);
+                if(name.isEmpty() || name.equals("crystal"))crystal=crystalView(site);
                 if(site.massifs() && (name.isEmpty() || name.equals("front")))front=lookout(site,false);
                 if(site.massifs() && (name.isEmpty() || name.equals("peak")))peak=lookout(site,true);
                 falls=target(site,"falls",1525*k,r.trail(site,1525*k,0),1360*k,
@@ -171,7 +172,7 @@ final class TerrainLocator {
             nearest=distance;
         }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,ice,foot,shoulder,table,head,exit}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,crystal,ice,foot,shoulder,table,head,exit}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
@@ -182,6 +183,7 @@ final class TerrainLocator {
                     case "peak" -> -49f;
                     case "ridge","grove" -> ridge==null?20f:-5f;
                     case "saddle" -> 12f;
+                    case "crystal" -> -37f;
                     case "valley" -> ridge==null?-17f:14f;
                     default -> 15f;
                 };
@@ -261,14 +263,7 @@ final class TerrainLocator {
             double length=Math.hypot(tx-x,tz-z);
             if(close && (length>247 || length<72))continue;
             double eye=CliffProfile.at(s,x,z).floor()+2;
-            double blocked=0;
-            // 新山肩逐格验视线，旧版远景仍每八格取点。跳过脚下和峰尖的取整误差。
-            for(int j=3;j<length-10;j+=close || s.snowBelts()?1:8) {
-                double t=j/length;
-                var c=CliffProfile.at(s,(int)Math.round(x+(tx-x)*t),(int)Math.round(z+(tz-z)*t));
-                blocked=Math.max(blocked,c.floor()-(eye+t*(top-eye)));
-                if(blocked>=best)break;
-            }
+            double blocked=obstruction(s,x,z,eye,tx,tz,top,length,close || s.snowBelts()?1:8,best);
             if(blocked<best) {
                 choice=new Target(close?"peak":"front",x,z,0,close?"从雪脊近看主峰":"主谷岸边，回望雪山正面",tx,tz);
                 best=blocked;
@@ -276,6 +271,50 @@ final class TerrainLocator {
             }
         }
         return choice;
+    }
+
+    // 高度场不含后生成的冰刺。优先从两支之间看，让冰冠露在中间、斜刺留在侧面。
+    static Target crystalView(HangingValleys.Site s) {
+        if(!s.watersheds())return null;
+        var tip=s.relief().massif().pinnacle(s);
+        double best=Double.POSITIVE_INFINITY;
+        Target choice=null;
+        for(int distance:new int[]{148,105,193})for(int i=0;i<32;i++) {
+            double angle=Math.atan2(s.dz(),s.dx())+(i%2==0?1:-1)*((i+1)/2)*Math.TAU/32;
+            int x=tip.x()+(int)Math.round(distance*Math.cos(angle));
+            int z=tip.z()+(int)Math.round(distance*Math.sin(angle));
+            var ground=CliffProfile.at(s,x,z);
+            if(ground==null || ground.waterBasin())continue;
+            double length=Math.hypot(tip.x()-x,tip.z()-z);
+            double eye=ground.floor()+2;
+            double pitch=Math.toDegrees(Math.atan2(tip.y()-eye,length));
+            double blocked=obstruction(s,x,z,eye,tip.x(),tip.z(),tip.y(),length,1,best);
+            double overlap=0;
+            for(var shard:tip.shards()) {
+                double cosine=((x-tip.x())*shard.dx()+(z-tip.z())*shard.dz())
+                        /(length*Math.hypot(shard.dx(),shard.dz()));
+                overlap=Math.max(overlap,cosine-.81);
+            }
+            double score=blocked+.032*Math.abs(37-pitch)+12*overlap;
+            if(score>=best)continue;
+            best=score;
+            choice=new Target("crystal",x,z,0,"向上看副峰冰冠和斜生冰刺",tip.x(),tip.z());
+            if(best<.6)return choice;
+        }
+        return choice;
+    }
+
+    // 新山肩逐格验视线，旧版远景仍每八格取点。跳过脚下和峰尖的取整误差。
+    private static double obstruction(HangingValleys.Site s,int x,int z,double eye,int tx,int tz,
+                                      double top,double length,int step,double best) {
+        double blocked=0;
+        for(int j=3;j<length-10;j+=step) {
+            double t=j/length;
+            var c=CliffProfile.at(s,(int)Math.round(x+(tx-x)*t),(int)Math.round(z+(tz-z)*t));
+            blocked=Math.max(blocked,c.floor()-(eye+t*(top-eye)));
+            if(blocked>=best)break;
+        }
+        return blocked;
     }
 
     private static Target route(HangingValleys.Site s,String name,int arm,double a,double look,String text) {

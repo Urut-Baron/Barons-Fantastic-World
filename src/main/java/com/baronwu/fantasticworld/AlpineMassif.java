@@ -14,6 +14,17 @@ final class AlpineMassif {
     final ValleyShoulders shoulders;
     // 山组第一次采样高鞍时生成一份不可变的选址结果。仅用本山组的几何，不读区块。
     private volatile AlpineSaddles passes;
+    // 在地表装饰或定位时才查询副峰高度。不可在建山或鞍部采样中递归求峰顶。
+    private volatile IcePinnacle ice;
+    IcePinnacle pinnacle(Site s) {
+        var value=ice;
+        if(value!=null)return value;
+        synchronized(this) {
+            if(ice==null)ice=IcePinnacle.plan(s,peaks[1]);
+            return ice;
+        }
+    }
+
     AlpineSaddles saddles(Site s) {
         var value=passes;
         if(value!=null)return value;

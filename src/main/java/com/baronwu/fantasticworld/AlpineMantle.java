@@ -118,6 +118,8 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                     }
                 }
                 if(zones.naturalFoothills())soil=soil.weathered(y,slope,basin,grain,face);
+                if(soil.snow().depth()>0 && ValleyWeather.warm(planet,x,y,z))
+                    soil=new AlpineSoil(slope<1?3:0,Math.max(.2,soil.temperature()),new SnowDrift(0,0,0,false));
                 if (flora!=null && soil.depth()>0 && soil.snow().depth()==0)
                     flora.candidate(x,y,z,soil.temperature(),slope,soil.depth(),heights,k,side);
                 return flank(pos,x,y,z,face,slope,dust,planted,soil,null);
@@ -142,6 +144,10 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 double capSnow=y-Math.clamp(line,782,1070);
                 snow+=fade(plateau,.65,.86)*(capSnow-snow);
             }
+        }
+        if ((snow>0 || deposit!=null) && ValleyWeather.warm(planet,x,y,z)) {
+            deposit=null;
+            snow=-1;
         }
         if (!detailed && snow<=0 && y<rockLine) return false;
 

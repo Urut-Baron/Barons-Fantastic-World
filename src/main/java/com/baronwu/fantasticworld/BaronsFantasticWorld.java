@@ -14,6 +14,7 @@ public final class BaronsFantasticWorld {
     public BaronsFantasticWorld(IEventBus modBus) {
         AtlasSettings.preview();
         modBus.addListener(AtlasProtocol::register);
+        modBus.addListener(ValleyWeather::register);
         modBus.addListener(VoyageProtocol::register);
         DeferredRegister<MapCodec<? extends DensityFunction>> types =
                 DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, ID);
@@ -36,6 +37,7 @@ public final class BaronsFantasticWorld {
         modifiers.register("icecrown_cap", () -> IcecrownCap.Modifier.CODEC);
         modifiers.register(modBus);
         var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        bus.addListener(ValleyWeather::login);
         bus.addListener((net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) -> {
             AtlasSettings.start(event.getServer());
             AtlasProtocol.start();

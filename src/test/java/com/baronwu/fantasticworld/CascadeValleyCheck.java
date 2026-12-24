@@ -41,11 +41,11 @@ public final class CascadeValleyCheck {
         int first=upper(arm);
         double b=r.center(s,first,arm);
         var top=water(r,s,first,b);
-        check(top.fall()-top.level()>.18*(r.head()-91),"upper falls");
+        check(top.fall()-top.level()>(s.watersheds()?.066*(r.head()-91)-1:.18*(r.head()-91)),"upper falls");
         double end=r.center(s,FINAL,0)+arm*67;
         double a=lip(r,s,end);
         var lower=water(r,s,a,end);
-        check(lower!=null && lower.fall()-lower.level()>.29*(r.head()-91),"lower falls");
+        check(lower!=null && lower.fall()-lower.level()>(s.watersheds()?.098*(r.head()-91)-1:.29*(r.head()-91)),"lower falls");
     }
 
     private static void terrain(Site s) {
@@ -81,11 +81,16 @@ public final class CascadeValleyCheck {
         check(TerrainOptions.read(props,false).valley().cascades(),"new world");
         props.setProperty("cascadeValleys","false");
         check(!TerrainOptions.read(props,false).valley().cascades(),"rollback");
+        verify(AlpineWatershedCheck.previous());
+        verify(TerrainOptions.DEFAULT);
+    }
+
+    private static void verify(TerrainOptions options) {
         var rng=new SplittableRandom(8201);
         for(int pole:new int[]{16000,32000,64000}) {
             int groups=0;
             for(int i=0;i<5;i++) {
-                var p=Planet.create(rng.nextLong(),new Geography(true,pole,1,1,1,1,1,1),TerrainOptions.DEFAULT);
+                var p=Planet.create(rng.nextLong(),new Geography(true,pole,1,1,1,1,1,1),options);
                 for(var s:p.valleys()) {
                     for(int arm=-1;arm<=1;arm++)stream(s,arm);
                     terrain(s);

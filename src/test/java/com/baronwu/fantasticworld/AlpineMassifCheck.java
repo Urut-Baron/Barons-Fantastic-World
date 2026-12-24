@@ -33,7 +33,7 @@ public final class AlpineMassifCheck {
         return count;
     }
 
-    private static void skyline(Site s) {
+    static void skyline(Site s) {
         var r=s.divide();
         var m=s.relief().massif().main();
         double summit=height(s,m.a(),m.b());
@@ -52,8 +52,11 @@ public final class AlpineMassifCheck {
     }
 
     // 定位器选点后再独立逐格检查。忽略峰顶最后 10 格的台阶，允许至多 3 格的取整与小突起。
-    private static void view(Site s,boolean close) {
-        var t=TerrainLocator.lookout(s,close);
+    static void view(Site s,boolean close) {
+        view(s,close,TerrainLocator.lookout(s,close));
+    }
+
+    static void view(Site s,boolean close,TerrainLocator.Target t) {
         check(t!=null,"no viewpoint");
         int dx=t.lookX()-t.x(),dz=t.lookZ()-t.z();
         double len=Math.hypot(dx,dz);
@@ -121,7 +124,7 @@ public final class AlpineMassifCheck {
         for(int pole:new int[]{16000,32000,64000})for(int seed=0;seed<4;seed++) {
             var geo=new Geography(true,pole,1,1,1,1,1,1);
             var prior=Planet.create(seed,geo,old).valleys();
-            var current=Planet.create(seed,geo,TerrainOptions.DEFAULT).valleys();
+            var current=Planet.create(seed,geo,AlpineWatershedCheck.previous()).valleys();
             check(prior.size()==current.size(),"moved ranges");
             for(int j=0;j<current.size();j++) {
                 var s=current.get(j);

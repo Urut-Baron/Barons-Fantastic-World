@@ -82,7 +82,7 @@ final class FoothillFlora {
         if(a<=-365 || a>=3250 || Math.abs(b)>2310)return 0;
         double d=Math.abs(b-r.center(s,a,r.arm(s,a,b)));
         double position=fade(a,-365,95)*(1-fade(a,2660,3250))*(1-fade(Math.abs(b),1780,2310));
-        double band=fade(d,62,153)*(1-fade(d,566,920));
+        double band=fade(d,s.watersheds()?35:62,s.watersheds()?103:153)*(1-fade(d,566,920));
         double patch=s.noise(a/96,b/78,8710)+.28*s.noise(a/27,b/22,8711);
         return position*band*fade(patch,-.75,.18);
     }
@@ -155,6 +155,16 @@ final class FoothillFlora {
             var cliff=CliffProfile.at(s,x,z);
             if(cliff==null || (cliff.wall()<14 && !shoulder) || cliff.shore()<1.17 || cliff.blend()<.95
                     || Math.abs(cliff.top(y)-y)>4)continue;
+            // 在地物分布之前给缓岩台留出浅薄苔土。空位才能补花，已有植物及其根基不动。
+            if(s.watersheds() && y>170 && patch>.23 && Math.abs(offset)>101*s.divide().scale()
+                    && b.is(BlockTags.BASE_STONE_OVERWORLD)) {
+                int dx=world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x^3,z)-1-y;
+                int dz=world.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x,z^3)-1-y;
+                if(dx*dx+dz*dz<=5) {
+                    changed|=world.setBlock(p,Blocks.MOSS_BLOCK.defaultBlockState(),2);
+                    continue;
+                }
+            }
             if(!b.is(Blocks.GRASS_BLOCK))changed|=world.setBlock(p,Blocks.GRASS_BLOCK.defaultBlockState(),2);
             int depth=2+(int)Math.round(loam*3);
             for(int d=1;d<=depth;d++) {
@@ -263,6 +273,13 @@ final class FoothillFlora {
             double valley=s.saddles() && !opening ? loam(s,u,v) : 0;
             // 只在气候合适的林隙补栽。已有树、野菜、模组基质与小径保留。
             chance*=1+.53*valley;
+            if(s.watersheds() && u>0) {
+                var r=s.divide();
+                double a=u/r.scale(), b=v/r.scale();
+                double width=RiverPlain.meadow(s,r,a,b);
+                double bank=Math.abs(b-r.center(s,a,r.arm(s,a,b)));
+                chance*=.04+.96*fade(bank,width*.52,width*1.16);
+            }
             p.setY(y+1);
             if(!opening && random.nextDouble()<growth*chance) {
                 Tree type=s.natural() ? mixed(temp,wet,random.nextDouble(),y<175)

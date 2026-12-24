@@ -156,6 +156,10 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         if (flora!=null) changed|=flora.grow(world,context.chunkGenerator(),context.random(),planet.seed(),x0,z0);
         if(conifers)changed|=ConiferBelt.grow(context,planet,x0,z0,state,heights,SIDE);
         if (planet!=null && !planet.valleys().isEmpty()) changed|=CliffGarden.place(world,planet,x0,z0,climate);
+        if(site!=null && site.watersheds()) {
+            changed|=AlpineGardens.place(context,planet,site,x0,z0,heights,SIDE);
+            changed|=site.relief().massif().pinnacle(site).place(world,site,x0,z0);
+        }
         return changed;
     }
 

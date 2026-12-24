@@ -29,7 +29,7 @@ public final class AlpineBeltCheck {
         int sites=0,shoulders=0,cold=0,steep=0,white=0;
         for(int pole:new int[]{16000,32000,64000})for(int seed=0;seed<4;seed++) {
             var geo=new Geography(true,pole,1,1,1,1,1,1);
-            var p=Planet.create(seed,geo,TerrainOptions.DEFAULT);
+            var p=Planet.create(seed,geo,AlpineWatershedCheck.previous());
             var before=Planet.create(seed,geo,old);
             check(p.valleys().size()==before.valleys().size(),"layout");
             for(int n=0;n<p.valleys().size();n++) {

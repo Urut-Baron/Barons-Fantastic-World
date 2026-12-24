@@ -22,8 +22,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     record Valley(double width,double height,boolean plateauFloor,boolean spurs,boolean ranges,boolean divides,boolean cascades,
-                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders) {
-        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true);
+                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds) {
+        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true);
     }
     record Land(double continent,double island,double chain) {
         static final Land NORMAL=new Land(1,1,1);
@@ -37,7 +37,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
             Band.NORMAL,Band.NORMAL,1.5,Valley.NORMAL,Land.NORMAL,true);
     static final TerrainOptions LEGACY = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,1);
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
-        this(plateau,grassland,mountain,ocean,rift,transition,new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
+        this(plateau,grassland,mountain,ocean,rift,transition,new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
     }
 
     // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
@@ -69,11 +69,13 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         boolean saddles=faces && Boolean.parseBoolean(p.getProperty("alpineSaddles",world?"false":"true"));
         // alpha.88 只给新地图启用谷侧支脊和露岩。缺少此键的旧地图沿用原来的谷坡与石材。
         boolean shoulders=saddles && Boolean.parseBoolean(p.getProperty("valleyShoulders",world?"false":"true"));
+        // alpha.89 地表、温度、河岸和水面必须共用同一版剖面。旧世界缺键不迁移。
+        boolean watersheds=shoulders && Boolean.parseBoolean(p.getProperty("alpineWatersheds",world?"false":"true"));
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
                 Band.read(p,"ocean"),Band.read(p,"rift"),
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
-                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders),
+                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds),
                 new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
     }
 
@@ -93,6 +95,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         p.setProperty("valleyRanges",Boolean.toString(valley.ranges()));
         p.setProperty("alpineSaddles",Boolean.toString(valley.saddles()));
         p.setProperty("valleyShoulders",Boolean.toString(valley.shoulders()));
+        p.setProperty("alpineWatersheds",Boolean.toString(valley.watersheds()));
         p.setProperty("alpineFaces",Boolean.toString(valley.faces()));
         p.setProperty("alpineSnowBelts",Boolean.toString(valley.snowBelts()));
         p.setProperty("alpineMassifs",Boolean.toString(valley.massifs()));

@@ -22,14 +22,25 @@ final class CascadeValley {
         return r.center(s,a,arm)+(arm<0?-margin:margin);
     }
 
-    private static double base(AlpineDivide r,double a) {
-        return r.head()-(r.head()-91)*(1-FIRST-LAST)*MountainValley.descent(a/AlpineDivide.PLAIN);
+    // 新谷将大部分落差分给连续纵坡，保留支流的独立上瀑和汇流后的下瀑。
+    static double first(Site s){return s.watersheds()?.066:FIRST;}
+    static double last(Site s){return s.watersheds()?.098:LAST;}
+    private static double base(AlpineDivide r,Site s,double a) {
+        return r.head()-(r.head()-91)*(1-first(s)-last(s))*MountainValley.descent(a/AlpineDivide.PLAIN);
     }
 
     // 同一横断面共用水位。水道靠近时已越过全部上瀑，切换到另一支流也不会跳高。
-    private static double line(AlpineDivide r,double a,int arm,boolean below) {
-        double drop=(a>=upper(arm)?FIRST:0)+(below?LAST:0);
-        return base(r,a)-9+228*r.rise()*fade(-a,0,750)-(r.head()-91)*drop;
+    private static double line(AlpineDivide r,Site s,double a,boolean below,double run) {
+        double drop=(run>=0?first(s):0)+(below?last(s):0);
+        return base(r,s,a)-9+228*r.rise()*fade(-a,0,750)-(r.head()-91)*drop;
+    }
+
+    // 支流瀑唇沿同一条弧线切岩、落水。离开河心后两翼逐渐摊入缓坡。
+    private static double run(AlpineDivide r,Site s,double a,double b,int arm) {
+        double offset=a-upper(arm);
+        if(!s.watersheds() || Math.abs(offset)>250)return offset;
+        double side=b-r.center(s,upper(arm),arm);
+        return offset-fade(Math.abs(side),2,34)*(8*Math.sin(side/19+r.phase())+4*s.noise(side/11,arm,8907));
     }
 
     static double lip(AlpineDivide r,Site s,double b) {
@@ -56,10 +67,14 @@ final class CascadeValley {
         double broad=s.noise(a/123,b/92,8203);
         double confluence=fade(a,1410,1720)+fade(a,1800,2070);
         double width=19-(arm==0?0:4*(1-fade(a,1080,1350)))+3*broad+7*confluence;
+        if(s.watersheds() && a>0)
+            width+=fade(a,0,350)*(4+3*s.noise(a/154,arm,8905)+2*s.noise(a/59,arm,8906));
+        // 山前冰舌在槽内变宽，融水出口和外侧斜坡保持原位。
+        if(s.watersheds() && a< -125)width*=1+.69*fade(-a,125,397);
         double start=arm==0?-675:-539;
         double end=Math.max(0,Math.max(start-a,a-3130));
         double bank=Math.hypot(d/width,end/72);
-        double first=a-upper(arm);
+        double first=run(r,s,a,b,arm);
         double last=a-lip(r,s,b);
         // 支谷的小湖和消能潭。汇流后先展成湖，再被两条岩肋分开，崖下合为一潭。
         double pool=Math.min(Math.hypot((first+99)/111,d/46),Math.hypot((first-51)/66,d/38));
@@ -80,8 +95,8 @@ final class CascadeValley {
         }
         if(bank>=2)return null;
         boolean below=last>=0;
-        double y=line(r,a,arm,below);
-        double step=first>=0 && first*r.scale()<1.85 ? FIRST : below && last*r.scale()<2.15 ? LAST : 0;
+        double y=line(r,s,a,below,first);
+        double step=first>=0 && first*r.scale()<1.85 ? first(s) : below && last*r.scale()<2.15 ? last(s) : 0;
         // 维护提示：这里存水帘顶端的绝对高度，零表示没有水帘。Meltwater.place 从下游水面向上补齐落差。
         int fall=step>0 && bank<.79 ? (int)Math.floor(y+step*(r.head()-91)):0;
         double depth=5+8*(1-fade(pool,.29,1));
@@ -142,16 +157,17 @@ final class CascadeValley {
         int side=b<mid?-1:1;
         double sep=Math.abs(r.center(s,a,side)-mid);
         double weight=fade(Math.abs(b-mid)/Math.max(1,sep),.29,.71);
-        double main=descent(a-upper(0),d,228,45);
-        double outer=descent(a-upper(side),d,228,45);
-        double drop=FIRST*(main+(outer-main)*weight);
+        double radius=s.watersheds()?20:45;
+        double main=descent(run(r,s,a,b,0),d,228,radius);
+        double outer=descent(run(r,s,a,b,side),d,228,radius);
+        double drop=first(s)*(main+(outer-main)*weight);
         // 瀑布两侧的山路绕过瀑唇，从更早的上游开始下坡。
         // 主瀑以外的落差向两侧摊入弯曲的谷山，避免在整个平原前横起一道墙。
         double edge=fade(d,139,637);
         double shoulder=224+273*s.noise(b/427,a/650,8214)+135*Math.sin(b/238+r.phase());
-        double last=descent(a-lip(r,s,b)+edge*shoulder,d,365+edge*561,95);
-        drop+=LAST*last;
-        double floor=base(r,a)-(r.head()-91)*drop;
+        double last=descent(a-lip(r,s,b)+edge*shoulder,d,365+edge*561,s.watersheds()?72:95);
+        drop+=last(s)*last;
+        double floor=base(r,s,a)-(r.head()-91)*drop;
         double path=Math.min(Math.abs(b-trail(r,s,a,side)),Math.abs(b-trail(r,s,a,0)));
         double h=hills(r,s,a,b,d,path);
         double open=fade(path,9,82);
@@ -166,7 +182,9 @@ final class CascadeValley {
             double crag=fade(a,2190,2495)*(1-fade(a,2560,2840));
             buttress=crag*(ridge*34+face*56)*(.81+.41*grain+.18*s.noise(a/34,b/19,8215));
         }
-        return floor+h*(.115+.885*shelf)*(.51+.49*open)+texture+buttress;
+        if(!s.watersheds() || a<=-180)return floor+h*(.115+.885*shelf)*(.51+.49*open)+texture+buttress;
+        double relief=h*(.115+.885*shelf)*(.51+.49*open)+texture;
+        return RiverPlain.height(s,r,a,b,d,path,grain,floor,relief,buttress);
     }
 
     static CliffProfile profile(AlpineDivide r,Site s,double a,double b,double rock,double mix,boolean drape) {
@@ -180,10 +198,10 @@ final class CascadeValley {
         if(a< -1090) {
             double offset=Math.abs(b-Meltwater.inlet(s,a,b<0?-1:1));
             double inner=fade(a,-2530,-2250)*(1-fade(a,-1340,-1204));
-            double bed=r.table()-6+404*r.rise()*fade(a,-2230,-1220);
+            double bed=r.table()-6+404*r.rise()*fade(a,s.watersheds()?-2090:-2230,-1220);
             height+=inner*(1-fade(offset,42,289))*(bed-height);
-            height+= (1-fade(Math.hypot((a-AlpineDivide.LAKE)/292,b/399),1.24,1.88))
-                    *(1-fade(a,-2340,-2220))*(r.table()-6+2*grain-height);
+            height+= (1-fade(Math.hypot((a-AlpineDivide.LAKE)/292,b/399)/Meltwater.lakeScale(s),1.24,1.88))
+                    *(1-fade(a,s.watersheds()?-2180:-2340,s.watersheds()?-2070:-2220))*(r.table()-6+2*grain-height);
         } else if(a<0) {
             double cut=fade(a,arm==0?-864:-744,arm==0?-752:-616)*(1-fade(d,49,337));
             // alpha.84 冰槽上缘提早收坡，沿槽腰逐渐张开。保住河床及其两侧的 49 格平台。
@@ -194,7 +212,7 @@ final class CascadeValley {
                 if(s.faces())border+=AlpineFaces.bank(s,a,b)*fade(a,head-164,head+51);
                 cut=shoulder*(1-fade(d,49,border));
             }
-            double bed=line(r,a,arm,false)+9;
+            double bed=line(r,s,a,false,a-upper(arm))+9;
             double raw=height;
             height+=cut*(bed-height);
             if(s.saddles() && d>49 && a< -180)
@@ -209,7 +227,7 @@ final class CascadeValley {
             height+=start*(valley+228*r.rise()*fade(-a,0,750)-height);
         }
         var w=a< -1090 ? Meltwater.at(r,s,a,b) : water(r,s,a,b,arm,offsetToRiver);
-        if(w!=null)height=w.bed(height);
+        if(w!=null)height=w.bed(s,a,height);
         else if(drape && s.saddles() && AlpineSaddles.inRange(a,b)) {
             // 雪枕只在侧缘略微隆起。老鞍道中心、裸岩和谷底不抬升，也不铲平鞍底。
             height+=s.relief().massif().saddles(s).lift(s,a,b);

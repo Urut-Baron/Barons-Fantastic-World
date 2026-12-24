@@ -21,6 +21,20 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
         return shore+(ground-shore)*fade(bank,1.12,1.72);
     }
 
+    // 湖盆和冰面共用半径。将面积而非两个半径各自翻倍，给入湖支流留出坡长。
+    static double lakeScale(Site s) {return s.watersheds()?Math.sqrt(2):1;}
+
+    double bed(Site s,double a,double ground) {
+        if(!s.watersheds() || a<=-180)return bed(ground);
+        // 右支汇合处的木桥保留两格净空。缓抬桥头，避免桥面与新低岸之间差两格。
+        double ramp=fade(a,1710,1820)*(1-fade(a,2140,2230));
+        double shore=level-depth+(depth+1.35+1.28*ramp)*fade(bank,.15,1.13);
+        double soft=shore+(ground-shore)*fade(bank,1.13,1.97);
+        if(a>=0)return soft;
+        double old=bed(ground);
+        return old+(soft-old)*fade(a,-180,0);
+    }
+
     static double inlet(Site s,double a,int side) {
         return side*(210+306*fade(a,-2450,-1290))+59*s.noise(a/228,side,8171)+21*s.noise(a/79,side,8172);
     }
@@ -55,7 +69,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
 
     // alpha.84 与冰板共用湖岸形状。入湖溪流也有很小的 bank，不能只用 bank 区分河与湖。
     private static double lakeDistance(Site s,double a,double b) {
-        return Math.hypot((a-LAKE)/292,(b-47*Math.sin(a/139))/399)
+        return Math.hypot((a-LAKE)/292,(b-47*Math.sin(a/139))/399)/lakeScale(s)
                 +.12*s.noise(a/154,b/162,8174)+.043*s.noise(a/42,b/44,8175);
     }
 
@@ -63,7 +77,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
 
     // 只在高原湖最上面一两层成冰，冰下保留水。两族斜交的浅色裂纹不凿开水面。
     Sheet sheet(Site s,double a,double b) {
-        if(!s.massifs() || a> -2230 || level<460 || bank>=.95 || fall!=0)return Sheet.OPEN;
+        if(!s.massifs() || a> (s.watersheds()?-2060:-2230) || level<460 || bank>=.95 || fall!=0)return Sheet.OPEN;
         double shore=lakeDistance(s,a,b);
         if(shore>=.96)return Sheet.OPEN;
         double patch=s.noise(a/87,b/115,8410);
@@ -88,12 +102,15 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
         if(a< -1090) {
             double shore=lakeDistance(s,a,b);
             double side=inlet(s,a,b<0?-1:1);
-            double stream=Math.hypot((b-side)/(21+6*s.noise(a/142,b/80,8176)),
+            double width=21+6*s.noise(a/142,b/80,8176);
+            if(s.watersheds())width*=1+.63*fade(a,-1900,-1510);
+            double stream=Math.hypot((b-side)/width,
                     Math.max(0,Math.max(a+1434,-2570-a))/62);
             bank=Math.min(shore,stream);
             if(bank>=2)return null;
-            double climb=fade(a,-2230,-1335);
-            line=source(r,a);
+            double start=s.watersheds()?-2090:-2230;
+            double climb=fade(a,start,-1335);
+            line=s.watersheds()?r.table()-15+404*r.rise()*fade(a,start,-1220):source(r,a);
             depth=5+17*(1-fade(shore,.36,1.08));
             ice=fade(climb,.30,.93);
         } else {
@@ -153,7 +170,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
                 if(world.isEmptyBlock(pos.set(x,w.level+3,z)))
                     changed|=world.setBlock(pos,Blocks.SPRUCE_PLANKS.defaultBlockState(),2);
             }
-            int y=(int)Math.floor(w.bed(w.level));
+            int y=(int)Math.floor(w.bed(s,a,w.level));
             // alpha.82 密度恰好过零和表面砾石规则可使实底低一两格。只跟随浅凹槽，
             // 深洞和别的模组已经铺好的水体都不填石。
             if(s.cascading() && world.isEmptyBlock(pos.set(x,y,z))) {
@@ -192,6 +209,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
                 // 保留湖冰，只有溢流口接近瀑布的短水舌需要开放。
                 boolean outlet=finish && state.is(Blocks.ICE) && (s.cascading()
                         ? CascadeValley.spillway(a,w) : a>=FALL-7 && a<FALL && Math.abs(b-channel(r,s,a))<10);
+                if(finish && s.watersheds() && a>=0 && h<=w.level && w.bank<.97 && state.is(Blocks.ICE))outlet=true;
                 // 冷群系可在植被阶段用细雪回填冰槽，只在已规划的冰舌内部复原冰面。
                 boolean glacial=finish && s.cascading() && h<=w.level && w.frost>.36 && w.bank<.83
                         && (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.ICE));

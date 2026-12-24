@@ -65,7 +65,7 @@ public final class AlpineValleyCheck {
     }
 
     // 沿世界坐标直线投射，不能在弯曲的扇形剖面上沿河道转弯。只计地形遮挡。
-    private static boolean visible(Site s,int a) {
+    static boolean visible(Site s,int a) {
         var r=s.divide();
         var peak=s.relief().massif().main();
         double k=r.scale(),v=k*r.center(s,a,0);
@@ -112,7 +112,7 @@ public final class AlpineValleyCheck {
         for(int pole:new int[]{16000,32000})for(int seed=0;seed<4;seed++) {
             var geo=new Geography(true,pole,1,1,1,1,1,1);
             var before=Planet.create(seed,geo,old).valleys();
-            var after=Planet.create(seed,geo,TerrainOptions.DEFAULT).valleys();
+            var after=Planet.create(seed,geo,AlpineWatershedCheck.previous()).valleys();
             check(before.size()==after.size(),"changed placement");
             for(int i=0;i<after.size();i++) {
                 var s=after.get(i);

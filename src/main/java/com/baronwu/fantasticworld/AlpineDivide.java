@@ -36,6 +36,11 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
             double front=1-fade(a,3400-rim*(486+164*toes),4180+103*drift-rim*(237+180*toes));
             double sideIn=1970+158*drift-370*fade(a,1220,3000);
             double edge=1-fade(side,sideIn,2940+155*drift+42*toes);
+            if(s.watersheds()) {
+                // 收回谷地的外围，不截断三条水道、汇流潭或谷口步道。山脊一侧保持原有边缘。
+                double margin=fade(a,70,1660)*fade(side,735,1540);
+                edge*=1-margin*fade(side,1520+123*toes,2380+114*drift);
+            }
             return back*front*edge;
         }
         if(a>=-2350 && a<=3240 && side<1810)return 1;
@@ -68,14 +73,23 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
             if(join==1)return mid;
             // 在逐渐收拢的两岸各留一道不等长的河曲，汇口前消除横向偏移。
             double bend=83*Math.sin(a/152+phase+arm*2.7)+47*s.noise(a/231,arm,8217);
-            return mid+(separate(s,a,arm)+bend*fade(a,-315,240)-mid)*(1-join);
+            double outer=separate(s,a,arm)+bend*fade(a,-315,240);
+            if(s.watersheds() && a>0) {
+                outer+=RiverPlain.bend(s,a,phase+arm*2.3);
+                // 离扇缘至少留一个完整河湾的宽度，否则急弯会被原地形截断。
+                double excess=Math.abs(outer)-1240;
+                if(excess>0)outer-=arm*fade(a,0,220)*(excess-142*Math.tanh(excess/142));
+            }
+            return mid+(outer-mid)*(1-join);
         }
         // 水帘在局部坐标内垂直下落，瀑唇附近暂时收住横向漂移，避免边汊错开。
         if(s.cascading()) {
             double offset=a-CascadeValley.FINAL;
             a=CascadeValley.FINAL+offset*fade(Math.abs(offset),25,127);
         }
-        return separate(s,a,arm);
+        double axis=separate(s,a,arm);
+        if(s.watersheds() && a>0)axis+=RiverPlain.bend(s,a,phase);
+        return axis;
     }
 
     private double separate(Site s,double a,int arm) {

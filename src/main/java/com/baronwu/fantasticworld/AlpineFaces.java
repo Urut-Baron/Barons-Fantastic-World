@@ -72,7 +72,18 @@ final class AlpineFaces {
         if(delta>0) {
             double dx=21*s.noise(a/143,b/102,8603)+7*s.noise(a/46,b/61,8604);
             double dz=27*s.noise(a/107,b/167,8605)+8*s.noise(a/42,b/51,8606);
-            for(var crown:crowns)h=crown.relief(a,b,dx,dz,r.width(),h);
+            // alpha.89 峰顶留尖，中腰向左右和迎谷面展开。保留原来的九条刃脊、肩峰和背侧鞍道。
+            for(var crown:crowns) {
+                if(!s.watersheds())h=crown.relief(a,b,dx,dz,r.width(),h);
+                else {
+                    var peak=crown.peak();
+                    double u=a-peak.a(),v=b-peak.b();
+                    double spread=fade(Math.sqrt(u*u+v*v),20,151);
+                    double run=1+spread*(u<0?.17:.39);
+                    double width=r.width()*(1+.42*spread);
+                    h=crown.relief(peak.a()+u/run,b,dx,dz,width,h);
+                }
+            }
         }
         return Math.max(0,base+mix*(h-base));
     }

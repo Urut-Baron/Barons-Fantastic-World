@@ -11,6 +11,8 @@ final class AlpineClimate {
     private AlpineClimate() {}
     // 过渡带在雪线下方 22 格开始。群系再向外留出几格，覆盖原版群系边界的错位采样。
     static final int FRINGE=22;
+    static final double MIN_COLD=42, EDGE_RISE=920;
+    static double valleyEdge(double a){return fade(a,270,1480);}
     static double line(Site s,int pole,int x,int z) {
         if(s==null || !s.snowBelts())return Double.POSITIVE_INFINITY;
         var r=s.divide();
@@ -19,9 +21,9 @@ final class AlpineClimate {
         // 暖岸、湖盆和通往平原的低山不整片降温。纬度越高，雪线越靠近谷头台面。
         double latitude=Math.min(1,Math.abs((double)z)/pole);
         double wind=31*s.noise(a/179,b/226,8510)+12*s.noise(a/57,b/65,8511);
-        double cold=Math.max(42,106-78*latitude+wind);
-        double edge=fade(a,270,1480)+fade(-a,1940,2630)+fade(Math.abs(b),1970,2650);
-        return r.head()+r.rise()*cold+920*edge;
+        double cold=Math.max(MIN_COLD,106-78*latitude+wind);
+        double edge=valleyEdge(a)+fade(-a,1940,2630)+fade(Math.abs(b),1970,2650);
+        return r.head()+r.rise()*cold+EDGE_RISE*edge;
     }
 
     static double above(Planet p,Site s,int x,int y,int z) {
@@ -85,15 +87,20 @@ final class AlpineClimate {
             double shelter=Math.max(pass*(1-fade(slope,.31,.67)),chute);
             var pack=SnowDrift.snowfield((int)Math.round(734+excess),slope,hollow,shade,shelter,
                     0,wind,grain,rib-.5,true,true);
-            boolean wall=bare>.91+.28*shelter && slope>.68 && high<733;
+            // 增厚雪缘，仍然在陡峭的迎风岩肋留出风蚀窗口。
+            double retention=s.watersheds()?.115+.045*chute:0;
+            boolean wall=bare>.91+.28*shelter+retention && slope>(s.watersheds()?.74:.68) && high<733;
             if(wall && (shelter<.62 || pack.depth()<6 || slope>2.25))
                 return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
             int drift=(int)Math.round(5*pass*(1-fade(slope,.31,.75)));
             int depth=Math.max(2,pack.depth()+drift);
             int ice=pack.iceStart()<pack.depth()?Math.min(depth,pack.iceStart()+drift/2):depth;
             // 深雪凹槽在破口处露出冰，鞍背上保留连续白雪。
-            if(pass<.1 && chute>.76 && groove<-.45 && hollow>.26 && shade>.08 && high>220)
-                ice=0;
+            if(pass<.1 && high>220) {
+                double opening=s.watersheds()?1+.36*s.noise((b+.24*a)/42,a/118,8911):0;
+                if(chute>.76-.07*opening && groove<-.45+.095*opening && hollow>.26-.048*opening
+                        && shade>.08-.045*opening)ice=0;
+            }
             return new AlpineSoil(0,-1,new SnowDrift(pack.reserve(),depth,ice,pack.blue()));
         }
         if(bare>.92 && slope>.68 && high<733)

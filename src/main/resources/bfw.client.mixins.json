@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "com.baronwu.fantasticworld.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["PlateauBiomeMixin", "ShipJointMixin", "ShipRopeMixin"],
-  "client": ["VoyageCameraMixin"],
+  "mixins": ["PlateauBiomeMixin", "ValleyFreezeMixin", "LevelRainMixin", "ValleyRainMixin", "ShipJointMixin", "ShipRopeMixin"],
+  "client": ["VoyageCameraMixin", "ValleyRainClientMixin"],
   "injectors": {"defaultRequire": 1}
 }

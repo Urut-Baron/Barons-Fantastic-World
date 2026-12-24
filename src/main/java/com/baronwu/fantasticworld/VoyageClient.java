@@ -54,6 +54,7 @@ public final class VoyageClient {
         quietUntil=net.minecraft.Util.getMillis()+10000;
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e) {
+        ValleyWeather.clear();
         VoyageScene.restore();
         quietUntil=0;
         VoyageProtocol.current=null;
