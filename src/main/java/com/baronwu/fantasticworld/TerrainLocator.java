@@ -71,12 +71,19 @@ final class TerrainLocator {
             say(source,"BFW · 当前世界　高原、冰崖和石拱共 "+planet.valleys().size()+" 组，以下为最近一组。");
         else if(name.isEmpty())say(source,"BFW · 当前世界　冰崖候选 "+planet.valleys().size()+"　高原裂谷 "
                 +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
-        if(name.isEmpty() && planet.zones().aeolian()!=null) {
-            var a=planet.zones().aeolian();
-            say(source,"BFW · 风蚀沙漠 1 处，中心 X "+a.x()+" Z "+a.z()+"，半径约 "+Math.round(a.radius())+" 格。");
-        }
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
+        if(name.isEmpty() && !planet.zones().aeolian().isEmpty()) {
+            var list=planet.zones().aeolian();
+            var nearest=list.getFirst();
+            double best=Double.MAX_VALUE;
+            for(var a:list) {
+                double dist=Math.hypot(a.x()-pos.x,a.z()-pos.z);
+                if(dist<best){best=dist;nearest=a;}
+            }
+            say(source,"BFW · 风蚀沙漠 "+list.size()+" 处，最近中心 X "+nearest.x()+" Z "+nearest.z()
+                    +"，半径约 "+Math.round(nearest.radius())+" 格。");
+        }
         Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null,crystal=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
         double nearest=Double.MAX_VALUE;
@@ -176,15 +183,21 @@ final class TerrainLocator {
             nearest=distance;
         }
         // alpha.91 风蚀沙漠观景点：站在足迹内侧的沙地走廊上，回望中央残丘群。走廊平坦，落点安全由 AtlasTeleport 判定。
+        // alpha.93 多斑块：选离玩家最近的一片。
         Target desertView=null;
-        var aeolian=planet.zones().aeolian();
-        if(aeolian!=null && (name.isEmpty()||name.equals("desert"))) {
-            double u=-aeolian.radius()*.5, v=aeolian.corridorPath(u);
-            int dx=(int)Math.round(u*aeolian.cos()-v*aeolian.sin());
-            int dz=(int)Math.round(u*aeolian.sin()+v*aeolian.cos());
-            int x=aeolian.x()+dx, z=aeolian.z()+dz;
-            if(inside(level,wrap,x,z))
-                desertView=new Target("desert",x,z,0,"风蚀沙漠走廊，回望残丘与丘顶红沙",aeolian.x(),aeolian.z());
+        if(name.isEmpty()||name.equals("desert")) {
+            double bestDist=Double.MAX_VALUE;
+            for(var aeolian:planet.zones().aeolian()) {
+                double u=-aeolian.radius()*.5, v=aeolian.corridorPath(u);
+                int dx=(int)Math.round(u*aeolian.cos()-v*aeolian.sin());
+                int dz=(int)Math.round(u*aeolian.sin()+v*aeolian.cos());
+                int x=aeolian.x()+dx, z=aeolian.z()+dz;
+                double dist=Math.hypot(x-pos.x,z-pos.z);
+                if(dist<bestDist && inside(level,wrap,x,z)) {
+                    bestDist=dist;
+                    desertView=new Target("desert",x,z,0,"风蚀沙漠走廊，回望残丘与丘顶红沙",aeolian.x(),aeolian.z());
+                }
+            }
         }
         int count=0;
         for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {

@@ -12,8 +12,10 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 record AeolianDesert(int x, int z, double cos, double sin, double radius, double relief, double strength, long seed) {
     // 选址纬度上限 .34：SingleContinent.latitude 在此约 0.42，属炎热气候带；裂谷选址在 .45 以上的冷海岸，两者天然不重叠。
     static final double HOT_LAT=.34;
-    // 距海至少 6 个网格步（MarineClimate 水汽扩散 12 步），保证内陆干旱。
-    static final int DRY_COAST=6;
+    // 干旱门槛：真实水汽影响 <0.30（MarineClimate 含内陆湖，比仅外海的网格步数更准）。
+    static final double DRY_INFLUENCE=.30;
+    // 无海洋气候（sculptedCoasts 关闭）时的回退：距外海至少 8 个网格步。
+    static final int DRY_COAST=8;
     // 参考图 571×548、高度 13–202：半径 285 对应起伏 190。起伏按 sqrt 缩放，避免超大陆上残丘刺破天空。
     private static final double REF_RADIUS=285, REF_RELIEF=190;
     // 起伏上限 460：基底低地约 65–120，加 460 仍在 lift 的 900 预算内，且残丘顶低于高原台肩视线。

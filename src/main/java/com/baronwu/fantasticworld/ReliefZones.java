@@ -16,6 +16,8 @@ final class ReliefZones {
     private final TerrainOptions options;
     private final float[] distance=new float[N], equatorSide=new float[N], coast=new float[N];
     private final EarthLayout earth;
+    // alpha.93 沙漠选址用真实水汽影响；sculptedCoasts 关闭时为 null，回退外海网格步数。
+    private final MarineClimate marine;
     private final boolean shaped, openValleys, plateauPeaks, alpineChains, alpineFlanks;
     private final PlateauEdge edge;
     private final float[] basin=new float[N];
@@ -34,9 +36,19 @@ final class ReliefZones {
     double apronTransition() {return naturalFoothills ? options.transition() : 0;}
     private final java.util.List<Ravine.Route> routes;
     java.util.List<Ravine.Route> routes() {return routes;}
-    // alpha.91 风蚀沙漠选址结果。null 表示未启用或本世界没有合适的炎热干旱内陆。
-    private final AeolianDesert aeolian;
-    AeolianDesert aeolian() {return aeolian;}
+    // alpha.91 风蚀沙漠选址结果；alpha.93 改为多斑块，按气候网格在每个炎热干旱内陆斑块中心各一片。
+    private final java.util.List<AeolianDesert> aeolian;
+    java.util.List<AeolianDesert> aeolian() {return aeolian;}
+    // 取该列权重最大的沙漠；重叠区只由主导沙漠抬升与装饰，避免双重叠加。
+    AeolianDesert dominant(int x,int z) {
+        AeolianDesert best=null;
+        double bw=0;
+        for(var d:aeolian) {
+            double w=d.weight(x,z);
+            if(w>bw){bw=w;best=d;}
+        }
+        return best;
+    }
     boolean asymmetric() {return asymmetric;}
     double aspect(int x,int z) {return grid(equatorSide,x,z);}
     private final java.util.List<Center> centers=new java.util.ArrayList<>();
@@ -46,7 +58,8 @@ final class ReliefZones {
         public int compareTo(Step other) {return Double.compare(cost,other.cost);}
     }
 
-    ReliefZones(EarthLayout earth,long seed,TerrainOptions options,Geography geo,double scale) {
+    ReliefZones(EarthLayout earth,long seed,TerrainOptions options,Geography geo,double scale,MarineClimate marine) {
+        this.marine=marine;
         pole=geo.pole();
         alpineFlanks=geo.flanksEnabled();
         alpineChains=geo.chainsEnabled();
@@ -133,17 +146,17 @@ final class ReliefZones {
         aeolian=aeolianPlan();
     }
 
-    /**
-     * alpha.91 风蚀沙漠选址：只挑炎热（低纬）、干旱（远海）、内陆低地，避开高原、山谷、裂谷与峡湾。
-     * 默认面积取最大高原目标的 1/5（面积比），半径按网格细胞尺寸 pole/64 换算；aeolianSize 按面积倍率开方缩放。
-     * 裂谷实际落点在纬度 .45 以上的冷海岸（见 rift()），与热带选址带 .34 以下不重叠，无需额外排斥。
-     */
-    private AeolianDesert aeolianPlan() {
+    private java.util.List<AeolianDesert> aeolianPlan() {
+        // alpha.93 新世界用多斑块气候分布；旧存档缺 aeolianClimate 键时沿用 alpha.91 单斑块算法。
+        return options.aeolianClimate() ? aeolianPlanClimate() : aeolianPlanSingle();
+    }
+
+    /** alpha.91 单斑块选址（旧存档兼容）：全球评分最高的一处炎热干旱内陆，面积为最大高原的 1/5。 */
+    private java.util.List<AeolianDesert> aeolianPlanSingle() {
         var band=options.aeolian();
-        if(band.weight()==0)return null;
+        if(band.weight()==0)return java.util.List.of();
         int target=0;
         for(var c:centers) target=Math.max(target,c.target());
-        // 无高原的世界（plateauWeight=0）退化为固定半径 pole/16，仍受选址条件约束。
         double radius=target>0 ? Math.sqrt(target/(5*Math.PI))*(pole/64.) : pole/16.;
         radius=Math.min(radius*Math.pow(band.size(),.425),pole*.22);
         double relief=Math.min(460,190*Math.sqrt(radius/285.))*band.height();
@@ -154,11 +167,10 @@ final class ReliefZones {
             if(coast[i]<AeolianDesert.DRY_COAST)continue;
             int x=x(i),z=z(i);
             if(Math.abs(z)>=AeolianDesert.HOT_LAT*pole)continue;
-            // 避开换日线接缝，足迹不能绕到世界背面。
             if(Math.abs(x)+probe>=2*pole)continue;
             if(grid(distance,x,z)<1.6 || earth.margin(x,z)<.06)continue;
             var q=zone(x,z);
-            if(q.range()>.04 || q.fjord()>.01 || section(x,z).weight()>.05)continue;
+            if(q.plateau()>=.05 || q.range()>.04 || q.fjord()>.01 || section(x,z).weight()>.05)continue;
             boolean fits=true;
             for(int k=0;k<9 && fits;k++) {
                 int px=x+(k==8?0:(int)(probe*DX[k%8]*(k<4?1:.707)));
@@ -168,15 +180,83 @@ final class ReliefZones {
                         || Ravine.at(routes,px,pz)!=null)fits=false;
             }
             if(!fits)continue;
-            // 评分偏好更深内陆与更接近赤道，加少量种子抖动避免每次都选同一格。
             double score=coast[i]+1.5*(1-Math.abs(z)/(AeolianDesert.HOT_LAT*pole))
                     +.8*Planet.point(i%W,i/W,seed^0xAE0L);
             if(score>best){best=score;anchor=i;}
         }
-        if(anchor<0)return null;
+        if(anchor<0)return java.util.List.of();
         double angle=Math.TAU*Planet.point(anchor%W,anchor/W,seed^0xAE1L);
         long salt=seed^((long)x(anchor)<<32)^Integer.toUnsignedLong(z(anchor));
-        return new AeolianDesert(x(anchor),z(anchor),Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt);
+        return java.util.List.of(new AeolianDesert(x(anchor),z(anchor),Math.cos(angle),Math.sin(angle),
+                radius,relief,band.weight(),salt));
+    }
+
+    /**
+     * alpha.93 风蚀沙漠多斑块选址：仿原版沙漠的气候分布，在炎热（低纬）、干旱（远海）、内陆低地的
+     * 每个气候斑块中心各生成一片。评分 = 距海步数 + 赤道偏好 + 低频噪声斑块（约 1800 格波长，
+     * 近似原版植被/湿度噪声的斑块尺度）；取评分局部极大值为候选，按分数降序贪心放置，
+     * 足迹间距 ≥ 半径和的 85% 防止重度重叠。裂谷实际落点在纬度 .45 以上冷海岸，与热带带不重叠。
+     */
+    private java.util.List<AeolianDesert> aeolianPlanClimate() {
+        var band=options.aeolian();
+        if(band.weight()==0)return java.util.List.of();
+        double[] score=new double[N];
+        for(int i=0;i<N;i++) {
+            int x=x(i),z=z(i);
+            // alpha.93 干旱判定用真实水汽影响（含内陆湖）；无海洋气候时回退外海网格步数。
+            double dry=marine!=null ? 1-marine.influence(x,z) : coast[i]/10.;
+            if(marine!=null ? marine.influence(x,z)>=AeolianDesert.DRY_INFLUENCE : coast[i]<AeolianDesert.DRY_COAST)
+                {score[i]=-1;continue;}
+            if(Math.abs(z)>=AeolianDesert.HOT_LAT*pole){score[i]=-1;continue;}
+            if(grid(distance,x,z)<1.6 || earth.margin(x,z)<.06){score[i]=-1;continue;}
+            var q=zone(x,z);
+            // alpha.93 直接按真实分区值门控：broadPlateaus 的 PlateauEdge 会重塑台面裙边，距离场阈值不等价。
+            if(q.plateau()>=.05 || q.range()>.04 || q.fjord()>.01 || section(x,z).weight()>.05){score[i]=-1;continue;}
+            double patch=Planet.noise(x/900.,z/900.,seed^0xAE2L)*.5+.5;
+            score[i]=10*dry+1.5*(1-Math.abs(z)/(AeolianDesert.HOT_LAT*pole))+2.5*patch;
+        }
+        // 局部极大值（严格大于邻域）作为斑块中心候选。
+        var cands=new java.util.ArrayList<int[]>();
+        for(int j=0;j<H;j++)for(int i=0;i<W;i++) {
+            int idx=j*W+i;
+            if(score[idx]<=0)continue;
+            boolean max=true;
+            for(int dj=-1;dj<=1 && max;dj++)for(int di=-1;di<=1;di++) {
+                if(di==0 && dj==0)continue;
+                int ni=i+di,nj=j+dj;
+                if(ni<0 || ni>=W || nj<0 || nj>=H)continue;
+                if(score[nj*W+ni]>score[idx]){max=false;break;}
+            }
+            if(max)cands.add(new int[]{idx,(int)(score[idx]*1000)});
+        }
+        cands.sort((a,b)->Integer.compare(b[1],a[1]));
+        var placed=new java.util.ArrayList<AeolianDesert>();
+        for(var c:cands) {
+            int i=c[0],x=x(i),z=z(i);
+            // 半径基准极距/32（默认世界约 1000 格），随斑块评分 0.6–1.3 倍、aeolianSize 开方缩放。
+            double norm=Math.clamp(c[1]/1000./14,0,1);
+            double radius=Math.min((pole/32.)*(.6+.7*norm)*Math.pow(band.size(),.5),pole*.1);
+            double relief=Math.min(460,190*Math.sqrt(radius/285.))*band.height();
+            int probe=(int)Math.ceil(radius*.95);
+            if(Math.abs(x)+probe>=2*pole)continue;
+            boolean sep=true;
+            for(var p:placed)
+                if(Math.hypot(x-p.x(),z-p.z())<(radius+p.radius())*.85){sep=false;break;}
+            if(!sep)continue;
+            boolean fits=true;
+            for(int k=0;k<9 && fits;k++) {
+                int px=x+(k==8?0:(int)(probe*DX[k%8]*(k<4?1:.707)));
+                int pz=z+(k==8?0:(int)(probe*DZ[k%8]*(k<4?1:.707)));
+                if(earth.margin(px,pz)<.02 || grid(distance,px,pz)<1.45
+                        || HangingValleys.at(mountainSites,px,pz)!=null
+                        || Ravine.at(routes,px,pz)!=null)fits=false;
+            }
+            if(!fits)continue;
+            double angle=Math.TAU*Planet.point(i%W,i/W,seed^0xAE1L);
+            long salt=seed^((long)x<<32)^Integer.toUnsignedLong(z);
+            placed.add(new AeolianDesert(x,z,Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt));
+        }
+        return java.util.List.copyOf(placed);
     }
     private int x(int i) {return (int)Math.round(((i%W+.5)/W-.5)*4*pole);}
     private int z(int i) {return (int)Math.round(((i/W+.5)/H-.5)*2*pole);}
@@ -464,10 +544,12 @@ final class ReliefZones {
     double lift(int x,int z,double peak) {
         double h=baseLift(x,z,peak);
         // alpha.91 风蚀沙漠只在低地基底上叠加残丘与沟壑；足迹边缘权重归零，与原地形无缝衔接。
-        if(aeolian!=null && aeolian.weight(x,z)>0) {
+        // alpha.93 多斑块重叠时只取主导沙漠的贡献。
+        var desert=dominant(x,z);
+        if(desert!=null) {
             // 沟底抬升不低于 min(基底, 40)：lift 40 对应实际地表约 68+，高于海平面，防含水层灌沟。
             // 低基底区自动减小下切深度；边缘贡献归零时钳制不生效，不会出现悬崖环。
-            h=Math.max(h+aeolian.lift(x,z),Math.min(h,40));
+            h=Math.max(h+desert.lift(x,z),Math.min(h,40));
         }
         return Math.clamp(h,0,900);
     }

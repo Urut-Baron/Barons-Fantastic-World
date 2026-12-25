@@ -36,8 +36,8 @@ public enum BfwLandform {
                     return VALLEY;
             }
         }
-        // alpha.91 风蚀沙漠独立于高原门控，足迹中心权重过半即认定。
-        var aeolian=zones.aeolian();
+        // alpha.91 风蚀沙漠独立于高原门控，足迹中心权重过半即认定。alpha.93 多斑块取主导沙漠。
+        var aeolian=zones.dominant(x,z);
         if(aeolian!=null && aeolian.weight(x,z)>=.5)return AEOLIAN_DESERT;
         return PlateauBiome.tableAt(planet,x,z)?PLATEAU:NONE;
     }

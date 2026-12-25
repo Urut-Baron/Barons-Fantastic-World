@@ -553,3 +553,20 @@ HangingValleys 用已有台缘、山带与谷底权重挑选相距 1050～4400 �
 | 键 | 默认 | 范围 | 作用 |
 | --- | --- | --- | --- |
 | biomeOverrideWeight | 新世界 4 / 旧存档缺键 0 | 0–4 | 高原与沙漠覆盖第三方群系的程度；0 全保留，4 全覆盖，中间值成片混合 |
+
+## alpha.93　风蚀沙漠多斑块气候分布
+
+- 背景：alpha.91 每世界一处沙漠地标，离出生点常上万格，难以发现。改为仿原版沙漠的气候分布：炎热干旱内陆的每个气候斑块各一片。
+- `ReliefZones.aeolianPlanClimate`：256×128 网格评分 = 10×(1−水汽影响) + 1.5×赤道偏好 + 2.5×低频噪声斑块（`Planet.noise(x/900,z/900,seed^0xAE2)`，约 1800 格波长，近似原版植被/湿度噪声斑块尺度）。门控：水汽影响 < 0.30（`MarineClimate` 含内陆湖；sculptedCoasts 关闭时回退外海网格步数 ≥ 8）、|z| < 0.34×极距、陆缘 ≥ 0.06、真实分区 plateau < 0.05 / range ≤ 0.04 / fjord ≤ 0.01、谷地权重 ≤ 0.05（broadPlateaus 的 PlateauEdge 重塑台面裙边，必须按真实 zone 值门控）。
+- 候选取评分严格局部极大值，按分数降序贪心放置；间距 ≥ 半径和 × 0.85；九点探针避开山组与裂谷路线。每世界实测 6–23 片。
+- 半径 = 极距/32 × (0.6 + 0.7×归一化评分) × √aeolianSize，上限极距 × 0.1。起伏沿用 min(460, 190×√(半径/285)) × aeolianHeight。alpha.91 的「高原 1/5」单斑块默认退役。
+- `ReliefZones.dominant(x,z)`：重叠区取权重最大的沙漠，lift、群系覆盖、装饰均只由主导沙漠负责，避免双重叠加。绿洲额外要求中心由本沙漠主导。
+- `Planet.create` 先构造 MarineClimate 再传入 ReliefZones（选址需要真实水汽）。
+- 存档门控：新键 `aeolianClimate`，新世界默认 true；旧存档缺键走 `aeolianPlanSingle`（alpha.91 算法原样保留），不中途更换。
+
+### 参数
+
+| 键 | 默认 | 范围 | 作用 |
+| --- | --- | --- | --- |
+| aeolianClimate | 新世界 true / 旧存档缺键 false | 布尔 | true 多斑块气候分布，false 沿用 alpha.91 单斑块 |
+| aeolianSize | 1 | 0.25–4 | 多斑块半径按开方缩放（单斑块按面积 0.425 次方） |

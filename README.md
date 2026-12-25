@@ -4,15 +4,23 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
-## alpha.92　沙漠群系保证与第三方群系权重
+## alpha.93　风蚀沙漠多斑块气候分布
+
+风蚀沙漠不再是一处偏远地标，而是像原版沙漠一样按气候成片分布：每个炎热、干旱、内陆低地的气候斑块中心生成一片，一个世界通常 6–23 片（测试平均 12.5 片），最近的一片往往离出生点只有几百到一千格。`/bfw locate` 列出片数与最近中心，`/bfw go desert` 前往最近一片。
+
+每片默认半径约极距/32（默认世界约 1000 格），随斑块评分 0.6–1.3 倍变化，`aeolianSize` 按开方缩放。alpha.91 的「高原 1/5」单斑块默认退役。干旱判定改用真实海洋水汽影响（含内陆湖）< 0.30；斑块间距 ≥ 半径和的 85%，重叠区由主导沙漠负责抬升、装饰与群系。alpha.92 的群系保证对每一片生效。
+
+新键 `aeolianClimate`：新世界默认 true（多斑块）；旧存档缺键沿用 alpha.91 单斑块算法，不中途更换。创建前设 `aeolianClimate=false` 可对照单斑块。
+
+## 之前的版本
+
+### alpha.92　沙漠群系保证与第三方群系权重
 
 有沙漠地形就一定有沙漠群系：沙漠足迹内现在按权重覆盖第三方群系（洞穴群系仍保留），修复装了群系模组时沙漠保留第三方群系、陶瓦层理不生效、看不出是新地形的问题。
 
 新增 `biomeOverrideWeight`（0–4）控制高原与沙漠对第三方群系的覆盖程度：0 全保留（alpha.91 的兼容行为），4 全覆盖（新世界默认），中间值按约 1024 格波长的低频噪声成片判定，不会出现棋盘格群系边界。冰冠雪山本就强制覆盖，不受权重影响；山谷仍沿用原群系。旧存档缺键按 0 处理，不追溯改动已生成区块。创建前设 `biomeOverrideWeight=0` 可对照 alpha.91。
 
 群系与地形是两层系统：高原（`bfw:plateau`，`#c:is_plateau`）、雪山（`bfw:ice_crown`，`#c:is_snowy`）、沙漠（`bfw:aeolian_desert`，`#c:is_desert`、`#c:is_hot/overworld`、`#c:is_dry/overworld`）都是注册群系，其他模组按标签和自身规则识别；山谷是纯地形，没有专属群系。地形形状本身只有本模组知道，其他模组可用 `BfwLandform.surfaceAt` 查询（PLATEAU / VALLEY / SNOW_MOUNTAIN / AEOLIAN_DESERT）。
-
-## 之前的版本
 
 ### alpha.91　风蚀沙漠
 
@@ -185,6 +193,7 @@ alpha.59 的默认新世界将高原台面抬高，山峰平滑趋近 Y1300，�
 | aeolianSize | 1 | 0.25–4 | 风蚀沙漠面积倍率，默认约为最大高原的 1/5 |
 | aeolianHeight | 1 | 0.5–1.5 | 残丘与沟壑的垂直缩放 |
 | aeolianBiome | aeolian | aeolian / badlands / desert | 沙漠群系：模组陶瓦层理群系，或交还原版恶地/沙漠 |
+| aeolianClimate | true（旧存档缺键 false） | 布尔 | alpha.93 多斑块气候分布；false 沿用 alpha.91 单斑块 |
 | valleySpurs | true | true / false | 高原谷头和山前的多峰支脉，需要启用高原山谷 |
 | valleyRanges | true | true / false | 两岸山列向平原逐排降低。依赖 valleySpurs，关闭时沿用 alpha.79 支脉 |
 | valleyFan | true | true / false | 沿高原外缘弯曲雪脊，展开山谷和山脚。依赖 cascadeValleys，关闭时保留 alpha.82 布局 |

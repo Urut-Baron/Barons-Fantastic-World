@@ -37,10 +37,12 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                 || !noise.stable(NoiseGeneratorSettings.OVERWORLD))return false;
         var planet=AtlasSettings.active.planet();
         if(planet==null || planet.zones()==null)return false;
-        var desert=planet.zones().aeolian();
-        if(desert==null)return false;
+        var deserts=planet.zones().aeolian();
+        if(deserts.isEmpty())return false;
         int x0=ctx.origin().getX(), z0=ctx.origin().getZ();
-        if(!desert.near(x0+8,z0+8,RADIUS+16))return false;
+        boolean anyNear=false;
+        for(var d:deserts)if(d.near(x0+8,z0+8,RADIUS+16)){anyNear=true;break;}
+        if(!anyNear)return false;
 
         // 与 AlpineSurface 相同：取雕刻前岩面高度算坡度，避免树冠与薄雪干扰。
         int[] heights=new int[SIDE*SIDE];
@@ -54,6 +56,9 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
         var p=new BlockPos.MutableBlockPos();
         boolean changed=false;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            // alpha.93 多斑块：每列只由主导沙漠装饰，重叠区不双重叠加。
+            var desert=planet.zones().dominant(x,z);
+            if(desert==null)continue;
             double w=desert.weight(x,z);
             if(w<.05)continue;
             int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
@@ -96,7 +101,7 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                 else if(roll>.99)changed|=world.setBlock(p.set(x,y+1,z),Blocks.DEAD_BUSH.defaultBlockState(),2);
             }
         }
-        changed|=oases(ctx,world,desert,x0,z0,p);
+        changed|=oases(ctx,world,planet.zones(),deserts,x0,z0,p);
         return changed;
     }
 
@@ -122,18 +127,21 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
         return changed;
     }
 
-    /** 绿洲：走廊低洼处挖碗形水池，岸缘种丛林/金合欢、苔藓与蕨类。只处理中心落在本区块的绿洲，避免重复。 */
-    private static boolean oases(FeaturePlaceContext<?> ctx,WorldGenLevel world,AeolianDesert desert,int x0,int z0,BlockPos.MutableBlockPos p) {
-        double cell=Math.max(220,desert.radius()*OASIS_DIV);
+    /** 绿洲：走廊低洼处挖碗形水池，岸缘种丛林/金合欢、苔藓与蕨类。只处理中心落在本区块且由本沙漠主导的绿洲，避免重复。 */
+    private static boolean oases(FeaturePlaceContext<?> ctx,WorldGenLevel world,ReliefZones zones,
+                                 java.util.List<AeolianDesert> deserts,int x0,int z0,BlockPos.MutableBlockPos p) {
         boolean changed=false;
+        var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+        for(var desert:deserts) {
+        double cell=Math.max(220,desert.radius()*OASIS_DIV);
         // 绿洲间距远大于区块，直接用世界网格枚举再反查足迹；中心落在本区块才处理，避免跨区块重复。
         int gx0=(int)Math.floor((x0-cell)/cell), gx1=(int)Math.floor((x0+16+cell)/cell);
         int gz0=(int)Math.floor((z0-cell)/cell), gz1=(int)Math.floor((z0+16+cell)/cell);
-        var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
         for(int gx=gx0;gx<=gx1;gx++)for(int gz=gz0;gz<=gz1;gz++) {
             double jx=Planet.point(gx,gz,desert.seed()^0xAE40L), jz=Planet.point(gx,gz,desert.seed()^0xAE41L);
             int cx=(int)Math.floor((gx+.5+.3*jx)*cell), cz=(int)Math.floor((gz+.5+.3*jz)*cell);
             if((cx>>4)!=(x0>>4) || (cz>>4)!=(z0>>4))continue;
+            if(zones.dominant(cx,cz)!=desert)continue;
             if(desert.weight(cx,cz)<.55 || desert.corridor(cx,cz)>.25)continue;
             int yc=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,cx,cz)-1;
             if(yc<60)continue;
@@ -188,6 +196,7 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                         && Blocks.SUGAR_CANE.defaultBlockState().canSurvive(world,p.set(sx,sy,sz)))
                     changed|=world.setBlock(p,Blocks.SUGAR_CANE.defaultBlockState(),2);
             }
+        }
         }
         return changed;
     }

@@ -83,14 +83,16 @@ public final class PlateauBiome {
         // alpha.91 风蚀沙漠是独立地貌，不受 plateauPeaks 门控。足迹内只替换地表群系，
         // 保留洞穴群系；权重阈值 .30 让群系边界略宽于地形过渡带，避免崖脚露出原群系草色。
         // alpha.92 第三方群系按 biomeOverrideWeight 覆盖，默认 4 保证「有沙漠地形必有沙漠群系」。
-        var desert=planet.zones().aeolian();
+        // alpha.93 多斑块取主导沙漠。
+        int dbx=QuartPos.toBlock(x), dbz=QuartPos.toBlock(z);
+        var desert=planet.zones().dominant(dbx,dbz);
         if(desert!=null && h>=56 && original.getKey()!=null
                 && (original.getKey().location().getNamespace().equals("minecraft") || overrideThirdParty(planet,x,z))
                 && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_CAVE)
                 && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_UNDERGROUND)
                 && !original.is(Biomes.LUSH_CAVES) && !original.is(Biomes.DRIPSTONE_CAVES)
                 && !original.is(Biomes.DEEP_DARK)
-                && desert.weight(QuartPos.toBlock(x),QuartPos.toBlock(z))>=.30) {
+                && desert.weight(dbx,dbz)>=.30) {
             var lookup=original.unwrapLookup();
             if(lookup!=null)return lookup.get(desertKey(planet.options().aeolianBiome())).<Holder<Biome>>map(b->b).orElse(original);
         }
