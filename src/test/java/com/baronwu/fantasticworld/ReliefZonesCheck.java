@@ -206,7 +206,8 @@ public final class ReliefZonesCheck {
         // alpha.81 选址随存档布局变化。分别只调整高原大小，不能同时切换到旧存档构造器。
         for(var layout:new TerrainOptions[]{t,TerrainOptions.LEGACY}) {
             var large=new TerrainOptions(new TerrainOptions.Band(1,2),layout.grassland(),layout.mountain(),
-                    layout.ocean(),layout.rift(),layout.transition(),layout.valley(),layout.land(),layout.scaled());
+                    layout.ocean(),layout.rift(),layout.aeolian(),layout.aeolianBiome(),
+                    layout.transition(),layout.valley(),layout.land(),layout.scaled());
             var normal=Planet.create(first,Geography.DEFAULT,layout).zones().centers();
             var wider=Planet.create(first,Geography.DEFAULT,large).zones().centers();
             require(!normal.isEmpty() && normal.size()==wider.size(),first,"resizing changes count");

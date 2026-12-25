@@ -22,7 +22,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal","desert"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -71,6 +71,10 @@ final class TerrainLocator {
             say(source,"BFW · 当前世界　高原、冰崖和石拱共 "+planet.valleys().size()+" 组，以下为最近一组。");
         else if(name.isEmpty())say(source,"BFW · 当前世界　冰崖候选 "+planet.valleys().size()+"　高原裂谷 "
                 +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
+        if(name.isEmpty() && planet.zones().aeolian()!=null) {
+            var a=planet.zones().aeolian();
+            say(source,"BFW · 风蚀沙漠 1 处，中心 X "+a.x()+" Z "+a.z()+"，半径约 "+Math.round(a.radius())+" 格。");
+        }
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
         Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null,crystal=null;
@@ -171,14 +175,25 @@ final class TerrainLocator {
             exit=new Target("outlet",ex,ez,0,"同一条裂谷的下游",r.x(end,0),r.z(end,0));
             nearest=distance;
         }
+        // alpha.91 风蚀沙漠观景点：站在足迹内侧的沙地走廊上，回望中央残丘群。走廊平坦，落点安全由 AtlasTeleport 判定。
+        Target desertView=null;
+        var aeolian=planet.zones().aeolian();
+        if(aeolian!=null && (name.isEmpty()||name.equals("desert"))) {
+            double u=-aeolian.radius()*.5, v=aeolian.corridorPath(u);
+            int dx=(int)Math.round(u*aeolian.cos()-v*aeolian.sin());
+            int dz=(int)Math.round(u*aeolian.sin()+v*aeolian.cos());
+            int x=aeolian.x()+dx, z=aeolian.z()+dz;
+            if(inside(level,wrap,x,z))
+                desertView=new Target("desert",x,z,0,"风蚀沙漠走廊，回望残丘与丘顶红沙",aeolian.x(),aeolian.z());
+        }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,crystal,ice,foot,shoulder,table,head,exit}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
                 // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
                 float pitch=switch(t.name()) {
-                    case "plateau","lake","plain","falls","upper" -> -13f;
+                    case "plateau","lake","plain","falls","upper","desert" -> -13f;
                     case "front" -> -32f;
                     case "peak" -> -49f;
                     case "ridge","grove" -> ridge==null?20f:-5f;

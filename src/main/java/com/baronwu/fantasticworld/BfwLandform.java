@@ -7,10 +7,10 @@ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 
 /**
  * 供其他模组按主世界方块 X、Z 查询 BFW 规划的地表地形，不加载区块。
- * 与实际群系、是否覆雪及地下洞穴分别判断。未启用或不在三个地形区内时返回 NONE。
+ * 与实际群系、是否覆雪及地下洞穴分别判断。未启用或不在各地形区内时返回 NONE。
  */
 public enum BfwLandform {
-    NONE, PLATEAU, VALLEY, SNOW_MOUNTAIN;
+    NONE, PLATEAU, VALLEY, SNOW_MOUNTAIN, AEOLIAN_DESERT;
 
     public static BfwLandform surfaceAt(ServerLevel level,int x,int z) {
         var settings=AtlasSettings.active;
@@ -36,6 +36,9 @@ public enum BfwLandform {
                     return VALLEY;
             }
         }
+        // alpha.91 风蚀沙漠独立于高原门控，足迹中心权重过半即认定。
+        var aeolian=zones.aeolian();
+        if(aeolian!=null && aeolian.weight(x,z)>=.5)return AEOLIAN_DESERT;
         return PlateauBiome.tableAt(planet,x,z)?PLATEAU:NONE;
     }
 }

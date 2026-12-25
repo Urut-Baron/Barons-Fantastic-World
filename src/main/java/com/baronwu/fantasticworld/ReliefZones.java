@@ -34,6 +34,9 @@ final class ReliefZones {
     double apronTransition() {return naturalFoothills ? options.transition() : 0;}
     private final java.util.List<Ravine.Route> routes;
     java.util.List<Ravine.Route> routes() {return routes;}
+    // alpha.91 风蚀沙漠选址结果。null 表示未启用或本世界没有合适的炎热干旱内陆。
+    private final AeolianDesert aeolian;
+    AeolianDesert aeolian() {return aeolian;}
     boolean asymmetric() {return asymmetric;}
     double aspect(int x,int z) {return grid(equatorSide,x,z);}
     private final java.util.List<Center> centers=new java.util.ArrayList<>();
@@ -105,7 +108,7 @@ final class ReliefZones {
                 }
             }
         } else Arrays.fill(coast,10);
-        if(options.plateau().weight()==0){drainage=null;mountainSites=java.util.List.of();routes=java.util.List.of();return;}
+        if(options.plateau().weight()==0){drainage=null;mountainSites=java.util.List.of();routes=java.util.List.of();aeolian=aeolianPlan();return;}
         var costs=new double[N];
         Arrays.fill(costs,Double.POSITIVE_INFINITY);
         for(int i=0;i<N;i++) if(land[i] && !seen[i]) {
@@ -127,6 +130,53 @@ final class ReliefZones {
             }
             drainage=new HighlandDrainage(pole,earth,land,surface,this.openValleys?centers:null,geo.canyonValleys(),edge!=null,alpineChains);
         } else drainage=null;
+        aeolian=aeolianPlan();
+    }
+
+    /**
+     * alpha.91 风蚀沙漠选址：只挑炎热（低纬）、干旱（远海）、内陆低地，避开高原、山谷、裂谷与峡湾。
+     * 默认面积取最大高原目标的 1/5（面积比），半径按网格细胞尺寸 pole/64 换算；aeolianSize 按面积倍率开方缩放。
+     * 裂谷实际落点在纬度 .45 以上的冷海岸（见 rift()），与热带选址带 .34 以下不重叠，无需额外排斥。
+     */
+    private AeolianDesert aeolianPlan() {
+        var band=options.aeolian();
+        if(band.weight()==0)return null;
+        int target=0;
+        for(var c:centers) target=Math.max(target,c.target());
+        // 无高原的世界（plateauWeight=0）退化为固定半径 pole/16，仍受选址条件约束。
+        double radius=target>0 ? Math.sqrt(target/(5*Math.PI))*(pole/64.) : pole/16.;
+        radius=Math.min(radius*Math.pow(band.size(),.425),pole*.22);
+        double relief=Math.min(460,190*Math.sqrt(radius/285.))*band.height();
+        int probe=(int)Math.ceil(radius*.95);
+        int anchor=-1;
+        double best=0;
+        for(int i=0;i<N;i++) {
+            if(coast[i]<AeolianDesert.DRY_COAST)continue;
+            int x=x(i),z=z(i);
+            if(Math.abs(z)>=AeolianDesert.HOT_LAT*pole)continue;
+            // 避开换日线接缝，足迹不能绕到世界背面。
+            if(Math.abs(x)+probe>=2*pole)continue;
+            if(grid(distance,x,z)<1.6 || earth.margin(x,z)<.06)continue;
+            var q=zone(x,z);
+            if(q.range()>.04 || q.fjord()>.01 || section(x,z).weight()>.05)continue;
+            boolean fits=true;
+            for(int k=0;k<9 && fits;k++) {
+                int px=x+(k==8?0:(int)(probe*DX[k%8]*(k<4?1:.707)));
+                int pz=z+(k==8?0:(int)(probe*DZ[k%8]*(k<4?1:.707)));
+                if(earth.margin(px,pz)<.02 || grid(distance,px,pz)<1.45
+                        || HangingValleys.at(mountainSites,px,pz)!=null
+                        || Ravine.at(routes,px,pz)!=null)fits=false;
+            }
+            if(!fits)continue;
+            // 评分偏好更深内陆与更接近赤道，加少量种子抖动避免每次都选同一格。
+            double score=coast[i]+1.5*(1-Math.abs(z)/(AeolianDesert.HOT_LAT*pole))
+                    +.8*Planet.point(i%W,i/W,seed^0xAE0L);
+            if(score>best){best=score;anchor=i;}
+        }
+        if(anchor<0)return null;
+        double angle=Math.TAU*Planet.point(anchor%W,anchor/W,seed^0xAE1L);
+        long salt=seed^((long)x(anchor)<<32)^Integer.toUnsignedLong(z(anchor));
+        return new AeolianDesert(x(anchor),z(anchor),Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt);
     }
     private int x(int i) {return (int)Math.round(((i%W+.5)/W-.5)*4*pole);}
     private int z(int i) {return (int)Math.round(((i/W+.5)/H-.5)*2*pole);}
@@ -412,6 +462,17 @@ final class ReliefZones {
     }
 
     double lift(int x,int z,double peak) {
+        double h=baseLift(x,z,peak);
+        // alpha.91 风蚀沙漠只在低地基底上叠加残丘与沟壑；足迹边缘权重归零，与原地形无缝衔接。
+        if(aeolian!=null && aeolian.weight(x,z)>0) {
+            // 沟底抬升不低于 min(基底, 40)：lift 40 对应实际地表约 68+，高于海平面，防含水层灌沟。
+            // 低基底区自动减小下切深度；边缘贡献归零时钳制不生效，不会出现悬崖环。
+            h=Math.max(h+aeolian.lift(x,z),Math.min(h,40));
+        }
+        return Math.clamp(h,0,900);
+    }
+
+    private double baseLift(int x,int z,double peak) {
         var site=linked?HangingValleys.at(mountainSites,x,z):null;
         Zone zone=zone(x,z,site);
         double lat=Math.abs((double)z)/pole;

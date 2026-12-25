@@ -4,7 +4,19 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
-## alpha.89　宽雪峰与低河岸
+## alpha.91　风蚀沙漠
+
+新世界在炎热干旱的内陆低地生成一片独立的风蚀沙漠：块状残丘与台地成群，顶面微平、崖壁陡峭，丘间切出窄深沟壑，中央留一条随弯道摆动的沙地走廊。地下是红、黄、白、棕、橙陶瓦交互的层理，丘顶戴红沙帽，走廊低地铺沙并零星覆雪斑，低洼处有绿洲水池、丛林与金合欢树、苔藓和蕨类。形态参照莱格《风蚀沙漠》建筑展示（BV15y4y1976J）附件实测，不是平行雅丹垄脊。
+
+沙漠默认面积约为最大高原的 1/5，每世界一处，避开高原、山谷、裂谷与海岸。残丘起伏随半径开方缩放并封顶 460 格，沟底不低于海平面。`aeolianWeight` 调权重（0 关闭），`aeolianSize` 调面积，`aeolianHeight` 调残丘高度；`aeolianBiome` 可选 `aeolian`（默认，模组陶瓦层理群系）、`badlands` 或 `desert`（交还原版群系与地表规则）。出生地图「地形与气候」页新增「风蚀」行。
+
+新建默认世界启用。已有存档缺少 `aeolianWeight` 时不生成沙漠，探索新区块也不会出现。创建前设 `aeolianWeight=0` 可对照 alpha.90。新群系加入 `#c:is_hot/overworld`、`#c:is_dry/overworld`、`#c:is_desert` 与 `#minecraft:is_overworld`；`BfwLandform.surfaceAt` 新增 `AEOLIAN_DESERT`。
+
+用 `/bfw go desert` 站到沙地走廊回望残丘群，`/bfw locate` 会列出沙漠中心与半径。沙漠在出生地图高度图与地球仪中可见（走密度路径），绿洲与雪斑属装饰层，需进区块生成后查看。
+
+## 之前的版本
+
+### alpha.89　宽雪峰与低河岸
 
 雪山保留主峰位置、支脊、雪鞍和露岩，拓宽山腰与冰舌。高原湖冰的目标面积约为上一版的两倍。主冰槽对岸的一座副峰有蓝冰和浮冰组成的峰尖，冰刺斜向伸出。较平缓的雪坡有零星云杉，岩台上有苔藓和山花。
 
@@ -13,8 +25,6 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 新建默认世界启用。已有存档缺少 `alpineWatersheds` 时继续原有生成，探索新区块也不会自动切换。创建前在 `config/barons-fantastic-world.properties` 设 `alpineWatersheds=false` 可以对照 alpha.88。请勿在已探索的存档中途更换地形算法。
 
 从 `/bfw go merge` 看谷底与群山，`/bfw go crystal` 看冰冠副峰，`/bfw go lake` 看高原湖冰。其它入口见下表。
-
-## 之前的版本
 
 alpha.88 调整了谷地两侧的小峰和山体露岩。从下游回望，靠主峰一侧的小峰位置较深，对岸山肩向前伸，越靠近平原起伏越低。凝灰岩和少量方解石穿插在原有六种石材之间。主峰、雪鞍、冰雪沉积、河床纵坡和步道沿用上一版规则。
 
@@ -84,10 +94,11 @@ alpha.76 从山口到平原的纵向距离默认约 750 格，沿弯道步行稍
 
 ### 在当前世界找山谷
 
-在主世界输入 `/bfw locate` 查看最近的一组。下表按 alpha.89 新世界列出，传送沿用地图的权限和安全落点检查。具体位置取决于存档、地图大小和其他模组。没有足够内陆空间时可能找不到完整山组。
+在主世界输入 `/bfw locate` 查看最近的一组。下表按 alpha.91 新世界列出，传送沿用地图的权限和安全落点检查。具体位置取决于存档、地图大小和其他模组。没有足够内陆空间时可能找不到完整山组。
 
 | 命令 | 观察点 |
 | --- | --- |
+| `/bfw go desert` | 风蚀沙漠的沙地走廊，回望残丘与丘顶红沙 |
 | `/bfw go plateau`、`/bfw go lake` | 从高原望向分水岭，或从湖边看两条支流 |
 | `/bfw go crystal` | 从副峰前方看冰冠与斜向冰刺 |
 | `/bfw go peak`、`/bfw go front` | 从雪脊近看主峰，或从主谷岸边回望雪山正面 |
@@ -161,6 +172,10 @@ alpha.59 的默认新世界将高原台面抬高，山峰平滑趋近 Y1300，�
 | snowyRanges | true | true / false | 配合 curvedFoothills 使用，启用宽雪脊、随坡向变化的积雪和寒地补植。旧存档缺少此项时关闭。 |
 | plateauSize | 1 | 0.25–4 | 调节高原目标面积，1.00× 比 alpha.76 的默认目标缩小约 14% |
 | grasslandSize / mountainSize / riftSize | 1 | 0.25–4 | 草原斑块和起伏跨度、山脊宽度、独立冰冠裂谷范围 |
+| aeolianWeight | 1 | 0–4 | 风蚀沙漠权重，0 关闭。旧存档缺键时关闭 |
+| aeolianSize | 1 | 0.25–4 | 风蚀沙漠面积倍率，默认约为最大高原的 1/5 |
+| aeolianHeight | 1 | 0.5–1.5 | 残丘与沟壑的垂直缩放 |
+| aeolianBiome | aeolian | aeolian / badlands / desert | 沙漠群系：模组陶瓦层理群系，或交还原版恶地/沙漠 |
 | valleySpurs | true | true / false | 高原谷头和山前的多峰支脉，需要启用高原山谷 |
 | valleyRanges | true | true / false | 两岸山列向平原逐排降低。依赖 valleySpurs，关闭时沿用 alpha.79 支脉 |
 | valleyFan | true | true / false | 沿高原外缘弯曲雪脊，展开山谷和山脚。依赖 cascadeValleys，关闭时保留 alpha.82 布局 |
