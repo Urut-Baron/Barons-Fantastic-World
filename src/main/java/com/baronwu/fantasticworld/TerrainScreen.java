@@ -15,17 +15,18 @@ final class TerrainScreen extends Screen {
     private final AtlasScreen parent;
     private final boolean earth=AtlasSettings.active.planet()!=null && AtlasSettings.active.geography().earth();
     private final boolean zones=earth && AtlasSettings.active.geography().reliefZones();
-    private final String[] names={"高原","草原","山脉","海洋","裂谷","气候","大陆","岛屿","群岛","山谷"};
+    private final String[] names={"高原","草原","山脉","海洋","裂谷","气候","大陆","岛屿","群岛","山谷","风蚀"};
     private final String[] hints={"水平调台面范围，垂直调台面抬升。权重为零时关闭",
             "水平调草原斑块，垂直调草原地表起伏","水平调山脊宽度，垂直调相对台面的峰高",
             "权重调海洋占比，水平调连片范围，垂直调水深","独立冰冠裂谷的范围与谷肩高度，权重为零时关闭",
             "寒冷权重调冷暖，群系大小调气候斑块。请切到群系图查看",
             "权重调大陆数量，水平调集中程度，垂直调陆地基底",
             "散岛跨度与高度，权重为零时也关闭群岛","岛链的分布范围与岛上起伏，受岛屿权重影响",
-            "水平调两岸间距，垂直调谷肩起伏。谷口水位不变"};
-    private static final int[] GLOBAL={6,7,8,3,5}, LOCAL={0,1,2,9,4,5}, OLD={0,1,2,3,4,5};
+            "水平调两岸间距，垂直调谷肩起伏。谷口水位不变",
+            "风蚀沙漠的范围与残丘高度，权重为零时关闭。群系由 aeolianBiome 配置"};
+    private static final int[] GLOBAL={6,7,8,3,5}, LOCAL={0,1,2,9,4,10,5}, OLD={0,1,2,3,4,5};
     private static final int[] DISTANCES={16000,32000,64000,128000,256000};
-    private final double[][] values=new double[10][3];
+    private final double[][] values=new double[11][3];
     private int start,step,pole;
     private boolean global=earth, travel=AtlasSettings.active.globeTravel();
     private Component travelText() {
@@ -48,6 +49,7 @@ final class TerrainScreen extends Screen {
         values[7]=new double[]{geo.islands(),geo.islandSize(),t.land().island()};
         values[8]=new double[]{geo.chains(),geo.chainSize(),t.land().chain()};
         values[9]=new double[]{1,t.valley().width(),t.valley().height()};
+        values[10]=new double[]{t.aeolian().weight(),t.aeolian().size(),t.aeolian().height()};
         pole=geo.pole();
     }
     private TerrainOptions.Band band(int i) {
@@ -55,7 +57,11 @@ final class TerrainScreen extends Screen {
     }
     private TerrainOptions terrain() {
         var valley=AtlasSettings.active.terrain().valley();
-        return new TerrainOptions(band(0),band(1),band(2),band(3),band(4),TerrainOptions.DEFAULT.transition(),
+        return new TerrainOptions(band(0),band(1),band(2),band(3),band(4),band(10),
+                // alpha.91 群系选择不在滑块里，原样带回存档值，避免拖动滑块重置 aeolianBiome。
+                AtlasSettings.active.terrain().aeolianBiome(),
+                // alpha.93 分布版本同样原样带回，避免拖动滑块切换单/多斑块算法。
+                AtlasSettings.active.terrain().aeolianClimate(),TerrainOptions.DEFAULT.transition(),
                 // 维护提示：调整宽高时原样带回存档的布局开关，避免拖动滑块意外切换山谷生成版本。
                 new TerrainOptions.Valley(values[9][1],values[9][2],valley.plateauFloor(),valley.spurs(),valley.ranges(),
                         valley.divides(),valley.cascades(),valley.fan(),valley.massifs(),valley.snowBelts(),valley.faces(),valley.saddles(),valley.shoulders(),valley.watersheds()),
@@ -81,7 +87,7 @@ final class TerrainScreen extends Screen {
         var active=AtlasSettings.active;
         slider.active=i==5 || active.planet()!=null;
         if(i==9)slider.active=zones && active.planet().zones().mountainValleys();
-        if(j==2 && i!=4 && i!=9)slider.active=zones && active.geography().smoothMountains();
+        if(j==2 && i!=4 && i!=9 && i!=10)slider.active=zones && active.geography().smoothMountains();
         if(j==2 && (i==0 || i==2))slider.active=zones && active.geography().broad();
         addRenderableWidget(slider);
     }

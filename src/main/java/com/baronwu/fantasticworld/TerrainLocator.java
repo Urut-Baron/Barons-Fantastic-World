@@ -22,7 +22,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal","desert"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -73,6 +73,17 @@ final class TerrainLocator {
                 +planet.zones().routes().size()+(planet.zones().asymmetric()?"":"　沿用旧版布局，未启用新裂谷"));
         var pos=source.getPosition();
         var wrap=AtlasWrap.read(level.getServer().getWorldData(),level.dimension());
+        if(name.isEmpty() && !planet.zones().aeolian().isEmpty()) {
+            var list=planet.zones().aeolian();
+            var nearest=list.getFirst();
+            double best=Double.MAX_VALUE;
+            for(var a:list) {
+                double dist=Math.hypot(a.x()-pos.x,a.z()-pos.z);
+                if(dist<best){best=dist;nearest=a;}
+            }
+            say(source,"BFW · 风蚀沙漠 "+list.size()+" 处，最近中心 X "+nearest.x()+" Z "+nearest.z()
+                    +"，半径约 "+Math.round(nearest.radius())+" 格。");
+        }
         Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null,crystal=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
         double nearest=Double.MAX_VALUE;
@@ -171,14 +182,31 @@ final class TerrainLocator {
             exit=new Target("outlet",ex,ez,0,"同一条裂谷的下游",r.x(end,0),r.z(end,0));
             nearest=distance;
         }
+        // alpha.91 风蚀沙漠观景点：站在足迹内侧的沙地走廊上，回望中央残丘群。走廊平坦，落点安全由 AtlasTeleport 判定。
+        // alpha.93 多斑块：选离玩家最近的一片。
+        Target desertView=null;
+        if(name.isEmpty()||name.equals("desert")) {
+            double bestDist=Double.MAX_VALUE;
+            for(var aeolian:planet.zones().aeolian()) {
+                double u=-aeolian.radius()*.5, v=aeolian.corridorPath(u);
+                int dx=(int)Math.round(u*aeolian.cos()-v*aeolian.sin());
+                int dz=(int)Math.round(u*aeolian.sin()+v*aeolian.cos());
+                int x=aeolian.x()+dx, z=aeolian.z()+dz;
+                double dist=Math.hypot(x-pos.x,z-pos.z);
+                if(dist<bestDist && inside(level,wrap,x,z)) {
+                    bestDist=dist;
+                    desertView=new Target("desert",x,z,0,"风蚀沙漠走廊，回望残丘与丘顶红沙",aeolian.x(),aeolian.z());
+                }
+            }
+        }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,crystal,ice,foot,shoulder,table,head,exit}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
                 // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
                 float pitch=switch(t.name()) {
-                    case "plateau","lake","plain","falls","upper" -> -13f;
+                    case "plateau","lake","plain","falls","upper","desert" -> -13f;
                     case "front" -> -32f;
                     case "peak" -> -49f;
                     case "ridge","grove" -> ridge==null?20f:-5f;

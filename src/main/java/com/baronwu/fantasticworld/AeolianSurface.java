@@ -1,0 +1,256 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.worldgen.features.TreeFeatures;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+
+/**
+ * alpha.91 风蚀沙漠地表装饰：沙地走廊、红沙丘顶、装饰雪斑、绿洲水池与植被。
+ * 读 AtlasSettings.active.planet().zones().aeolian()；经 biome_modifier 挂在 TOP_LAYER_MODIFICATION（原版薄雪之后）。
+ * 陶瓦层理由地表规则 bandlands 负责，本 feature 只涂表层沙、放植被与水体，足迹外一列不动。
+ */
+final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
+    private static final int RADIUS=6, SIDE=16+2*RADIUS;
+    // 雪斑噪声阈值 .45：参考图低沙地约两成覆雪；雪层只惧方块光（阳光不融化），可稳定保留。
+    private static final double SNOW_PATCH=.45;
+    // 绿洲网格间距 radius*.5：每片沙漠约 4–8 处绿洲，都落在中央走廊内。
+    private static final double OASIS_DIV=.5;
+
+    AeolianSurface() {super(NoneFeatureConfiguration.CODEC);}
+
+    @Override public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
+        WorldGenLevel world=ctx.level();
+        if(world.getLevel().dimension()!=Level.OVERWORLD)return false;
+        if(!(ctx.chunkGenerator() instanceof NoiseBasedChunkGenerator noise)
+                || !noise.stable(NoiseGeneratorSettings.OVERWORLD))return false;
+        var planet=AtlasSettings.active.planet();
+        if(planet==null || planet.zones()==null)return false;
+        var deserts=planet.zones().aeolian();
+        if(deserts.isEmpty())return false;
+        int x0=ctx.origin().getX(), z0=ctx.origin().getZ();
+        boolean anyNear=false;
+        for(var d:deserts)if(d.near(x0+8,z0+8,RADIUS+16)){anyNear=true;break;}
+        if(!anyNear)return false;
+
+        // 与 AlpineSurface 相同：取雕刻前岩面高度算坡度，避免树冠与薄雪干扰。
+        int[] heights=new int[SIDE*SIDE];
+        for(int z=0;z<SIDE;z++)for(int x=0;x<SIDE;x++) {
+            int wx=x0+x-RADIUS, wz=z0+z-RADIUS;
+            var near=world.getChunk(wx>>4,wz>>4);
+            var type=near.hasPrimedHeightmap(Heightmap.Types.OCEAN_FLOOR_WG)
+                    ? Heightmap.Types.OCEAN_FLOOR_WG : Heightmap.Types.OCEAN_FLOOR;
+            heights[z*SIDE+x]=near.getHeight(type,wx&15,wz&15);
+        }
+        var p=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            // alpha.93 多斑块：每列只由主导沙漠装饰，重叠区不双重叠加。
+            var desert=planet.zones().dominant(x,z);
+            if(desert==null)continue;
+            double w=desert.weight(x,z);
+            if(w<.05)continue;
+            int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+            if(y<58)continue;
+            int idx=(z-z0+RADIUS)*SIDE+(x-x0+RADIUS);
+            double slope=Math.hypot(heights[idx+1]-heights[idx-1],heights[idx+SIDE]-heights[idx-SIDE])/(2*RADIUS);
+            double corridor=desert.corridor(x,z);
+            double crest=desert.crest(x,z);
+            var soil=world.getBlockState(p.set(x,y,z));
+            var above=world.getBlockState(p.setY(y+1));
+            if(!above.isAir() && !above.is(Blocks.SNOW))continue;
+            boolean paintable=soil.is(BlockTags.TERRACOTTA) || soil.is(BlockTags.SAND)
+                    || AlpineSurface.natural(soil);
+            if(!paintable)continue;
+            double roll=Planet.point(x,z,desert.seed()^0xAE30L);
+            // 1) 走廊沙地：参考图中央平坦沙走廊，铺 2–4 格沙掩盖陶瓦。
+            if(corridor<.30 && slope<.45 && w>.3) {
+                int depth=2+(int)Math.floor(2*(roll*.5+.5));
+                changed|=paintDown(world,p,x,y,z,depth,Blocks.SAND.defaultBlockState());
+            // 2) 丘顶覆沙：参考图台地顶铺薄沙。平顶与缓肩戴 1–2 格沙帽，陡壁（坡度>1.2）露陶瓦色带。
+            } else if(crest>desert.relief()*.55 && slope<1.2) {
+                var cap=roll>.55 ? Blocks.RED_SAND : Blocks.SAND;
+                changed|=paintDown(world,p,x,y,z,1+(roll>0?1:0),cap.defaultBlockState());
+            // 3) 丘间沟底铺薄沙，红沙零星混入（参考图红沙约占低地三成）。
+            } else if(crest<desert.relief()*.12) {
+                var floor=Planet.noise(x/41.,z/37.,desert.seed()^0xAE31L)>.55 ? Blocks.RED_SAND : Blocks.SAND;
+                changed|=paintDown(world,p,x,y,z,1+(roll>0?1:0),floor.defaultBlockState());
+            }
+            // 4) 装饰雪斑：alpha.94 收紧到平坦走廊低地沙面，不再铺在坡面规则台阶上（消除「方块拼立方体」观感）。
+            var top=world.getBlockState(p.set(x,y,z));
+            if(top.is(BlockTags.SAND) && corridor<.30 && slope<.15
+                    && Planet.noise(x/23.,z/19.,desert.seed()^0xAE32L)>SNOW_PATCH) {
+                int layers=1+(int)Math.floor(2*(roll*.5+.5));
+                changed|=world.setBlock(p.set(x,y+1,z),Blocks.SNOW.defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,layers),2);
+            }
+            // 5) 旱地植被：仙人掌与枯灌木稀疏散布，避开走廊水面。
+            if(top.is(Blocks.SAND) && corridor>.35 && above.isAir()) {
+                if(roll<-.985)changed|=cactus(world,p,x,y,z,desert.seed());
+                else if(roll>.99)changed|=world.setBlock(p.set(x,y+1,z),Blocks.DEAD_BUSH.defaultBlockState(),2);
+            }
+        }
+        changed|=weather(world,planet.zones(),x0,z0,p,heights);
+        changed|=oases(ctx,world,planet.zones(),deserts,x0,z0,p);
+        return changed;
+    }
+
+    /**
+     * alpha.94 陡壁逐方块随机风化：沿暴露崖面向下扫描，按 3D 哈希 + 低频噪声概率抠掉天然方块，
+     * 制造坑洼、棱角、悬空台阶与破碎色带（参考图5 近景）；抠出的坑约三成积沙，模拟沙堆满台阶。
+     * 只动陡坡（slope>0.55）且非走廊的暴露面，平坦顶面与走廊不受影响。
+     */
+    private static boolean weather(WorldGenLevel world,ReliefZones zones,int x0,int z0,BlockPos.MutableBlockPos p,int[] heights) {
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            var desert=zones.dominant(x,z);
+            if(desert==null || desert.weight(x,z)<.25)continue;
+            if(desert.corridor(x,z)<.35)continue;
+            int idx=(z-z0+RADIUS)*SIDE+(x-x0+RADIUS);
+            double slope=Math.hypot(heights[idx+1]-heights[idx-1],heights[idx+SIDE]-heights[idx-SIDE])/(2*RADIUS);
+            if(slope<.55)continue;
+            int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+            if(y<60)continue;
+            long seed=desert.seed();
+            double erosion=Planet.noise(x/19.,z/19.,seed^0xAE50L)*.5+.5;
+            for(int d=0;d<20;d++) {
+                int yy=y-d;
+                var st=world.getBlockState(p.set(x,yy,z));
+                if(!st.is(BlockTags.TERRACOTTA) && !AlpineSurface.natural(st))continue;
+                // alpha.95 差异风化：硬岩层保留基础风化，软岩层（随世界 Y）额外加深掏蚀，
+                // 形成水平凹槽与蘑菇头悬空（参考图4）。soft 只随 Y 变化 → 水平地层一致。
+                double soft=Planet.noise(yy/13.,0,seed^0xAE53L)*.5+.5;
+                if(d>=12 && soft<.62)continue;
+                boolean exposed=world.getBlockState(p.set(x+1,yy,z)).isAir()
+                        || world.getBlockState(p.set(x-1,yy,z)).isAir()
+                        || world.getBlockState(p.set(x,yy,z+1)).isAir()
+                        || world.getBlockState(p.set(x,yy,z-1)).isAir();
+                if(!exposed)continue;
+                double prob=(.12+.20*erosion)+.28*soft*soft;
+                if(hash01(x,yy,z,seed^0xAE51L)>=prob)continue;
+                // 抠出坑洼；下方实心时约三成积沙，其余留空气形成破碎悬空感。
+                if(hash01(x,yy,z,seed^0xAE52L)<.30 && !world.getBlockState(p.set(x,yy-1,z)).isAir())
+                    changed|=world.setBlock(p.set(x,yy,z),Blocks.SAND.defaultBlockState(),2);
+                else
+                    changed|=world.setBlock(p.set(x,yy,z),Blocks.AIR.defaultBlockState(),2);
+            }
+        }
+        return changed;
+    }
+
+    /** alpha.94 三维位置哈希 → [0,1)，用于逐方块风化的确定性随机。 */
+    private static double hash01(int x,int y,int z,long seed) {
+        long h=seed+x*0x9E3779B97F4A7C15L+y*0xD1B54A32D192ED03L+z*0xC2B2AE3D27D4EB4FL;
+        h=(h^(h>>>30))*0xBF58476D1CE4E5B9L;
+        h=(h^(h>>>27))*0x94D049BB133111EBL;
+        h=h^(h>>>31);
+        return (h>>>11)*(1.0/9007199254740992.0);
+    }
+
+    /** 自顶向下替换 depth 格天然方块为沙；遇到非天然材料（矿脉、已有植被根）即停。 */
+    private static boolean paintDown(WorldGenLevel world,BlockPos.MutableBlockPos p,int x,int y,int z,int depth,BlockState sand) {
+        boolean changed=false;
+        for(int k=0;k<depth;k++) {
+            var old=world.getBlockState(p.set(x,y-k,z));
+            if(!old.is(BlockTags.TERRACOTTA) && !old.is(BlockTags.SAND) && !AlpineSurface.natural(old))break;
+            if(old.equals(sand))continue;
+            changed|=world.setBlock(p,sand,2);
+        }
+        return changed;
+    }
+
+    private static boolean cactus(WorldGenLevel world,BlockPos.MutableBlockPos p,int x,int y,int z,long seed) {
+        int h=1+(int)Math.floor(2*(Planet.point(x,z,seed^0xAE33L)*.5+.5));
+        boolean changed=false;
+        for(int k=1;k<=h;k++) {
+            if(!world.getBlockState(p.set(x,y+k,z)).isAir())break;
+            changed|=world.setBlock(p,Blocks.CACTUS.defaultBlockState(),2);
+        }
+        return changed;
+    }
+
+    /** 绿洲：走廊低洼处挖碗形水池，岸缘种丛林/金合欢、苔藓与蕨类。只处理中心落在本区块且由本沙漠主导的绿洲，避免重复。 */
+    private static boolean oases(FeaturePlaceContext<?> ctx,WorldGenLevel world,ReliefZones zones,
+                                 java.util.List<AeolianDesert> deserts,int x0,int z0,BlockPos.MutableBlockPos p) {
+        boolean changed=false;
+        var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+        for(var desert:deserts) {
+        double cell=Math.max(220,desert.radius()*OASIS_DIV);
+        // 绿洲间距远大于区块，直接用世界网格枚举再反查足迹；中心落在本区块才处理，避免跨区块重复。
+        int gx0=(int)Math.floor((x0-cell)/cell), gx1=(int)Math.floor((x0+16+cell)/cell);
+        int gz0=(int)Math.floor((z0-cell)/cell), gz1=(int)Math.floor((z0+16+cell)/cell);
+        for(int gx=gx0;gx<=gx1;gx++)for(int gz=gz0;gz<=gz1;gz++) {
+            double jx=Planet.point(gx,gz,desert.seed()^0xAE40L), jz=Planet.point(gx,gz,desert.seed()^0xAE41L);
+            int cx=(int)Math.floor((gx+.5+.3*jx)*cell), cz=(int)Math.floor((gz+.5+.3*jz)*cell);
+            if((cx>>4)!=(x0>>4) || (cz>>4)!=(z0>>4))continue;
+            if(zones.dominant(cx,cz)!=desert)continue;
+            if(desert.weight(cx,cz)<.55 || desert.corridor(cx,cz)>.25)continue;
+            int yc=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,cx,cz)-1;
+            if(yc<60)continue;
+            int r=5+(int)Math.floor(4*(Planet.point(gx,gz,desert.seed()^0xAE42L)*.5+.5));
+            int water=yc-1;
+            // 碗形开挖：中心挖深 3 格、水深 2 格，边缘渐浅；水面低于岸缘一格，不会外溢。
+            for(int dz=-r-2;dz<=r+2;dz++)for(int dx=-r-2;dx<=r+2;dx++) {
+                double d=Math.hypot(dx,dz);
+                int x=cx+dx, z=cz+dz;
+                if(d<r) {
+                    int bottom=yc-1-(int)Math.round(2.2*(1-(d/r)*(d/r)));
+                    for(int y=bottom+1;y<=yc+2;y++)changed|=world.setBlock(p.set(x,y,z),Blocks.AIR.defaultBlockState(),2);
+                    for(int y=bottom+1;y<=water;y++)changed|=world.setBlock(p.set(x,y,z),Blocks.WATER.defaultBlockState(),2);
+                    changed|=world.setBlock(p.set(x,bottom,z),Blocks.SAND.defaultBlockState(),2);
+                } else if(d<r+2.5) {
+                    var soil=world.getBlockState(p.set(x,yc,z));
+                    if(soil.is(BlockTags.TERRACOTTA) || soil.is(BlockTags.SAND) || AlpineSurface.natural(soil)) {
+                        var rim=Planet.point(x,z,desert.seed()^0xAE43L)<0 ? Blocks.MOSS_BLOCK : Blocks.DIRT;
+                        changed|=world.setBlock(p,rim.defaultBlockState(),2);
+                        var above=world.getBlockState(p.set(x,yc+1,z));
+                        if(above.isAir()) {
+                            double roll=Planet.point(x,z,desert.seed()^0xAE44L);
+                            if(roll>.62)changed|=world.setBlock(p,Blocks.FERN.defaultBlockState(),2);
+                            else if(roll>.4)changed|=world.setBlock(p,Blocks.SHORT_GRASS.defaultBlockState(),2);
+                        }
+                    }
+                }
+            }
+            // 岸缘树木与甘蔗。树根换泥土，树形交给原版配置；失败恢复原方块。
+            int count=3+(int)Math.floor(3*(Planet.point(gx,gz,desert.seed()^0xAE45L)*.5+.5));
+            for(int t=0;t<count;t++) {
+                double ang=Math.TAU*Planet.point(gx*7+t,gz*13-t,desert.seed()^0xAE46L);
+                int tx=cx+(int)Math.round(Math.cos(ang)*(r+1.5)), tz=cz+(int)Math.round(Math.sin(ang)*(r+1.5));
+                int ty=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,tx,tz);
+                var root=world.getBlockState(p.set(tx,ty-1,tz));
+                if(!root.is(BlockTags.SAND) && !root.is(Blocks.DIRT) && !root.is(Blocks.MOSS_BLOCK))continue;
+                if(!world.getBlockState(p.set(tx,ty,tz)).isAir())continue;
+                var tree=trees.getOrThrow(Planet.point(tx,tz,desert.seed()^0xAE47L)>0
+                        ? TreeFeatures.JUNGLE_TREE : TreeFeatures.ACACIA);
+                world.setBlock(p.set(tx,ty-1,tz),Blocks.DIRT.defaultBlockState(),2);
+                var random=RandomSource.create(desert.seed()^p.asLong()^0xAE48L);
+                if(!tree.place(world,ctx.chunkGenerator(),random,p.set(tx,ty,tz)))
+                    world.setBlock(p.set(tx,ty-1,tz),root,2);
+                else changed=true;
+            }
+            for(int t=0;t<2;t++) {
+                double ang=Math.TAU*Planet.point(gx*3+t,gz*5+t,desert.seed()^0xAE49L);
+                int sx=cx+(int)Math.round(Math.cos(ang)*(r+.5)), sz=cz+(int)Math.round(Math.sin(ang)*(r+.5));
+                int sy=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,sx,sz);
+                var base=world.getBlockState(p.set(sx,sy-1,sz));
+                if((base.is(Blocks.SAND) || base.is(Blocks.DIRT))
+                        && Blocks.SUGAR_CANE.defaultBlockState().canSurvive(world,p.set(sx,sy,sz)))
+                    changed|=world.setBlock(p,Blocks.SUGAR_CANE.defaultBlockState(),2);
+            }
+        }
+        }
+        return changed;
+    }
+}

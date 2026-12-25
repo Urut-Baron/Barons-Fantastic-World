@@ -42,6 +42,8 @@ abstract class PlateauBiomeMixin {
             // alpha.85 两个可返回的群系都要参加地物排序。注册查找跟随当前存档，不缓存 Holder。
             lookup.get(PlateauBiome.KEY).ifPresent(b->ci.setReturnValue(Stream.concat(ci.getReturnValue(),Stream.of(b))));
             lookup.get(PlateauBiome.ICE).ifPresent(b->ci.setReturnValue(Stream.concat(ci.getReturnValue(),Stream.of(b))));
+            // alpha.91 风蚀沙漠群系同样参加地物排序。
+            lookup.get(PlateauBiome.DESERT).ifPresent(b->ci.setReturnValue(Stream.concat(ci.getReturnValue(),Stream.of(b))));
         }
     }
 }

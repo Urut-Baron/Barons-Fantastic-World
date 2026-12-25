@@ -6,6 +6,7 @@ import static com.baronwu.fantasticworld.AtlasSettings.number;
 
 /** 平面布局、相对起伏和旧存档的坡长分开保存。所有缩放都属于当前世界。 */
 record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, Band rift,
+                      Band aeolian, String aeolianBiome, boolean aeolianClimate,
                       double transition, Valley valley, Land land, boolean scaled) {
     record Band(double weight, double size, double height) {
         Band(double weight,double size) { this(weight,size,1); }
@@ -34,10 +35,12 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     static final TerrainOptions DEFAULT = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,
-            Band.NORMAL,Band.NORMAL,1.5,Valley.NORMAL,Land.NORMAL,true);
+            Band.NORMAL,Band.NORMAL,new Band(1,1),"aeolian",true,1.5,Valley.NORMAL,Land.NORMAL,true);
     static final TerrainOptions LEGACY = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,1);
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
-        this(plateau,grassland,mountain,ocean,rift,transition,new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
+        // alpha.91 风蚀沙漠是独立地貌：旧式构造（LEGACY 与旧检查）默认关闭，避免改动既有对照基准。
+        this(plateau,grassland,mountain,ocean,rift,new Band(0,1),"aeolian",false,transition,
+                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
     }
 
     // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
@@ -71,12 +74,25 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         boolean shoulders=saddles && Boolean.parseBoolean(p.getProperty("valleyShoulders",world?"false":"true"));
         // alpha.89 地表、温度、河岸和水面必须共用同一版剖面。旧世界缺键不迁移。
         boolean watersheds=shoulders && Boolean.parseBoolean(p.getProperty("alpineWatersheds",world?"false":"true"));
+        // alpha.91 风蚀沙漠独立于山谷开关链。旧存档缺 aeolianWeight 时权重为 0，不追溯生成沙漠。
+        Band aeolian=new Band(number(p,"aeolianWeight",world?0:1,0,4),
+                number(p,"aeolianSize",1,.25,4),vertical(p,"aeolian"));
+        // alpha.93 多斑块气候分布。旧存档缺键沿用 alpha.91 单斑块选址，不中途更换算法。
+        boolean aeolianClimate=Boolean.parseBoolean(p.getProperty("aeolianClimate",world?"false":"true"));
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
-                Band.read(p,"ocean"),Band.read(p,"rift"),
+                Band.read(p,"ocean"),Band.read(p,"rift"),aeolian,biomeChoice(p),aeolianClimate,
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
                         divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds),
                 new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
+    }
+
+    // alpha.91 群系可配置：aeolian 用模组自带陶瓦层理群系，badlands/desert 交还原版群系及其地表规则。
+    static String biomeChoice(Properties p) {
+        String b=p.getProperty("aeolianBiome","aeolian").trim();
+        if(!b.equals("aeolian") && !b.equals("badlands") && !b.equals("desert"))
+            throw new IllegalArgumentException("aeolianBiome must be aeolian/badlands/desert: "+b);
+        return b;
     }
 
     void write(Properties p) {
@@ -85,6 +101,9 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         mountain.write(p,"mountain");
         ocean.write(p,"ocean");
         rift.write(p,"rift");
+        aeolian.write(p,"aeolian");
+        p.setProperty("aeolianBiome",aeolianBiome);
+        p.setProperty("aeolianClimate",Boolean.toString(aeolianClimate));
         if(!scaled) {
             p.setProperty("plateauTransition",Double.toString(transition));
             return;

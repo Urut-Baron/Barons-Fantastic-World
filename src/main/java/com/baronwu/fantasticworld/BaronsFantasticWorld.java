@@ -32,6 +32,8 @@ public final class BaronsFantasticWorld {
         var features = DeferredRegister.create(Registries.FEATURE, ID);
         features.register("icecrown_cap", IcecrownCap::new);
         features.register("alpine_surface", AlpineSurface::new);
+        // alpha.91 风蚀沙漠地表装饰，与 alpine_surface 同样按足迹内部门控。
+        features.register("aeolian_surface", AeolianSurface::new);
         features.register(modBus);
         var modifiers = DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, ID);
         modifiers.register("icecrown_cap", () -> IcecrownCap.Modifier.CODEC);

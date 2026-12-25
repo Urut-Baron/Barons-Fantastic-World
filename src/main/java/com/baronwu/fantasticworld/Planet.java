@@ -15,9 +15,11 @@ record Planet(long seed, int pole, TerrainOptions options, boolean north, double
         var layout=geo.earth()?new EarthLayout(seed,geo,options.ocean().weight(),options.ocean().size()):null;
         double width=Math.min(14500*size*ocean,1.23*pole), length=Math.min(7800*size*ocean,.49*pole);
         double scale=Math.min(1,Math.min(pole/16000.,Math.min(width/14500,length/7800)));
-        var zones=layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,options,geo,scale):null;
+        // alpha.93 先算海洋气候，沙漠选址要用真实水汽影响（含内陆湖），而不是仅外海的网格步数。
+        var marine=layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null;
+        var zones=layout!=null && geo.reliefZones()?new ReliefZones(layout,seed,options,geo,scale,marine):null;
         var base=new Planet(seed,pole,options,random.nextBoolean(),width,length,random.nextDouble(2*Math.PI),random.nextDouble(2*Math.PI),
-                layout,layout!=null && geo.sculpted()?new MarineClimate(layout,pole):null,zones,java.util.List.of());
+                layout,marine,zones,java.util.List.of());
         if(zones==null || !geo.hangingValleys() || !geo.flanksEnabled() || !geo.openValleys() || !geo.canyonValleys()
                 || (!zones.linked() && options.mountain().weight()<.5) || options.plateau().weight()==0)return base;
         // 维护提示：从这里追踪山组选址。预览和区块生成要复用同一布局，单独重选会让地图标记偏离实际谷口。

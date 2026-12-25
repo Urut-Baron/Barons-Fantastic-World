@@ -16,6 +16,23 @@ public final class PlateauBiome {
     public static final ResourceKey<Biome> ICE=ResourceKey.create(Registries.BIOME,
             ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"ice_crown"));
 
+    // alpha.91 风蚀沙漠自带干热气候与陶瓦层理。aeolianBiome 可改交还原版 badlands/desert。
+    public static final ResourceKey<Biome> DESERT=ResourceKey.create(Registries.BIOME,
+            ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"aeolian_desert"));
+
+    private static ResourceKey<Biome> desertKey(String choice) {
+        return switch(choice) {case "badlands"->Biomes.BADLANDS;case "desert"->Biomes.DESERT;default->DESERT;};
+    }
+
+    // alpha.92 第三方群系覆盖权重：0 全保留（旧兼容行为），4 全覆盖（新世界默认，保证沙漠群系与层理）。
+    // 中间值用低频噪声（约 1024 格波长）成片判定，避免棋盘格群系边界。冰冠分支本就强制覆盖，不受此权重影响。
+    static boolean overrideThirdParty(Planet planet,int x,int z) {
+        double w=AtlasSettings.active.biomeOverride();
+        if(w>=4)return true;
+        if(w<=0)return false;
+        return Planet.noise(x/256.,z/256.,planet.seed()^0xB10L)*.5+.5<w/4;
+    }
+
     private enum Belt { OUTSIDE, TABLE, SHOULDER, MOUNTAIN }
     private static Belt classify(Planet planet,int x,int z) {
         if (Math.abs(z)>=.74*planet.pole()) return Belt.OUTSIDE;
@@ -62,7 +79,24 @@ public final class PlateauBiome {
     public static Holder<Biome> choose(int x,int y,int z,Holder<Biome> original) {
         int h=QuartPos.toBlock(y);
         Planet planet=AtlasSettings.active.planet();
-        if (planet==null || planet.zones()==null || !planet.zones().plateauPeaks()) return original;
+        if (planet==null || planet.zones()==null) return original;
+        // alpha.91 风蚀沙漠是独立地貌，不受 plateauPeaks 门控。足迹内只替换地表群系，
+        // 保留洞穴群系；权重阈值 .30 让群系边界略宽于地形过渡带，避免崖脚露出原群系草色。
+        // alpha.92 第三方群系按 biomeOverrideWeight 覆盖，默认 4 保证「有沙漠地形必有沙漠群系」。
+        // alpha.93 多斑块取主导沙漠。
+        int dbx=QuartPos.toBlock(x), dbz=QuartPos.toBlock(z);
+        var desert=planet.zones().dominant(dbx,dbz);
+        if(desert!=null && h>=56 && original.getKey()!=null
+                && (original.getKey().location().getNamespace().equals("minecraft") || overrideThirdParty(planet,x,z))
+                && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_CAVE)
+                && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_UNDERGROUND)
+                && !original.is(Biomes.LUSH_CAVES) && !original.is(Biomes.DRIPSTONE_CAVES)
+                && !original.is(Biomes.DEEP_DARK)
+                && desert.weight(dbx,dbz)>=.30) {
+            var lookup=original.unwrapLookup();
+            if(lookup!=null)return lookup.get(desertKey(planet.options().aeolianBiome())).<Holder<Biome>>map(b->b).orElse(original);
+        }
+        if (!planet.zones().plateauPeaks()) return original;
         // 先处理真正处于雪线以上的山坡，再交给旧的台面和群系模组规则。
         // 高度只算一次。保留地下和洞穴群系；不再让暖草甸延伸到积雪中间。
         if(h>=208 && planet.options().valley().snowBelts()) {
@@ -95,7 +129,9 @@ public final class PlateauBiome {
         var belt=CACHE.get().at(planet,x,z);
         double upper=760+470*(scale-1);
         if (belt==Belt.OUTSIDE || (h>upper && belt==Belt.TABLE)) return original;
-        if (original.getKey()==null || !original.getKey().location().getNamespace().equals("minecraft")
+        // alpha.92 台面群系同样受 biomeOverrideWeight 控制；权重 0 时保留第三方群系（旧行为）。
+        if (original.getKey()==null
+                || (!original.getKey().location().getNamespace().equals("minecraft") && !overrideThirdParty(planet,x,z))
                 || original.is(Biomes.LUSH_CAVES) || original.is(Biomes.DRIPSTONE_CAVES)
                 || original.is(Biomes.DEEP_DARK)) return original;
         ResourceKey<Biome> target;
