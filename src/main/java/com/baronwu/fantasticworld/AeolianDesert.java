@@ -22,10 +22,10 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
     private static final double MAX_RELIEF=460;
     // 足迹椭圆略 elongated（参考图 571×548 近圆），边缘用与裂谷相同的 smooth(.55,1) 淡出。
     private static final double ALONG=1.12, ACROSS=.92;
-    // 残丘网格边长 radius/7：直径约 14 个格子，与参考图「十几个残丘并列」的密度一致。
-    private static final double CELL_DIV=7;
-    // 剖面指数 3.2：d=0.5 处仍保留约 90% 高度，形成微平顶 + 陡壁；参考图 39% 的列顶面 3×3 高差 ≤1。
-    private static final double PROFILE_POW=3.2;
+    // alpha.94 残丘网格边长 radius/4.5：更少更大的格子，残丘彼此相连成连绵断崖台地（参考图3），而非孤立细塔。
+    private static final double CELL_DIV=4.5;
+    // alpha.94 平顶台地剖面：d<0.5 为大片平顶，边缘按 2.8 次幂陡落（顶平、身陡）。取代旧圆顶锥 1-d^3.2。
+    private static final double MESA_FLAT=.50, MESA_EDGE=2.8;
     // 沟壑用脊状噪声（1-|noise| 的高次幂）切出窄深沟，深度取起伏的 18%（参考图局部起伏 p95/中位 ≈ 2.3）。
     private static final double GULLY_DEPTH=.18, GULLY_POW=2.2;
 
@@ -57,31 +57,42 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
         return radius*(.16*Math.sin(u/(radius*.62)+phase)+.07*Math.sin(u/(radius*.23)+2.3*phase));
     }
 
-    /** 残丘高度分量（已含走廊衰减）。装饰 feature 用它识别丘顶。 */
+    /** 残丘高度分量（已含走廊衰减）。装饰 feature 用它识别丘顶。alpha.94 宽矮平顶台地。 */
     double crest(int bx,int bz) {
         double u=along(bx,bz), v=across(bx,bz);
         double cell=radius/CELL_DIV;
         int ci=(int)Math.floor(u/cell), cj=(int)Math.floor(v/cell);
         double best=0;
-        // 3×3 邻域：残丘中心带抖动，可能越过本格边界。
+        // 3×3 邻域：残丘中心带抖动且较宽，彼此相连成台地群。
         for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++) {
             int i=ci+a, j=cj+b;
             double exist=Planet.point(i,j,seed^0xAE01L);
-            if(exist<-.30)continue; // 约 35% 的格子留空，形成沟壑与空地
-            double ox=(Planet.point(i,j,seed^0xAE02L)-.5)*.62*cell;
-            double oy=(Planet.point(i,j,seed^0xAE03L)-.5)*.62*cell;
-            double rb=cell*(.24+.20*Planet.point(i,j,seed^0xAE04L));
-            double hb=relief*(.42+.58*Planet.point(i,j,seed^0xAE05L));
+            if(exist<-.22)continue; // 约 39% 的格子留空，形成沟壑与空地
+            double ox=(Planet.point(i,j,seed^0xAE02L)-.5)*.55*cell;
+            double oy=(Planet.point(i,j,seed^0xAE03L)-.5)*.55*cell;
+            // alpha.94 加宽（0.50–0.85 格）、压低（0.28–0.70 起伏）：宽≫高的桌状台地，而非细塔。
+            double rb=cell*(.50+.35*Planet.point(i,j,seed^0xAE04L));
+            double hb=relief*(.28+.42*Planet.point(i,j,seed^0xAE05L));
             double ang=Math.PI*Planet.point(i,j,seed^0xAE06L);
             double ca=Math.cos(ang), sa=Math.sin(ang);
             double du=u-(i*cell+ox), dv=v-(j*cell+oy);
-            // 旋转 + 1.22 倍拉长：残丘呈不规则椭圆，避免整齐圆丘阵列。
-            double d=Math.hypot((du*ca+dv*sa)/(rb*1.22),(dv*ca-du*sa)/rb);
-            double prof=Math.clamp(1-Math.pow(d,PROFILE_POW),0,1);
+            // 旋转 + 1.3 倍拉长，再用低频噪声扰动轮廓，避免规则椭圆。
+            double d=Math.hypot((du*ca+dv*sa)/(rb*1.3),(dv*ca-du*sa)/rb);
+            d/=1+.16*Planet.noise(u/45,v/45,seed^0xAE0AL);
+            // 平顶台地剖面：顶部大片平坦，边缘陡落。
+            double rim=Math.max(0,d-MESA_FLAT)/(1-MESA_FLAT);
+            double prof=Math.clamp(1-Math.pow(rim,MESA_EDGE),0,1);
             best=Math.max(best,hb*prof);
         }
-        // 走廊内残丘衰减到 4%：保留参考图中央低地的孤立小丘（最高约 18 格），不阻断沙地走廊。
+        // 走廊内残丘衰减到 4%：保留中央低地的孤立小丘，不阻断沙地走廊。
         return best*(.04+.96*corridor(bx,bz));
+    }
+
+    /** alpha.94 多倍频程分形噪声（波长 67/24/9），打破光滑坡面量化出的等高规则阶梯。 */
+    private double fbm(double u,double v) {
+        return .55*Planet.noise(u/67,v/67,seed^0xAE08L)
+             + .30*Planet.noise(u/24,v/24,seed^0xAE09L)
+             + .15*Planet.noise(u/9,v/9,seed^0xAE0BL);
     }
 
     /** 相对周围低地的抬升贡献（可为负：沟壑下切）。边缘随 weight 淡出，保证与原地形无缝衔接。 */
@@ -93,11 +104,13 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
         double gully=Math.pow(Math.max(0,1-Math.abs(Planet.noise(u/(cell*.34),v/(cell*.34),seed^0xAE07L))),GULLY_POW);
         // 走廊内沟壑衰减到 8%：中央沙地保持平坦，沟壑主要发育在残丘之间。
         double cut=relief*GULLY_DEPTH*gully*(.08+.92*corridor(bx,bz));
-        // 短波细节让沟底与坡面不呈数学光滑面；丘顶按高度衰减细节，保留参考图的微平顶。
         double crest=crest(bx,bz);
-        double detail=(2.6*Planet.noise(u/31,v/31,seed^0xAE08L)+1.2*Planet.noise(u/11,v/11,seed^0xAE09L))
-                *(1-.55*Math.min(1,crest/relief));
-        double amp=Math.min(1,strength);
-        return w*amp*(crest-cut+detail-2.5*(1-corridor(bx,bz)));
+        double cor=corridor(bx,bz);
+        // alpha.94 多倍频程噪声打破规则阶梯：崖坡振幅大（±13），平顶与走廊衰减保持平整。
+        double flatTop=fade(crest/Math.max(1,relief*.7),.82,1);
+        double amp=13*(1-.82*flatTop)*(.22+.78*cor);
+        double detail=amp*fbm(u,v);
+        double strengthAmp=Math.min(1,strength);
+        return w*strengthAmp*(crest-cut+detail-2.5*(1-cor));
     }
 }

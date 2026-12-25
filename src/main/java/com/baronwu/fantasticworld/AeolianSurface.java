@@ -78,18 +78,18 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             if(corridor<.30 && slope<.45 && w>.3) {
                 int depth=2+(int)Math.floor(2*(roll*.5+.5));
                 changed|=paintDown(world,p,x,y,z,depth,Blocks.SAND.defaultBlockState());
-            // 2) 丘顶红沙帽：参考图残丘顶一层红沙。平顶与缓肩戴帽，陡壁（坡度>1.2）露陶瓦色带。
-            } else if(crest>desert.relief()*.6 && slope<1.2) {
-                var cap=roll>.35 ? Blocks.RED_SAND : Blocks.SAND;
-                changed|=paintDown(world,p,x,y,z,1,cap.defaultBlockState());
+            // 2) 丘顶覆沙：参考图台地顶铺薄沙。平顶与缓肩戴 1–2 格沙帽，陡壁（坡度>1.2）露陶瓦色带。
+            } else if(crest>desert.relief()*.55 && slope<1.2) {
+                var cap=roll>.55 ? Blocks.RED_SAND : Blocks.SAND;
+                changed|=paintDown(world,p,x,y,z,1+(roll>0?1:0),cap.defaultBlockState());
             // 3) 丘间沟底铺薄沙，红沙零星混入（参考图红沙约占低地三成）。
             } else if(crest<desert.relief()*.12) {
                 var floor=Planet.noise(x/41.,z/37.,desert.seed()^0xAE31L)>.55 ? Blocks.RED_SAND : Blocks.SAND;
                 changed|=paintDown(world,p,x,y,z,1+(roll>0?1:0),floor.defaultBlockState());
             }
-            // 4) 装饰雪斑：只落在低平沙地上，与参考图一致。
+            // 4) 装饰雪斑：alpha.94 收紧到平坦走廊低地沙面，不再铺在坡面规则台阶上（消除「方块拼立方体」观感）。
             var top=world.getBlockState(p.set(x,y,z));
-            if(top.is(BlockTags.SAND) && corridor<.45 && slope<.22
+            if(top.is(BlockTags.SAND) && corridor<.30 && slope<.15
                     && Planet.noise(x/23.,z/19.,desert.seed()^0xAE32L)>SNOW_PATCH) {
                 int layers=1+(int)Math.floor(2*(roll*.5+.5));
                 changed|=world.setBlock(p.set(x,y+1,z),Blocks.SNOW.defaultBlockState()
@@ -101,8 +101,57 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                 else if(roll>.99)changed|=world.setBlock(p.set(x,y+1,z),Blocks.DEAD_BUSH.defaultBlockState(),2);
             }
         }
+        changed|=weather(world,planet.zones(),x0,z0,p,heights);
         changed|=oases(ctx,world,planet.zones(),deserts,x0,z0,p);
         return changed;
+    }
+
+    /**
+     * alpha.94 陡壁逐方块随机风化：沿暴露崖面向下扫描，按 3D 哈希 + 低频噪声概率抠掉天然方块，
+     * 制造坑洼、棱角、悬空台阶与破碎色带（参考图5 近景）；抠出的坑约三成积沙，模拟沙堆满台阶。
+     * 只动陡坡（slope>0.55）且非走廊的暴露面，平坦顶面与走廊不受影响。
+     */
+    private static boolean weather(WorldGenLevel world,ReliefZones zones,int x0,int z0,BlockPos.MutableBlockPos p,int[] heights) {
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            var desert=zones.dominant(x,z);
+            if(desert==null || desert.weight(x,z)<.25)continue;
+            if(desert.corridor(x,z)<.35)continue;
+            int idx=(z-z0+RADIUS)*SIDE+(x-x0+RADIUS);
+            double slope=Math.hypot(heights[idx+1]-heights[idx-1],heights[idx+SIDE]-heights[idx-SIDE])/(2*RADIUS);
+            if(slope<.55)continue;
+            int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+            if(y<60)continue;
+            long seed=desert.seed();
+            double erosion=Planet.noise(x/19.,z/19.,seed^0xAE50L)*.5+.5;
+            double prob=.10+.20*erosion;
+            for(int d=0;d<12;d++) {
+                int yy=y-d;
+                var st=world.getBlockState(p.set(x,yy,z));
+                if(!st.is(BlockTags.TERRACOTTA) && !AlpineSurface.natural(st))continue;
+                boolean exposed=world.getBlockState(p.set(x+1,yy,z)).isAir()
+                        || world.getBlockState(p.set(x-1,yy,z)).isAir()
+                        || world.getBlockState(p.set(x,yy,z+1)).isAir()
+                        || world.getBlockState(p.set(x,yy,z-1)).isAir();
+                if(!exposed)continue;
+                if(hash01(x,yy,z,seed^0xAE51L)>=prob)continue;
+                // 抠出坑洼；下方实心时约三成积沙，其余留空气形成破碎悬空感。
+                if(hash01(x,yy,z,seed^0xAE52L)<.30 && !world.getBlockState(p.set(x,yy-1,z)).isAir())
+                    changed|=world.setBlock(p.set(x,yy,z),Blocks.SAND.defaultBlockState(),2);
+                else
+                    changed|=world.setBlock(p.set(x,yy,z),Blocks.AIR.defaultBlockState(),2);
+            }
+        }
+        return changed;
+    }
+
+    /** alpha.94 三维位置哈希 → [0,1)，用于逐方块风化的确定性随机。 */
+    private static double hash01(int x,int y,int z,long seed) {
+        long h=seed+x*0x9E3779B97F4A7C15L+y*0xD1B54A32D192ED03L+z*0xC2B2AE3D27D4EB4FL;
+        h=(h^(h>>>30))*0xBF58476D1CE4E5B9L;
+        h=(h^(h>>>27))*0x94D049BB133111EBL;
+        h=h^(h>>>31);
+        return (h>>>11)*(1.0/9007199254740992.0);
     }
 
     /** 自顶向下替换 depth 格天然方块为沙；遇到非天然材料（矿脉、已有植被根）即停。 */
