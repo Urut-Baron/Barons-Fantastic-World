@@ -32,15 +32,17 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
     double along(int bx,int bz) {return (bx-x)*cos+(bz-z)*sin;}
     double across(int bx,int bz) {return (bz-z)*cos-(bx-x)*sin;}
 
-    /** 包围盒粗判：区块中心加 margin 仍在足迹椭圆外时，装饰 feature 直接跳过。 */
+    /** 包围盒粗判：区块中心加 margin 仍在足迹外时，装饰 feature 直接跳过。alpha.95 边界噪声扰动，包围盒放宽到 1.25 倍。 */
     boolean near(int bx,int bz,int margin) {
-        return Math.abs(along(bx,bz))<=radius*ALONG+margin && Math.abs(across(bx,bz))<=radius*ACROSS+margin;
+        return Math.abs(along(bx,bz))<=radius*ALONG*1.25+margin && Math.abs(across(bx,bz))<=radius*ACROSS*1.25+margin;
     }
 
-    /** 足迹权重 0..1，边缘淡出。群系覆盖与装饰门控共用。 */
+    /** 足迹权重 0..1，边缘淡出。群系覆盖与装饰门控共用。
+     *  alpha.95 用低频噪声扰动 q，边界成不规则自然轮廓，地图上不再显示规则椭圆。 */
     double weight(int bx,int bz) {
         double u=along(bx,bz)/(radius*ALONG), v=across(bx,bz)/(radius*ACROSS);
         double q=u*u+v*v;
+        q+=.22*Planet.noise(bx/110.,bz/110.,seed^0xAE0CL);
         if(q>=1)return 0;
         return 1-fade(q,.55,1);
     }

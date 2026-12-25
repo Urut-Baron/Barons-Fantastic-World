@@ -124,16 +124,20 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             if(y<60)continue;
             long seed=desert.seed();
             double erosion=Planet.noise(x/19.,z/19.,seed^0xAE50L)*.5+.5;
-            double prob=.10+.20*erosion;
-            for(int d=0;d<12;d++) {
+            for(int d=0;d<20;d++) {
                 int yy=y-d;
                 var st=world.getBlockState(p.set(x,yy,z));
                 if(!st.is(BlockTags.TERRACOTTA) && !AlpineSurface.natural(st))continue;
+                // alpha.95 差异风化：硬岩层保留基础风化，软岩层（随世界 Y）额外加深掏蚀，
+                // 形成水平凹槽与蘑菇头悬空（参考图4）。soft 只随 Y 变化 → 水平地层一致。
+                double soft=Planet.noise(yy/13.,0,seed^0xAE53L)*.5+.5;
+                if(d>=12 && soft<.62)continue;
                 boolean exposed=world.getBlockState(p.set(x+1,yy,z)).isAir()
                         || world.getBlockState(p.set(x-1,yy,z)).isAir()
                         || world.getBlockState(p.set(x,yy,z+1)).isAir()
                         || world.getBlockState(p.set(x,yy,z-1)).isAir();
                 if(!exposed)continue;
+                double prob=(.12+.20*erosion)+.28*soft*soft;
                 if(hash01(x,yy,z,seed^0xAE51L)>=prob)continue;
                 // 抠出坑洼；下方实心时约三成积沙，其余留空气形成破碎悬空感。
                 if(hash01(x,yy,z,seed^0xAE52L)<.30 && !world.getBlockState(p.set(x,yy-1,z)).isAir())

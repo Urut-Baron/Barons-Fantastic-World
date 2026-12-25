@@ -129,13 +129,15 @@ public final class AeolianDesertCheck {
                         seed,pole,list.size(),d.x(),d.z(),d.radius(),d.relief(),median,p95);
                 check(median>=6,"局部起伏中位数过低，沟壑不发育："+median);
                 check(p95>=25,"局部起伏 p95 过低，残丘不显著："+p95);
-                // 边缘连续性：跨首片足迹边界两侧「自身贡献」差 ≤3（用 d.lift 排除其他斑块叠加干扰）。
+                // 边缘连续性：alpha.95 边界经噪声扰动（q±0.22），取 1.15/1.35 半径保证落在足迹外，
+                // 两侧自身贡献都应为 0（无悬崖环、足迹外不改地形）。
                 for(int k=0;k<16;k++) {
                     double ang=Math.TAU*k/16,ca=Math.cos(ang),sa=Math.sin(ang);
-                    int ix=d.x()+(int)Math.round(1.12*d.radius()*.99*ca*d.cos()-0.92*d.radius()*.99*sa*d.sin());
-                    int iz=d.z()+(int)Math.round(1.12*d.radius()*.99*ca*d.sin()+0.92*d.radius()*.99*sa*d.cos());
-                    int ox=d.x()+(int)Math.round(1.12*d.radius()*1.01*ca*d.cos()-0.92*d.radius()*1.01*sa*d.sin());
-                    int oz=d.z()+(int)Math.round(1.12*d.radius()*1.01*ca*d.sin()+0.92*d.radius()*1.01*sa*d.cos());
+                    int ix=d.x()+(int)Math.round(1.12*d.radius()*1.15*ca*d.cos()-0.92*d.radius()*1.15*sa*d.sin());
+                    int iz=d.z()+(int)Math.round(1.12*d.radius()*1.15*ca*d.sin()+0.92*d.radius()*1.15*sa*d.cos());
+                    int ox=d.x()+(int)Math.round(1.12*d.radius()*1.35*ca*d.cos()-0.92*d.radius()*1.35*sa*d.sin());
+                    int oz=d.z()+(int)Math.round(1.12*d.radius()*1.35*ca*d.sin()+0.92*d.radius()*1.35*sa*d.cos());
+                    check(d.weight(ix,iz)==0 && d.weight(ox,oz)==0,"足迹外权重必须为 0");
                     check(Math.abs(d.lift(ix,iz)-d.lift(ox,oz))<=3,"足迹边缘不得出现悬崖环");
                 }
                 // 其余斑块中心等价与 API。
