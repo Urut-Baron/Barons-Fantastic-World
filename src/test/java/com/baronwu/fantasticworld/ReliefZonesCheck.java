@@ -207,6 +207,8 @@ public final class ReliefZonesCheck {
         for(var layout:new TerrainOptions[]{t,TerrainOptions.LEGACY}) {
             var large=new TerrainOptions(new TerrainOptions.Band(1,2),layout.grassland(),layout.mountain(),
                     layout.ocean(),layout.rift(),layout.aeolian(),layout.aeolianBiome(),layout.aeolianClimate(),
+                    // alpha.96 原样带回 3D 侵蚀开关，保持对照布局一致。
+                    layout.aeolianErosion3d(),
                     layout.transition(),layout.valley(),layout.land(),layout.scaled());
             var normal=Planet.create(first,Geography.DEFAULT,layout).zones().centers();
             var wider=Planet.create(first,Geography.DEFAULT,large).zones().centers();

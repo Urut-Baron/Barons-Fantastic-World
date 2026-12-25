@@ -23,6 +23,8 @@ public final class BaronsFantasticWorld {
         types.register("atlas_field", () -> AtlasField.CODEC.codec());
         types.register("horizontal_cache", () -> HorizontalCache.CODEC.codec());
         types.register("column_lift", () -> ColumnLift.CODEC.codec());
+        // alpha.96 风蚀沙漠真 3D 差异侵蚀，包在 column_lift 外层（final_density 与预估密度共用）。
+        types.register("aeolian_carve", () -> AeolianCarve.CODEC.codec());
         types.register("summit_relief", () -> SummitRelief.CODEC.codec());
         types.register("strata", () -> Strata.CODEC.codec());
         types.register(modBus);

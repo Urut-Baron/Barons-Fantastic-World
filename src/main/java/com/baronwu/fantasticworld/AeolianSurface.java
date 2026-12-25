@@ -110,9 +110,13 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
      * alpha.94 陡壁逐方块随机风化：沿暴露崖面向下扫描，按 3D 哈希 + 低频噪声概率抠掉天然方块，
      * 制造坑洼、棱角、悬空台阶与破碎色带（参考图5 近景）；抠出的坑约三成积沙，模拟沙堆满台阶。
      * 只动陡坡（slope>0.55）且非走廊的暴露面，平坦顶面与走廊不受影响。
+     * alpha.96 开启真 3D 侵蚀时结构性悬空交给 AeolianCarve，本层减弱为浅表坑洼（扫描 10 格、
+     * 概率降低、不再深掏软岩），避免两层重复掏蚀把崖面挖碎；旧存档缺键时保持 alpha.95 行为。
      */
     private static boolean weather(WorldGenLevel world,ReliefZones zones,int x0,int z0,BlockPos.MutableBlockPos p,int[] heights) {
         boolean changed=false;
+        boolean erosion3d=AtlasSettings.active.terrain().aeolianErosion3d();
+        int scan=erosion3d?10:20;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             var desert=zones.dominant(x,z);
             if(desert==null || desert.weight(x,z)<.25)continue;
@@ -124,20 +128,20 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             if(y<60)continue;
             long seed=desert.seed();
             double erosion=Planet.noise(x/19.,z/19.,seed^0xAE50L)*.5+.5;
-            for(int d=0;d<20;d++) {
+            for(int d=0;d<scan;d++) {
                 int yy=y-d;
                 var st=world.getBlockState(p.set(x,yy,z));
                 if(!st.is(BlockTags.TERRACOTTA) && !AlpineSurface.natural(st))continue;
                 // alpha.95 差异风化：硬岩层保留基础风化，软岩层（随世界 Y）额外加深掏蚀，
                 // 形成水平凹槽与蘑菇头悬空（参考图4）。soft 只随 Y 变化 → 水平地层一致。
                 double soft=Planet.noise(yy/13.,0,seed^0xAE53L)*.5+.5;
-                if(d>=12 && soft<.62)continue;
+                if(!erosion3d && d>=12 && soft<.62)continue;
                 boolean exposed=world.getBlockState(p.set(x+1,yy,z)).isAir()
                         || world.getBlockState(p.set(x-1,yy,z)).isAir()
                         || world.getBlockState(p.set(x,yy,z+1)).isAir()
                         || world.getBlockState(p.set(x,yy,z-1)).isAir();
                 if(!exposed)continue;
-                double prob=(.12+.20*erosion)+.28*soft*soft;
+                double prob=erosion3d ? (.08+.14*erosion)+.18*soft*soft : (.12+.20*erosion)+.28*soft*soft;
                 if(hash01(x,yy,z,seed^0xAE51L)>=prob)continue;
                 // 抠出坑洼；下方实心时约三成积沙，其余留空气形成破碎悬空感。
                 if(hash01(x,yy,z,seed^0xAE52L)<.30 && !world.getBlockState(p.set(x,yy-1,z)).isAir())

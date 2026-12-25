@@ -18,6 +18,11 @@ public final class AeolianDesertCheck {
         check(fresh.aeolian().weight()==1,"新世界应默认启用风蚀沙漠");
         check(fresh.aeolianBiome().equals("aeolian"),"默认群系应为 aeolian");
         check(fresh.aeolianClimate(),"新世界应默认多斑块气候分布");
+        check(fresh.aeolianErosion3d(),"新世界应默认启用真 3D 差异侵蚀");
+        p.remove("aeolianErosion3d");
+        check(!TerrainOptions.read(p,true).aeolianErosion3d(),"旧存档缺 aeolianErosion3d 必须关闭");
+        check(TerrainOptions.read(p,false).aeolianErosion3d(),"全局缺键仍默认开 3D 侵蚀");
+        p.setProperty("aeolianErosion3d","true");
         p.remove("aeolianWeight");
         var old=TerrainOptions.read(p,true);
         check(old.aeolian().weight()==0,"旧存档缺键必须保持关闭");
@@ -39,6 +44,7 @@ public final class AeolianDesertCheck {
         check(threw,"非法群系值必须报错");
         check(TerrainOptions.LEGACY.aeolian().weight()==0,"LEGACY 必须关闭沙漠");
         check(!TerrainOptions.LEGACY.aeolianClimate(),"LEGACY 必须沿用单斑块");
+        check(!TerrainOptions.LEGACY.aeolianErosion3d(),"LEGACY 必须关闭 3D 侵蚀");
         p.setProperty("aeolianBiome","aeolian");
         return TerrainOptions.read(p,true);
     }

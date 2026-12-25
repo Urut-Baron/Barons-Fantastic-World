@@ -6,7 +6,7 @@ import static com.baronwu.fantasticworld.AtlasSettings.number;
 
 /** 平面布局、相对起伏和旧存档的坡长分开保存。所有缩放都属于当前世界。 */
 record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, Band rift,
-                      Band aeolian, String aeolianBiome, boolean aeolianClimate,
+                      Band aeolian, String aeolianBiome, boolean aeolianClimate, boolean aeolianErosion3d,
                       double transition, Valley valley, Land land, boolean scaled) {
     record Band(double weight, double size, double height) {
         Band(double weight,double size) { this(weight,size,1); }
@@ -35,11 +35,11 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     static final TerrainOptions DEFAULT = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,
-            Band.NORMAL,Band.NORMAL,new Band(1,1),"aeolian",true,1.5,Valley.NORMAL,Land.NORMAL,true);
+            Band.NORMAL,Band.NORMAL,new Band(1,1),"aeolian",true,true,1.5,Valley.NORMAL,Land.NORMAL,true);
     static final TerrainOptions LEGACY = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,1);
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
         // alpha.91 风蚀沙漠是独立地貌：旧式构造（LEGACY 与旧检查）默认关闭，避免改动既有对照基准。
-        this(plateau,grassland,mountain,ocean,rift,new Band(0,1),"aeolian",false,transition,
+        this(plateau,grassland,mountain,ocean,rift,new Band(0,1),"aeolian",false,false,transition,
                 new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
     }
 
@@ -79,8 +79,10 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
                 number(p,"aeolianSize",1,.25,4),vertical(p,"aeolian"));
         // alpha.93 多斑块气候分布。旧存档缺键沿用 alpha.91 单斑块选址，不中途更换算法。
         boolean aeolianClimate=Boolean.parseBoolean(p.getProperty("aeolianClimate",world?"false":"true"));
+        // alpha.96 真 3D 差异侵蚀。旧存档缺键保留装饰层风化，不追溯改变已生成区块的形态。
+        boolean aeolianErosion3d=Boolean.parseBoolean(p.getProperty("aeolianErosion3d",world?"false":"true"));
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
-                Band.read(p,"ocean"),Band.read(p,"rift"),aeolian,biomeChoice(p),aeolianClimate,
+                Band.read(p,"ocean"),Band.read(p,"rift"),aeolian,biomeChoice(p),aeolianClimate,aeolianErosion3d,
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
                         divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds),
@@ -104,6 +106,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         aeolian.write(p,"aeolian");
         p.setProperty("aeolianBiome",aeolianBiome);
         p.setProperty("aeolianClimate",Boolean.toString(aeolianClimate));
+        p.setProperty("aeolianErosion3d",Boolean.toString(aeolianErosion3d));
         if(!scaled) {
             p.setProperty("plateauTransition",Double.toString(transition));
             return;
