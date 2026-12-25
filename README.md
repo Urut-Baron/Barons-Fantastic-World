@@ -4,7 +4,17 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
-## alpha.91　风蚀沙漠
+## alpha.92　沙漠群系保证与第三方群系权重
+
+有沙漠地形就一定有沙漠群系：沙漠足迹内现在按权重覆盖第三方群系（洞穴群系仍保留），修复装了群系模组时沙漠保留第三方群系、陶瓦层理不生效、看不出是新地形的问题。
+
+新增 `biomeOverrideWeight`（0–4）控制高原与沙漠对第三方群系的覆盖程度：0 全保留（alpha.91 的兼容行为），4 全覆盖（新世界默认），中间值按约 1024 格波长的低频噪声成片判定，不会出现棋盘格群系边界。冰冠雪山本就强制覆盖，不受权重影响；山谷仍沿用原群系。旧存档缺键按 0 处理，不追溯改动已生成区块。创建前设 `biomeOverrideWeight=0` 可对照 alpha.91。
+
+群系与地形是两层系统：高原（`bfw:plateau`，`#c:is_plateau`）、雪山（`bfw:ice_crown`，`#c:is_snowy`）、沙漠（`bfw:aeolian_desert`，`#c:is_desert`、`#c:is_hot/overworld`、`#c:is_dry/overworld`）都是注册群系，其他模组按标签和自身规则识别；山谷是纯地形，没有专属群系。地形形状本身只有本模组知道，其他模组可用 `BfwLandform.surfaceAt` 查询（PLATEAU / VALLEY / SNOW_MOUNTAIN / AEOLIAN_DESERT）。
+
+## 之前的版本
+
+### alpha.91　风蚀沙漠
 
 新世界在炎热干旱的内陆低地生成一片独立的风蚀沙漠：块状残丘与台地成群，顶面微平、崖壁陡峭，丘间切出窄深沟壑，中央留一条随弯道摆动的沙地走廊。地下是红、黄、白、棕、橙陶瓦交互的层理，丘顶戴红沙帽，走廊低地铺沙并零星覆雪斑，低洼处有绿洲水池、丛林与金合欢树、苔藓和蕨类。形态参照莱格《风蚀沙漠》建筑展示（BV15y4y1976J）附件实测，不是平行雅丹垄脊。
 
@@ -13,8 +23,6 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 新建默认世界启用。已有存档缺少 `aeolianWeight` 时不生成沙漠，探索新区块也不会出现。创建前设 `aeolianWeight=0` 可对照 alpha.90。新群系加入 `#c:is_hot/overworld`、`#c:is_dry/overworld`、`#c:is_desert` 与 `#minecraft:is_overworld`；`BfwLandform.surfaceAt` 新增 `AEOLIAN_DESERT`。
 
 用 `/bfw go desert` 站到沙地走廊回望残丘群，`/bfw locate` 会列出沙漠中心与半径。沙漠在出生地图高度图与地球仪中可见（走密度路径），绿洲与雪斑属装饰层，需进区块生成后查看。
-
-## 之前的版本
 
 ### alpha.89　宽雪峰与低河岸
 
@@ -167,6 +175,7 @@ alpha.59 的默认新世界将高原台面抬高，山峰平滑趋近 Y1300，�
 | singleContinent | true | true / false | 历史兼容开关，开启后使用 Planet，具体海陆算法由 earthLayout 决定。关闭后回退到区域噪声。 |
 | regionalContinents | true | true / false | 关闭 singleContinent 后可使用旧区域大陆和岛群分布 |
 | coldBiomeWeight | 1 | 0.25–4 | 寒冷群系相对权重。出生地图 → 地形设置 → 应用后，可在温度图层查看变化。权重影响气候选取，山体高度由地形决定。 |
+| biomeOverrideWeight | 4（旧存档缺键 0） | 0–4 | 高原与沙漠覆盖第三方群系的程度。0 全保留，4 全覆盖，中间值成片混合。alpha.92 起保证沙漠地形必有沙漠群系 |
 | alpineBands | true | true / false | 细化峰肩、露岩和低处雪沟，补密高原针叶林。需启用 snowcapDetail。旧存档缺键时关闭。 |
 | snowcapDetail | true | true / false | 在 snowyRanges 布局中调整峰肩、风蚀积雪与高原林团。旧存档缺键时关闭。 |
 | snowyRanges | true | true / false | 配合 curvedFoothills 使用，启用宽雪脊、随坡向变化的积雪和寒地补植。旧存档缺少此项时关闭。 |

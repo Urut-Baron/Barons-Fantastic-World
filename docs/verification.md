@@ -666,3 +666,11 @@ RCON forceload 实际生成区块，`execute if block/biome` 逐点核对。群�
 
 - `/bfw locate` 输出沙漠中心与半径；`/bfw go desert` 落在走廊 (11556,1783) 回望残丘群。
 - 新世界默认启用；创建前设 `aeolianWeight=0` 可对照 alpha.90。`aeolianBiome` 可切换原版恶地/沙漠群系。
+
+## 2026-12-25 · alpha.92 · 沙漠群系保证与第三方群系覆盖权重
+
+JDK 21.0.12、NeoForge 21.1.267，`./gradlew build` 通过，含 24 项专项检查（新增 `BiomeOverrideCheck`）。
+
+- `BiomeOverrideCheck`：全局新建默认权重 4；旧存档缺键世界读取回退 0、全局读取仍 4；显式 2 生效；越界 5 报错。覆盖判定权重 0 全 false、权重 4 全 true；权重 2 在 6889 个采样点覆盖率 0.498，同位置重复判定一致。
+- 隔离服（种子 0、TerraBlender 加载）群系探针 120/120 预览与实际一致；新世界 serverconfig 写入 `biomeOverrideWeight=4.0`。
+- 行为变更限于群系选择层：沙漠与高原足迹按权重覆盖第三方群系，冰冠、山谷、洞穴保留逻辑不变。未安装 BOP 等区域群系模组实测第三方覆盖效果，该路径由判定函数检查与代码审查覆盖；未运行图形客户端。

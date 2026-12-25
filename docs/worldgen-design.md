@@ -540,3 +540,16 @@ HangingValleys 用已有台缘、山带与谷底权重挑选相距 1050～4400 �
 | aeolianSize | 1 | 0.25–4 | 面积倍率，默认约为最大高原的 1/5 |
 | aeolianHeight | 1 | 0.5–1.5 | 残丘与沟壑垂直缩放 |
 | aeolianBiome | aeolian | aeolian / badlands / desert | 沙漠群系选择，非法值报错 |
+
+## alpha.92　沙漠群系保证与第三方群系覆盖权重
+
+- 背景：alpha.91 的群系覆盖只替换 minecraft 命名空间群系。装群系模组（TerraBlender 区域群系等）时，沙漠足迹内可能保留第三方群系，导致陶瓦层理地表规则不生效，沙漠地形难以辨认。
+- `PlateauBiome.overrideThirdParty`：按 `AtlasSettings.biomeOverrideWeight`（键 `biomeOverrideWeight`，0–4）判定是否覆盖第三方群系。0 全保留（alpha.91 行为），4 全覆盖，中间值用 `Planet.noise(x/256, z/256, seed^0xB10)`（约 1024 格波长）成片判定，避免棋盘格边界。判定只依赖坐标与种子，逐点确定。
+- 应用分支：沙漠足迹（alpha.91 分支）与高原台面/山肩群系分支。冰冠雪线分支本就强制覆盖，不受权重影响；山谷不注册群系，沿用原群系；旧冰崖繁茂洞穴替换与洞穴群系保留逻辑不变。
+- 存档语义：新世界默认 4（保证「有沙漠地形必有沙漠群系」）；旧存档缺键回退 0，不追溯改动。`AtlasSettings.start` 的 LEGACY 路径权重 0。
+
+### 参数
+
+| 键 | 默认 | 范围 | 作用 |
+| --- | --- | --- | --- |
+| biomeOverrideWeight | 新世界 4 / 旧存档缺键 0 | 0–4 | 高原与沙漠覆盖第三方群系的程度；0 全保留，4 全覆盖，中间值成片混合 |
