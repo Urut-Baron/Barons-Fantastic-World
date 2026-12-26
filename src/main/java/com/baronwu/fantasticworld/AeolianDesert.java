@@ -123,6 +123,14 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
              + .15*Planet.noise(u/9,v/9,seed^0xAE0BL);
     }
 
+    /** alpha.99 结构模式崖面平滑版分形：去掉波长 9 的块级高频、压低振幅，
+     *  避免坡面被量化成「随机单块凸凹」再被 bandlands 逐块涂色成碎块；
+     *  崖面起伏交给 3D 连续层理凹槽，色带才能读成水平连续层理。 */
+    private double fbmSmooth(double u,double v) {
+        return .7*Planet.noise(u/67,v/67,seed^0xAE08L)
+             + .3*Planet.noise(u/24,v/24,seed^0xAE09L);
+    }
+
     /** 相对周围低地的抬升贡献（可为负：沟壑下切）。边缘随 weight 淡出，保证与原地形无缝衔接。 */
     double lift(int bx,int bz) {
         double w=weight(bx,bz);
@@ -140,7 +148,8 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
         // alpha.94 多倍频程噪声打破规则阶梯：崖坡振幅大（±13），平顶与走廊衰减保持平整。
         double flatTop=fade(crest/Math.max(1,relief*.7),.82,1);
         double amp=13*(1-.82*flatTop)*(.22+.78*cor);
-        double detail=amp*fbm(u,v);
+        // alpha.99 结构模式：平滑崖面（去块级高频、振幅减半），层理交给 3D 凹槽，避免碎块观感。
+        double detail=v2 ? (amp*.5)*fbmSmooth(u,v) : amp*fbm(u,v);
         double strengthAmp=Math.min(1,strength);
         return w*strengthAmp*(crest-cut+detail-2.5*(1-cor));
     }

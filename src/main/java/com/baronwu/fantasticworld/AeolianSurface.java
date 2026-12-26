@@ -164,13 +164,16 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
      * 只动陡坡（slope>0.55）且非走廊的暴露面，平坦顶面与走廊不受影响。
      * alpha.96 开启真 3D 侵蚀时结构性悬空交给 AeolianCarve，本层减弱为浅表坑洼（扫描 10 格、
      * 概率降低、不再深掏软岩），避免两层重复掏蚀把崖面挖碎；旧存档缺键时保持 alpha.95 行为。
+     * alpha.99 结构性地貌开启时**完全跳过**随机抠块：崖面起伏只由 3D 连续层理凹槽塑造。
+     * 随机逐块抠块在不规则崖面/群系边缘会退化成「随机单块凸凹 + 抠掉支撑产生悬浮碎块」
+     * （用户实测截图），与连续层理的自然差异风化观感相悖，故结构模式下移除该破坏层。
      */
     private static boolean weather(WorldGenLevel world,ReliefZones zones,int x0,int z0,BlockPos.MutableBlockPos p,int[] heights) {
         boolean changed=false;
         boolean erosion3d=AtlasSettings.active.terrain().aeolianErosion3d();
-        // alpha.97 结构性地貌开启时，层理凹槽与悬空交给 3D 密度层，本层只留极浅表坑洼。
         boolean structures=erosion3d && AtlasSettings.active.terrain().aeolianStructures();
-        int scan=structures?8:(erosion3d?10:20);
+        if(structures)return false;
+        int scan=erosion3d?10:20;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             var desert=zones.dominant(x,z);
             if(desert==null || desert.weight(x,z)<.25)continue;
@@ -195,8 +198,7 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                         || world.getBlockState(p.set(x,yy,z+1)).isAir()
                         || world.getBlockState(p.set(x,yy,z-1)).isAir();
                 if(!exposed)continue;
-                double prob=structures ? (.05+.08*erosion)+.10*soft*soft
-                        : erosion3d ? (.08+.14*erosion)+.18*soft*soft : (.12+.20*erosion)+.28*soft*soft;
+                double prob=erosion3d ? (.08+.14*erosion)+.18*soft*soft : (.12+.20*erosion)+.28*soft*soft;
                 if(hash01(x,yy,z,seed^0xAE51L)>=prob)continue;
                 // 抠出坑洼；下方实心时约三成积沙，其余留空气形成破碎悬空感。
                 if(hash01(x,yy,z,seed^0xAE52L)<.30 && !world.getBlockState(p.set(x,yy-1,z)).isAir())
