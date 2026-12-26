@@ -124,7 +124,10 @@ public final class AeolianCarveCheck {
                             }
                         }
                         // 顶部保留与绝对下限：地表估计处与 Y65 不得掏蚀。
-                        check(AeolianCarveField.sculpt(x,(int)h0,z,.4)==.4,"台地顶部必须保留");
+                        // alpha.97 结构场地列（蘑菇石颈/帽、拱门）允许密度改变，跳过顶部断言。
+                        var dom=zones.dominant(x,z);
+                        boolean struct=dom!=null && AeolianStructures.activeAt(x,z,dom,zones);
+                        if(!struct)check(AeolianCarveField.sculpt(x,(int)h0,z,.4)==.4,"台地顶部必须保留");
                         check(AeolianCarveField.sculpt(x,65,z,.4)==.4,"Y66 以下必须保留");
                     }
                     check(samples>1000,"采样点过少");
@@ -132,7 +135,7 @@ public final class AeolianCarveCheck {
                     check(over>0,"应存在真悬空（掏蚀点上方为岩体）");
                     check(slot>0,"应存在水平凹槽/拱门截面（上下均为岩体）");
                     check(carved*100<samples*50,"掏蚀不得吞掉过半岩体");
-                    // 走廊中央不掏蚀。
+                    // 走廊中央不掏蚀（alpha.97 结构选址避开走廊中央，同样不得改变密度）。
                     for(int u=-200;u<=200;u+=100) {
                         double v=d.corridorPath(u);
                         int cx=d.x()+(int)Math.round(u*d.cos()-v*d.sin());

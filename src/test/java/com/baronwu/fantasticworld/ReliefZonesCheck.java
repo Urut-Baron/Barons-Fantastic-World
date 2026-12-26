@@ -209,6 +209,8 @@ public final class ReliefZonesCheck {
                     layout.ocean(),layout.rift(),layout.aeolian(),layout.aeolianBiome(),layout.aeolianClimate(),
                     // alpha.96 原样带回 3D 侵蚀开关，保持对照布局一致。
                     layout.aeolianErosion3d(),
+                    // alpha.97 原样带回结构性地貌开关。
+                    layout.aeolianStructures(),
                     layout.transition(),layout.valley(),layout.land(),layout.scaled());
             var normal=Planet.create(first,Geography.DEFAULT,layout).zones().centers();
             var wider=Planet.create(first,Geography.DEFAULT,large).zones().centers();

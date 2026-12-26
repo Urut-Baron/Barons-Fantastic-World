@@ -23,6 +23,12 @@ public final class AeolianDesertCheck {
         check(!TerrainOptions.read(p,true).aeolianErosion3d(),"旧存档缺 aeolianErosion3d 必须关闭");
         check(TerrainOptions.read(p,false).aeolianErosion3d(),"全局缺键仍默认开 3D 侵蚀");
         p.setProperty("aeolianErosion3d","true");
+        // alpha.97 结构性地貌门控：新世界默认开，旧存档缺键关，全局缺键开。
+        check(fresh.aeolianStructures(),"新世界应默认启用结构性地貌");
+        p.remove("aeolianStructures");
+        check(!TerrainOptions.read(p,true).aeolianStructures(),"旧存档缺 aeolianStructures 必须关闭");
+        check(TerrainOptions.read(p,false).aeolianStructures(),"全局缺键仍默认开结构性地貌");
+        p.setProperty("aeolianStructures","true");
         p.remove("aeolianWeight");
         var old=TerrainOptions.read(p,true);
         check(old.aeolian().weight()==0,"旧存档缺键必须保持关闭");
@@ -45,6 +51,7 @@ public final class AeolianDesertCheck {
         check(TerrainOptions.LEGACY.aeolian().weight()==0,"LEGACY 必须关闭沙漠");
         check(!TerrainOptions.LEGACY.aeolianClimate(),"LEGACY 必须沿用单斑块");
         check(!TerrainOptions.LEGACY.aeolianErosion3d(),"LEGACY 必须关闭 3D 侵蚀");
+        check(!TerrainOptions.LEGACY.aeolianStructures(),"LEGACY 必须关闭结构性地貌");
         p.setProperty("aeolianBiome","aeolian");
         return TerrainOptions.read(p,true);
     }

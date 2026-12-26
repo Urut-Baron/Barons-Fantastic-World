@@ -82,10 +82,19 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             } else if(crest>desert.relief()*.55 && slope<1.2) {
                 var cap=roll>.55 ? Blocks.RED_SAND : Blocks.SAND;
                 changed|=paintDown(world,p,x,y,z,1+(roll>0?1:0),cap.defaultBlockState());
+                // alpha.97 平顶稀疏金合欢（参考图1 台地顶伞状树）：只在缓平顶、极低密度。
+                if(slope<.35 && roll>.995)changed|=acacia(world,ctx,p,x,y,z,desert.seed());
             // 3) 丘间沟底铺薄沙，红沙零星混入（参考图红沙约占低地三成）。
             } else if(crest<desert.relief()*.12) {
                 var floor=Planet.noise(x/41.,z/37.,desert.seed()^0xAE31L)>.55 ? Blocks.RED_SAND : Blocks.SAND;
                 changed|=paintDown(world,p,x,y,z,1+(roll>0?1:0),floor.defaultBlockState());
+            }
+            // alpha.97 坡脚倒石堆（参考图1/3）：陡坡脚低列积 1–3 格沙楔，偶见半掩埋岩块。
+            if(slope>1.0 && crest<desert.relief()*.25 && corridor>.3) {
+                double roll2=Planet.point(x,z,desert.seed()^0xAE34L);
+                int depth=1+(int)Math.floor(2*(roll2*.5+.5));
+                changed|=paintDown(world,p,x,y,z,depth,(roll2>.3 ? Blocks.SAND : Blocks.RED_SAND).defaultBlockState());
+                if(roll2>.93)changed|=world.setBlock(p.set(x,y+1,z),Blocks.BROWN_TERRACOTTA.defaultBlockState(),2);
             }
             // 4) 装饰雪斑：alpha.94 收紧到平坦走廊低地沙面，不再铺在坡面规则台阶上（消除「方块拼立方体」观感）。
             var top=world.getBlockState(p.set(x,y,z));
@@ -102,8 +111,51 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             }
         }
         changed|=weather(world,planet.zones(),x0,z0,p,heights);
+        changed|=ledges(world,planet.zones(),x0,z0,p);
         changed|=oases(ctx,world,planet.zones(),deserts,x0,z0,p);
         return changed;
+    }
+
+    /**
+     * alpha.97 水平台阶积沙：自地表向下逐格扫描，找「上方空气 + 下方天然岩」的台阶面
+     * （软岩凹槽底、蘑菇帽顶、拱桥面、圆丘顶），约 55% 覆 1–2 格沙——参考图「沙堆满所有水平台阶」。
+     * 只在结构性地貌开启时运行；旧存档保持 alpha.96 行为。雪/水/植被覆盖的面跳过。
+     */
+    private static boolean ledges(WorldGenLevel world,ReliefZones zones,int x0,int z0,BlockPos.MutableBlockPos p) {
+        var terrain=AtlasSettings.active.terrain();
+        if(!terrain.aeolianErosion3d() || !terrain.aeolianStructures())return false;
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            var desert=zones.dominant(x,z);
+            if(desert==null || desert.weight(x,z)<.25)continue;
+            int top=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+            int lo=Math.max(66,top-52);
+            long seed=desert.seed();
+            for(int y=top;y>=lo;y--) {
+                if(!world.getBlockState(p.set(x,y+1,z)).isAir())continue;
+                var st=world.getBlockState(p.set(x,y,z));
+                if(!st.is(BlockTags.TERRACOTTA) && !AlpineSurface.natural(st))continue;
+                double roll=hash01(x,y,z,seed^0xAE54L);
+                if(roll>=.55)continue;
+                var sand=roll>.4 ? Blocks.RED_SAND : Blocks.SAND;
+                changed|=paintDown(world,p,x,y,z,roll<.18?2:1,sand.defaultBlockState());
+            }
+        }
+        return changed;
+    }
+
+    /** alpha.97 台顶金合欢：根换泥土，树形交给原版配置；失败恢复原方块（与绿洲树同逻辑）。 */
+    private static boolean acacia(WorldGenLevel world,FeaturePlaceContext<?> ctx,BlockPos.MutableBlockPos p,int x,int y,int z,long seed) {
+        if(!world.getBlockState(p.set(x,y+1,z)).isAir())return false;
+        var root=world.getBlockState(p.set(x,y,z));
+        var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+        world.setBlock(p.set(x,y,z),Blocks.DIRT.defaultBlockState(),2);
+        var random=RandomSource.create(seed^p.asLong()^0xAE35L);
+        if(!trees.getOrThrow(TreeFeatures.ACACIA).place(world,ctx.chunkGenerator(),random,p.set(x,y+1,z))) {
+            world.setBlock(p.set(x,y,z),root,2);
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -116,7 +168,9 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
     private static boolean weather(WorldGenLevel world,ReliefZones zones,int x0,int z0,BlockPos.MutableBlockPos p,int[] heights) {
         boolean changed=false;
         boolean erosion3d=AtlasSettings.active.terrain().aeolianErosion3d();
-        int scan=erosion3d?10:20;
+        // alpha.97 结构性地貌开启时，层理凹槽与悬空交给 3D 密度层，本层只留极浅表坑洼。
+        boolean structures=erosion3d && AtlasSettings.active.terrain().aeolianStructures();
+        int scan=structures?8:(erosion3d?10:20);
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             var desert=zones.dominant(x,z);
             if(desert==null || desert.weight(x,z)<.25)continue;
@@ -141,7 +195,8 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                         || world.getBlockState(p.set(x,yy,z+1)).isAir()
                         || world.getBlockState(p.set(x,yy,z-1)).isAir();
                 if(!exposed)continue;
-                double prob=erosion3d ? (.08+.14*erosion)+.18*soft*soft : (.12+.20*erosion)+.28*soft*soft;
+                double prob=structures ? (.05+.08*erosion)+.10*soft*soft
+                        : erosion3d ? (.08+.14*erosion)+.18*soft*soft : (.12+.20*erosion)+.28*soft*soft;
                 if(hash01(x,yy,z,seed^0xAE51L)>=prob)continue;
                 // 抠出坑洼；下方实心时约三成积沙，其余留空气形成破碎悬空感。
                 if(hash01(x,yy,z,seed^0xAE52L)<.30 && !world.getBlockState(p.set(x,yy-1,z)).isAir())

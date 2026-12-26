@@ -2,7 +2,7 @@ plugins {
     id 'java'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '1.21.1-0.2.0-alpha.96'
+version = '1.21.1-0.2.0-alpha.97'
 group = 'com.baronwu.fantasticworld'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
@@ -29,7 +29,7 @@ dependencies {
 // 独立场景检查带有 main 入口，交给 JavaExec 运行。将来添加的 JUnit 测试仍由 test 运行。
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 tasks.named('test') { failOnNoDiscoveredTests = false }
-['EarthLayoutCheck', 'GlobeViewCheck', 'ReliefZonesCheck', 'PlateauEdgeCheck', 'SlopeCoverCheck', 'HangingValleyCheck', 'CliffDetailCheck', 'RavineCheck', 'StoneArchCheck', 'MountainApronCheck', 'MountainValleyCheck', 'AlpineDivideCheck', 'CascadeValleyCheck', 'ValleyFanCheck', 'AlpineMassifCheck', 'AlpineBeltCheck', 'AlpineFacesCheck', 'AlpineSaddlesCheck', 'AlpineValleyCheck', 'AlpineWatershedCheck', 'AeolianDesertCheck', 'AeolianCarveCheck', 'BiomeOverrideCheck', 'SnowRangeCheck', 'TerrainScaleCheck'].each { checkName ->
+['EarthLayoutCheck', 'GlobeViewCheck', 'ReliefZonesCheck', 'PlateauEdgeCheck', 'SlopeCoverCheck', 'HangingValleyCheck', 'CliffDetailCheck', 'RavineCheck', 'StoneArchCheck', 'MountainApronCheck', 'MountainValleyCheck', 'AlpineDivideCheck', 'CascadeValleyCheck', 'ValleyFanCheck', 'AlpineMassifCheck', 'AlpineBeltCheck', 'AlpineFacesCheck', 'AlpineSaddlesCheck', 'AlpineValleyCheck', 'AlpineWatershedCheck', 'AeolianDesertCheck', 'AeolianCarveCheck', 'AeolianStructureCheck', 'BiomeOverrideCheck', 'SnowRangeCheck', 'TerrainScaleCheck'].each { checkName ->
     def probe = tasks.register("run${checkName}", JavaExec) {
         dependsOn testClasses
         // 场景检查引用 Minecraft 运行时类；test 配置只有 TerraBlender，补上主运行时类路径。

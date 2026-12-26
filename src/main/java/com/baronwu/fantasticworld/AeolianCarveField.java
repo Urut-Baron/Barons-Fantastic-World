@@ -28,6 +28,12 @@ final class AeolianCarveField {
     // 三档邻域采样半径：近崖掏蚀强、远侧弱；40 格能识别两条沟壑间的宽残丘，雕出贯通廊道。
     private static final int[] RADII = {10, 22, 40};
     private static final double[] RADIUS_WEIGHT = {1.0, .85, .65};
+    // alpha.97 层理凹槽的距离采样：首个「邻侧地面 ≥ y+1」的半径即距崖面距离，
+    // 凹槽只发育在崖面 2–4 格内（参考图5 软岩凹槽深度 2–3），宽台地内部不受影响。
+    // 近崖加密到 1/2/3 格，避免距离量化把浅凹槽整档跳过。
+    private static final int[] RADII2 = {1, 2, 3, 5, 8, 13, 21, 34};
+    // 凹槽深度窗：1.5 格内全强度，4.2 格外归零（空气凹槽约 3 格深）；逐列 ±0.4 抖动避免机械切割感。
+    private static final double RECESS_IN = 1.5, RECESS_OUT = 4.2;
     // 8 方向，反向索引差 4，用于「两侧皆空气」的贯通判定（与 ReliefZones 的方向表一致）。
     private static final int[] DX = {1,-1,0,0,1,1,-1,-1}, DZ = {0,0,1,-1,1,-1,1,-1};
     // 单侧崖面掏蚀强度 0.62：凹槽/蘑菇头弱于贯通拱门，避免整面崖壁被均匀掏空。
@@ -90,6 +96,23 @@ final class AeolianCarveField {
             double gate = PeakHeight.fade(desert.weight(x, z), WEIGHT_START, WEIGHT_END);
             if (gate <= 0 || desert.corridor(x, z) < CORRIDOR_KEEP) return Col.NONE;
             double h0 = height(x, z);
+            // 区域侵蚀强度与装饰风化同源（seed^0xAE50），同一崖面两处掏蚀强度一致。
+            double erosion = Planet.noise(x / 19., z / 19., desert.seed() ^ 0xAE50L) * .5 + .5;
+            double amp = .75 + .45 * erosion;
+            // alpha.97 结构性地貌层：连续层理凹槽 + 显式拱门/蘑菇石。旧存档缺键沿用 alpha.96 噪声侵蚀。
+            if (settings.terrain().aeolianStructures()) {
+                double[] hn2 = new double[DX.length * RADII2.length];
+                double floor = h0;
+                for (int k = 0; k < DX.length; k++) for (int r = 0; r < RADII2.length; r++) {
+                    double h = height(x + DX[k] * RADII2[r], z + DZ[k] * RADII2[r]);
+                    hn2[k * RADII2.length + r] = h;
+                    floor = Math.min(floor, h);
+                }
+                var sites = AeolianStructures.near(x, z, desert, zones);
+                double jit = .4 * Planet.point(x, z, desert.seed() ^ 0xAE55L);
+                return new Col(desert.seed(), x, z, gate, h0, Math.max(MIN_Y, floor - FLOOR_UNDERCUT),
+                        amp, 0, null, true, sites, hn2, jit);
+            }
             double[] hn = new double[DX.length * RADII.length];
             double floor = h0;
             for (int k = 0; k < DX.length; k++) for (int r = 0; r < RADII.length; r++) {
@@ -97,8 +120,6 @@ final class AeolianCarveField {
                 hn[k * RADII.length + r] = h;
                 floor = Math.min(floor, h);
             }
-            // 区域侵蚀强度与装饰风化同源（seed^0xAE50），同一崖面两处掏蚀强度一致。
-            double erosion = Planet.noise(x / 19., z / 19., desert.seed() ^ 0xAE50L) * .5 + .5;
             // 窄脊判定：对向两侧 22 格内地面都显著低于本列（沟壑夹持的残丘脊）。
             // 只有窄脊才允许连续掏通；宽台地边缘只留斑块凹槽，避免整面崖壁被掏空。
             double fin = 0;
@@ -108,17 +129,20 @@ final class AeolianCarveField {
                 fin = Math.max(fin, PeakHeight.fade(Math.min(dropA, dropB), 8, 20));
             }
             return new Col(desert.seed(), x, z, gate, h0, Math.max(MIN_Y, floor - FLOOR_UNDERCUT),
-                    .75 + .45 * erosion, fin, hn);
+                    amp, fin, hn, false, AeolianStructures.EMPTY_SITES, null, 0);
         }
     }
 
-    /** 单列几何：种子、门控、表面估计、掏蚀下限、区域强度、窄脊标志与 24 个邻域表面高度。 */
-    private record Col(long seed, int x, int z, double gate, double h0, double floor, double amp, double fin, double[] hn) {
-        static final Col NONE = new Col(0, 0, 0, 0, 0, 0, 0, 0, null);
+    /** 单列几何：种子、门控、表面估计、掏蚀下限、区域强度、窄脊标志与邻域表面高度。
+     *  alpha.97 v2 列另存结构场地、48 个距离采样与凹槽深度抖动。 */
+    private record Col(long seed, int x, int z, double gate, double h0, double floor, double amp, double fin, double[] hn,
+                       boolean v2, AeolianStructures.Site[] sites, double[] hn2, double jit) {
+        static final Col NONE = new Col(0, 0, 0, 0, 0, 0, 0, 0, null, false, AeolianStructures.EMPTY_SITES, null, 0);
 
         double carve(int y, double[] open) {
             double depth = h0 - y;
             if (depth < TOP_KEEP || depth > DEEP_END || y < floor) return 0;
+            if (v2) return carveV2(y, depth);
             double soft = Planet.noise(y / 13., 0, seed ^ 0xAE53L) * .5 + .5;
             double band = PeakHeight.fade(soft, SOFT_START, SOFT_END);
             if (band <= 0) return 0;
@@ -152,18 +176,64 @@ final class AeolianCarveField {
             double window = PeakHeight.fade(depth, TOP_KEEP, TOP_FADE) * (1 - PeakHeight.fade(depth, DEEP_START, DEEP_END));
             return MAX_CARVE * band * exposure * window * amp * gate;
         }
+
+        /**
+         * alpha.97 连续层理凹槽（参考图5「千层饼」崖面）：软岩带沿所有暴露崖面连续掏蚀 2–3.5 格深，
+         * 硬岩带保留成突出檐口。距崖面距离用「首个邻侧地面高于 y 的采样半径」估算，
+         * 宽台地内部（34 格内无崖面）不掏蚀。结构性拱门/蘑菇石由 AeolianStructures 显式几何负责。
+         */
+        private double carveV2(int y, double depth) {
+            // alpha.97 结构保护：拱门岩帽、蘑菇帽与颈是结构要素，不参与层理凹槽，
+            // 否则凹槽会掏穿岩帽/掏断细颈，留下无支撑的悬浮帽。
+            for (var s : sites) {
+                double dx = x - s.cx(), dz = z - s.cz();
+                if (s.kind() == 1) {
+                    if (Math.abs(dx * s.ax() + dz * s.az()) <= s.span() / 2 + 2
+                            && Math.abs(dx * s.nx() + dz * s.nz()) <= s.through()
+                            && y >= s.spring() + s.wall() + s.rise() - 1) return 0;
+                } else {
+                    double dist = Math.hypot(dx, dz);
+                    if (dist <= s.rc() + 1 && y >= s.ground() + s.hn() - 1) return 0;
+                    if (dist <= s.rn() + 1 && y <= s.ground() + s.hn()) return 0;
+                }
+            }
+            // 地层边界随列轻微起伏（±0.12 波长），色带仍近水平但不像尺子画出来。
+            double soft = Planet.noise(y / 13. + .12 * Planet.noise(x / 31., z / 31., seed ^ 0xAE57L),
+                    0, seed ^ 0xAE53L) * .5 + .5;
+            double band = PeakHeight.fade(soft, SOFT_START, SOFT_END);
+            if (band <= 0) return 0;
+            double prox = 0;
+            for (int k = 0; k < DX.length; k++) {
+                // 距崖面距离 = 该方向首个「邻侧地面低于 y（此高度是空气）」的采样半径；
+                // 34 格内都是岩体 →  interior，不掏蚀。方向取反会把岩体内部误判为近崖。
+                double dist = 35;
+                for (int r = 0; r < RADII2.length; r++) {
+                    if (hn2[k * RADII2.length + r] < y) { dist = RADII2[r]; break; }
+                }
+                prox = Math.max(prox, 1 - PeakHeight.fade(dist, RECESS_IN + jit, RECESS_OUT + jit));
+            }
+            if (prox <= 0) return 0;
+            double window = PeakHeight.fade(depth, TOP_KEEP, TOP_FADE) * (1 - PeakHeight.fade(depth, DEEP_START, DEEP_END));
+            return MAX_CARVE * band * prox * window * amp * gate;
+        }
     }
 
-    /** 从输入密度中减去掏蚀量；空气、足迹外、开关关闭或超出高度窗时原样返回。 */
+    /** 从输入密度中减去掏蚀量、叠加结构密度；空气、足迹外、开关关闭或超出高度窗时原样返回。
+     *  alpha.97 蘑菇石帽体要在空气中实体化，故 base≤0 时仍走结构层（掏蚀只作用于 base>0）。 */
     static double sculpt(int x, int y, int z, double base) {
-        if (base <= 0 || y < MIN_Y || y > MAX_Y) return base;
+        if (y < MIN_Y || y > MAX_Y) return base;
         AtlasSettings s = AtlasSettings.active;
         if (!s.terrain().aeolianErosion3d() || s.planet() == null || s.planet().zones() == null) return base;
         Columns cache = COLUMNS.get();
         if (cache.settings != s) cache.reset(s);
         Col c = cache.col(x, z);
         if (c == null) return base;
-        double cut = c.carve(y, cache.open);
-        return cut <= 0 ? base : base - cut;
+        double out = base;
+        if (base > 0) {
+            double cut = c.carve(y, cache.open);
+            if (cut > 0) out = base - cut;
+        }
+        if (c.v2 && c.sites.length > 0) out = AeolianStructures.apply(x, y, z, out, c.sites);
+        return out;
     }
 }
