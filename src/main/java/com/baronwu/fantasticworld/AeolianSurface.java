@@ -163,6 +163,14 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             var old=world.getBlockState(p.set(x,y,z));
             if(!substrate(old))continue;
             boolean sky=world.isEmptyBlock(p.setY(y+1));
+            // alpha.102 原版洞穴可能在密度成形后切断檐尖。只删风蚀段内六面皆空的单块，
+            // 斜向相触不算支撑，有侧向连接的横檐、拱顶和洞壁都保留。只写本列。
+            if(sky && world.isEmptyBlock(p.set(x,y-1,z))
+                    && world.isEmptyBlock(p.set(x-1,y,z)) && world.isEmptyBlock(p.set(x+1,y,z))
+                    && world.isEmptyBlock(p.set(x,y,z-1)) && world.isEmptyBlock(p.set(x,y,z+1))) {
+                changed|=world.setBlock(p.set(x,y,z),Blocks.AIR.defaultBlockState(),2);
+                continue;
+            }
             boolean shelf=sky && (y==top ? step<=1 : Math.abs(y-floor)<=2);
             if(shelf && world.getBlockState(p.set(x,y-1,z)).isSolid()) {
                 boolean low=y<=floor+3;
