@@ -167,7 +167,7 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             if(shelf && world.getBlockState(p.set(x,y-1,z)).isSolid()) {
                 boolean low=y<=floor+3;
                 boolean grass=low && !road && patch<-.21;
-                var cap=grass ? Blocks.GRASS_BLOCK : !road && patch>.24 ? Blocks.RED_SAND : Blocks.SAND;
+                var cap=grass ? Blocks.GRASS_BLOCK : !road && patch>(low?.44:.24) ? Blocks.RED_SAND : Blocks.SAND;
                 if(!old.is(cap))changed|=world.setBlock(p.set(x,y,z),cap.defaultBlockState(),2);
                 if(road || y!=top)continue;
                 double roll=Planet.point(x,z,seed^0xAE30L);
