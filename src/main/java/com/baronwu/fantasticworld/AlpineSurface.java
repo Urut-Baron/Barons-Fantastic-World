@@ -160,6 +160,8 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             changed|=AlpineGardens.place(context,planet,site,x0,z0,heights,SIDE);
             changed|=site.relief().massif().pinnacle(site).place(world,site,x0,z0);
         }
+        if(planet!=null && zones!=null && planet.options().valley().crests() && flora!=null)
+            changed|=HighlandFlora.understory(world,planet,site,x0,z0,heights,SIDE);
         return changed;
     }
 

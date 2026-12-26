@@ -144,6 +144,8 @@ final class ConiferBelt {
             double patch=stand(planet.seed(),x,z)*(1-gap);
             double grain=Planet.noise(x/9.,z/11.,planet.seed()^0x72f3L);
             if(!soil) {
+                // 刚露出的岩裙不能在补植阶段再被铺满草皮。
+                if(site!=null && site.crests() && AlpineClimate.above(planet,site,x,y,z)>-153)continue;
                 if(vitality<.14 || slope>.82 || grain<-.77 || !rock(world.getBlockState(pos.setY(y-1))))continue;
                 changed|=world.setBlock(pos,Blocks.DIRT.defaultBlockState(),2);
                 var turf=patch>.60 && grain>.01?Blocks.PODZOL:Blocks.GRASS_BLOCK;
@@ -175,7 +177,9 @@ final class ConiferBelt {
                     if(species<deciduous)
                         tree=configured.getOrThrow(species<deciduous*.61?TreeFeatures.BIRCH:TreeFeatures.OAK);
                 }
-                if(site!=null && site.cascading())
+                // alpha.101 原版落点和气温筛选不变，山谷以外的台面林也接受第三方树种。
+                if(site!=null && site.cascading() || high && planet.options().valley().crests()
+                        && world.getBiome(pos).is(PlateauBiome.KEY))
                     tree=AlpineFeatures.tree(configured,treeRandom,t<-.33,tree);
                 if(!above.isAir())world.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
                 if(tree.place(world,ctx.chunkGenerator(),treeRandom,pos.immutable())) {
