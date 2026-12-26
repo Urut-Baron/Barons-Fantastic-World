@@ -182,10 +182,10 @@ final class AlpineFaces {
             var beds=MountainBeds.folded(s,a,b);
             // 同一层软岩既决定裸岩材质也实际内退。短支沟与碎石裙相接，峰尖不受影响。
             double channel=AlpineSpur.flute(s,a,b);
-            double soft=beds.erosion(y)*(.62+.46*fade(channel,-.7,.5));
+            double soft=(s.crests()?beds.recess(y,false):beds.erosion(y))*(.62+.46*fade(channel,-.7,.5));
             // alpha.96 软岩层在陡壁上跨一两列就能穿越一次。限制逐层回切，保留长沟，
             // 缩小短波碎岩的幅度，防止一块宽的岩片和高频灰白条纹。
-            rough=s.rim()?.39*rough+5*channel-.29*soft:.74*rough+4*channel-soft;
+            rough=s.rim()?.39*rough+5*channel-(s.crests()?soft:.29*soft):.74*rough+4*channel-soft;
         }
         return r.rise()*weight*rough;
     }

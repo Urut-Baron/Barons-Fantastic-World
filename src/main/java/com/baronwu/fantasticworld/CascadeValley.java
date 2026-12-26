@@ -207,11 +207,20 @@ final class CascadeValley {
             double crag=fade(a,2190,2495)*(1-fade(a,2560,2840));
             buttress=crag*(ridge*34+face*56)*(.81+.41*grain+.18*s.noise(a/34,b/19,8215));
         }
-        if(!s.watersheds() || a<=-180)return floor+h*(.115+.885*shelf)*(.51+.49*open)+texture+buttress;
+        // alpha.101 支峰越过旧草甸起点，必须从冰槽过渡区开始参与混合，不能在旧边界切出竖墙。
+        if(!s.watersheds() || a<=-180 && !s.crests())return floor+h*(.115+.885*shelf)*(.51+.49*open)+texture+buttress;
         double relief=h*(.115+.885*shelf)*(.51+.49*open)+texture;
-        double surface=RiverPlain.height(s,r,a,b,d,path,grain,floor,relief,buttress);
+        double surface=a<=-180?floor+relief+buttress:
+                RiverPlain.height(s,r,a,b,d,path,grain,floor,relief,buttress);
         if(s.crests() && a<1320 && d>73)
             surface=s.relief().massif().shoulders.headwall(s,r,a,b,d,path,floor,surface);
+        if(s.crests() && a>0 && a<2850 && d>140 && path>32 && surface>floor+27) {
+            // alpha.101 按与地表相同的层面塑造软岩退台。离开谷壁前收束，不改变河唇和步道。
+            double face=fade(d,140,242)*fade(path,32,96)*fade(surface-floor,27,84)
+                    *fade(a,0,220)*(1-fade(a,2310,2850));
+            var beds=MountainBeds.folded(s,a,b);
+            surface-=face*beds.recess(surface,surface<r.head()+92);
+        }
         return surface;
     }
 

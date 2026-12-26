@@ -52,7 +52,7 @@ final class ValleyShoulders {
         // 大面朝谷地斜落，岩肋与主峰一样只在坡面中段鼓起。沿脊方向比横向伸得更远。
         double relief(double x,double z,double warp) {
             double u=x-a,v=z-b+lean*u;
-            if(Math.abs(v)>585 || Math.abs(u)>756)return 0;
+            if(Math.abs(v)>585 || Math.abs(u)>830)return 0;
             double v1=v+warp*fade(Math.abs(v)+Math.abs(u),0,165);
             double t=Math.abs(u)*(u>0?.82:1.08);
             double fall=Math.max(.86*t+.44*Math.abs(v1),1.19*Math.abs(v1)+.29*t);

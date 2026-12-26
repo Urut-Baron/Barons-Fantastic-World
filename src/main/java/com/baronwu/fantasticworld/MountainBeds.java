@@ -41,8 +41,20 @@ record MountainBeds(long seed,double offset,double thickness,double seam) {
 
     // alpha.101 山脉与谷壁按同一地层面的世界高度取材。浅色厚层夹深色薄层，
     // 只让纹理在层面附近尖灭；不能再让逐块的 exposed 将整条岩带覆盖掉。
+    private double phase(double y,boolean valley) {
+        return (y-800+.57*offset+2*seam)/(valley?74:52);
+    }
+
+    // 软层向内退成可见的窄岩台。跨越层界时连续归零，不能把整层切成悬空的薄板。
+    double recess(double y,boolean valley) {
+        double t=phase(y,valley);
+        double band=t-Math.floor(t);
+        return (valley?5.4:3.5)*(1-PeakHeight.fade(Math.abs(band-.16),.027,.26))
+                *PeakHeight.fade(band,0,.16);
+    }
+
     RockBody strata(int y,boolean valley) {
-        double phase=(y-800+.57*offset+2*seam)/(valley?74:52);
+        double phase=phase(y,valley);
         int i=(int)Math.floor(phase);
         double h=phase-i;
         double patch=seam+.22*Math.sin(phase*3.1);
