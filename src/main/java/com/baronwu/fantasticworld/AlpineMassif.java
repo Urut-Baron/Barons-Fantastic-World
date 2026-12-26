@@ -112,6 +112,12 @@ final class AlpineMassif {
         // 鞍背位于各个峰头之后，仍是一条连续可横穿的缓脊。两翼随高原弧线回转。
         double crest=417+r.scale()*(49*Math.cos(b/253+r.phase())+42*s.noise(b/466,0,8121));
         double base=crest*(1-fade(Math.abs(delta),0,span));
+        if(s.rim()) {
+            // alpha.96 鞍道中线高程不动。向背坡和谷侧拓宽肩部，长缓鞍与短凹口交替。
+            double t=Math.abs(delta)/span;
+            double belly=fade(t,0,.31)*(1-fade(t,.34,1));
+            base+=belly*(94+36*s.noise(b/516,0,9605));
+        }
         double detail=fade(Math.abs(delta),15/r.scale(),161);
         double taper=1-fade(side,1880,2860);
         if(detail==0)return r.rise()*base*taper;

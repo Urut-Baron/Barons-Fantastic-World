@@ -1,0 +1,53 @@
+package com.baronwu.fantasticworld;
+
+import static com.baronwu.fantasticworld.HangingValleys.Site;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+
+/**
+ * alpha.96 把三谷两翼接回大陆台缘。只在 AlpineDivide 选址时搜索两次落点，
+ * 之后区域权重和区块高度共用局部曲线，无需在生成时查询相邻区块。
+ */
+record AlpineRim(double left,double right) {
+    // 翼端位于扇形和区域山带同时生效的过渡区；此时谷心、侧谷和步道已在内侧。
+    static final double END=2460;
+
+    static AlpineRim plan(Site s,ValleyFan fan,PlateauEdge edge) {
+        return new AlpineRim(link(s,fan,edge,-END),link(s,fan,edge,END));
+    }
+
+    private static double link(Site s,ValleyFan fan,PlateauEdge edge,double b) {
+        double best=Double.POSITIVE_INFINITY,at=0;
+        // 选址时 Site 尚未绑定扇面，必须用新算出的投影。台缘多次折返时优先接近处。
+        double k=fan.scale();
+        for(int a=-2120;a<=640;a+=40) {
+            int x=s.x()+fan.project(a*k,b*k,s.dx(),-s.dz());
+            int z=s.z()+fan.project(a*k,b*k,s.dz(),s.dx());
+            double cost=Math.abs(edge.crestOffset(x,z))+.12*Math.abs(a+1120);
+            if(cost<best){best=cost;at=a;}
+        }
+        return at;
+    }
+
+    double axis(Site s,AlpineDivide r,double b) {
+        double side=Math.abs(b);
+        double spine=r.spine(s,b);
+        return spine+((b<0?left:right)-spine)*fade(side,1490,END);
+    }
+
+    double shoulder(Site s,AlpineDivide r,double a,double b) {
+        double side=Math.abs(b);
+        if(side<=1390 || a<=-2950 || a>=1500)return 0;
+        // 内侧让出河槽及其外岸，翼端以宽缓鞍部承接两种坡向，不把高度相加。
+        double span=(805+143*s.noise(a/495,b/370,9603))*r.width();
+        double shape=1-fade(Math.abs(a-axis(s,r,b)),0,span);
+        return shape*fade(side,1390,1830)*fade(a,-2950,-2350)*(1-fade(a,760,1500));
+    }
+
+    double join(Site s,AlpineDivide r,double a,double b,double height) {
+        double cover=shoulder(s,r,a,b);
+        if(cover<=0)return height;
+        double ridge=419+64*s.noise(a/400,b/286,9604)+45*(AlpineMassif.rib(s,a,b)-.5);
+        double target=r.head()+ridge*r.rise();
+        return height+cover*Math.max(0,target-height);
+    }
+}

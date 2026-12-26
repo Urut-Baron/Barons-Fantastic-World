@@ -7,7 +7,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * alpha.81 一条弧形分水岭和向外展开的三条谷地。选址时按陆地余量等比缩放平面。
  * 地图、地表、融水和小径用同一局部坐标。对外坐标以格为单位，内部用完整山组的距离。
  */
-record AlpineDivide(double scale,double table,double head,double rise,double width,double phase,ValleyFan fan) {
+record AlpineDivide(double scale,double table,double head,double rise,double width,double phase,ValleyFan fan,AlpineRim rim) {
     // 谷头与台面同高。坡长约为默认落差的六倍，坡尾另留一段低丘接原版地形。
     static final int PLAIN=3280, FALL=1360, LAKE=-2560;
 
@@ -17,8 +17,10 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         double table=zones.tableSurface(s.x(k*LAKE,0),s.z(k*LAKE,0));
         double head=zones.tableSurface(s.x(0,0),s.z(0,0));
         // 较窄大陆稍降低相对峰高，避免只缩短水平距离而把山坡立起来。
+        var fan=ValleyFan.plan(s,k);
         return new AlpineDivide(k,table,head,Math.min(1,m.weight())*m.height()*(.62+.38*k),
-                Math.pow(m.size(),.17),Math.PI*Planet.point(1,2,s.seed()^8100),ValleyFan.plan(s,k));
+                Math.pow(m.size(),.17),Math.PI*Planet.point(1,2,s.seed()^8100),fan,
+                s.rim()?AlpineRim.plan(s,fan,zones.edge()):null);
     }
 
     // 维护提示：内部快速返回满权重的区域必须完全落在各边缘渐变区以内，否则山脚会出现直切面。
@@ -61,6 +63,11 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         double a=u/scale,b=v/scale,w=envelope(s,a,b);
         double table=1-MountainValley.descent(a/PLAIN);
         double crest=(1-fade(Math.abs(a-spine(s,b)),0,1050*width))*(1-fade(Math.abs(b),1880,2940));
+        if(rim!=null) {
+            // 两翼逐步交还台缘，局部山组不能把已有的主脊压成两段独立小峰。
+            crest=Math.max(crest,.81*rim.shoulder(s,this,a,b));
+            crest=Math.max(crest,old.range()*fade(Math.abs(b),1550,2250));
+        }
         return new ReliefZones.Zone(old.plateau()+w*(table-old.plateau()),
                 old.range()+w*(crest-old.range()),old.fjord());
     }

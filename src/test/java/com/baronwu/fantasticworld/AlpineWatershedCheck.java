@@ -97,7 +97,8 @@ public final class AlpineWatershedCheck {
         int groups=0;
         for(int pole:new int[]{16000,32000})for(int seed=0;seed<4;seed++) {
             var geo=new Geography(true,pole,1,1,1,1,1,1);
-            var p=Planet.create(seed,geo,TerrainOptions.DEFAULT);
+            // 固定 alpha.88 → alpha.89 的历史面积边界。当前地形在 AlpineRimCheck 中独立对照。
+            var p=Planet.create(seed,geo,AlpineRimCheck.previous());
             var prior=Planet.create(seed,geo,old).valleys();
             check(prior.size()==p.valleys().size(),"group count");
             for(int i=0;i<prior.size();i++) {

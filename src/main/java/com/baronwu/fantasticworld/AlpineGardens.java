@@ -17,6 +17,14 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 final class AlpineGardens {
     private AlpineGardens() {}
 
+    // alpha.96 林窗保留疏松边缘，在背风成片区增加约四分之一的候选点。
+    // 顶部仍在雪线上 211 格退林，陡壁不因提高密度而长树。
+    static double spruceChance(boolean rim,double stand,double excess,double slope) {
+        double grove=fade(stand,-.36,.63);
+        double chance=(.002+.024*grove)*(1-fade(excess,64,211))*(1-fade(slope,.36,.63));
+        return rim?chance*(1.16+.17*grove):chance;
+    }
+
     static boolean place(FeaturePlaceContext<?> ctx,Planet planet,Site s,int x0,int z0,int[] heights,int side) {
         var r=s.divide();
         double k=r.scale(),a0=s.along(x0+8,z0+8)/k;
@@ -31,6 +39,7 @@ final class AlpineGardens {
             double slope=SlopeCover.slope(heights,idx,side);
             if(slope>1.02)continue;
             int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+            if(s.rim() && world.getBlockState(p.set(x,y,z)).is(Blocks.SNOW))y--;
             if(y<122 || y>r.head()+r.rise()*344)continue;
             double u=s.along(x,z),v=s.across(x,z),a=u/k,b=v/k;
             if(a< -2060 || a>2890 || Math.abs(b)>2010 || r.clearing(s,u,v))continue;
@@ -44,7 +53,7 @@ final class AlpineGardens {
             boolean snow=soil.is(Blocks.SNOW_BLOCK) || above.is(Blocks.SNOW) && soil.is(Blocks.GRASS_BLOCK);
             boolean bench=soil.is(Blocks.GRASS_BLOCK) && excess>=-134 && excess< -AlpineClimate.FRINGE;
             if((snow || bench) && excess>=-134 && excess<=211 && slope<=.62 && a<=680) {
-                double chance=(.002+.024*fade(stand,-.36,.63))*(1-fade(excess,64,211))*(1-fade(slope,.36,.63));
+                double chance=spruceChance(s.rim(),stand,excess,slope);
                 if(roll<chance && Math.abs(heights[idx]-y)<=2) {
                     changed|=spruce(ctx,planet,p.immutable(),soil,above,trees.getOrThrow(TreeFeatures.SPRUCE));
                     continue;
