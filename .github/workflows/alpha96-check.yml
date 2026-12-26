@@ -1,53 +1,20 @@
-name: Package BFW terrain comparison
+name: Verify alpha.96 in NeoForge
 on:
   push:
     branches: [gpt/verify-alpine-rim-96]
 permissions:
   contents: read
 jobs:
-  comparison:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 15
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - name: Package production classes and compare terrain with the legacy flag
-        env:
-          BASE: 6620ca92b01f010eb2eb42832fc6288619849889
-          RELEASE: a176b74db6f2b33333447c3e6b8e987c9c56db4c
-        run: |
-          git diff --exit-code "$RELEASE" HEAD -- . ':(exclude).github'
-          mkdir -p delivery
-          git diff --binary "$BASE" "$RELEASE" > delivery/BFW-alpha96.patch
-          git apply --check --reverse delivery/BFW-alpha96.patch
-          cp .github/validation/RimComparison.java src/test/java/com/baronwu/fantasticworld/
-          cat >>build.gradle <<'GRADLE'
-          tasks.register('compareAlpineTerrain', JavaExec) {
-              dependsOn testClasses
-              classpath = sourceSets.test.runtimeClasspath + sourceSets.main.runtimeClasspath
-              mainClass = "com.baronwu.fantasticworld.RimComparison"
-              systemProperty 'java.awt.headless','true'
-              maxHeapSize = '1500m'
-          }
-          GRADLE
-          bash gradlew --no-daemon --max-workers=3 -Dorg.gradle.jvmargs=-Xmx2g jar compareAlpineTerrain
-          pkg=build/libs/barons-fantastic-world-1.21.1-0.2.0-alpha.96.jar
-          unzip -tq "$pkg"
-          unzip -p "$pkg" META-INF/neoforge.mods.toml | grep '0.2.0-alpha.96'
-          jar tf "$pkg" > contents.txt
-          grep -E 'AlpineRim.class|RiverFlow(Mixin)?.class' contents.txt
-          if grep -E 'Probe(World)?\.class|RimComparison\.class|AlpineRimCheck\.class|probe.nbt' contents.txt; then exit 1; fi
-          cp "$pkg" BFW-alpha96-comparison.png delivery/
-          cd delivery
-          sha256sum *.jar *.png *.patch | tee SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BFW-alpha96
-          path: delivery/
-          if-no-files-found: error
+      - name: Sample snowline vegetation in three mountain groups
+        run: bash .github/validation/check.sh
