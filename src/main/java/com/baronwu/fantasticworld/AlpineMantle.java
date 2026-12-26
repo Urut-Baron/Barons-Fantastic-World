@@ -158,6 +158,15 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                     }
                 }
                 if(zones.naturalFoothills())soil=soil.weathered(y,slope,basin,grain,face);
+                // alpha.101 离开三谷山组后，沿原有台缘通道继续留土雪带，带外只在林窗留草皮。
+                if(flank && zones.options().valley().crests() && y>=576 && y<950
+                        && zones.zone(x,z).range()>.095 && HangingValleys.at(planet.valleys(),x,z)==null) {
+                    double route=zones.trail(x,z);
+                    if(route>.78 && !planted && slope<.80 && face<=1 && y>=637 && y<810)
+                        return thaw(pos,null,x,y,z,y-746,dust,wind);
+                    if(soil.snow().depth()==0 && route<.55 && slope+.26*grain>.40-.28*fade(y,617,761))
+                        return flank(pos,x,y,z,face,slope,dust,planted,ROCK,null);
+                }
                 if(soil.snow().depth()>0 && ValleyWeather.warm(planet,x,y,z))
                     soil=new AlpineSoil(slope<1?3:0,Math.max(.2,soil.temperature()),new SnowDrift(0,0,0,false));
                 if (flora!=null && soil.depth()>0 && soil.snow().depth()==0)
@@ -287,7 +296,8 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         if(!AlpineSurface.mountainMaterial(old) || old.is(Blocks.PACKED_ICE) || old.is(Blocks.BLUE_ICE))return false;
         var above=world.getBlockState(pos.setY(y+1));
         if(!above.isAir() && !dust)return false;
-        double patch=site.noise(x/14.,z/15.,10123)+.28*site.noise(x/4.,z/5.,10124);
+        double patch=site==null?Planet.noise(x/14.,z/15.,planet.seed()^10123)
+                :site.noise(x/14.,z/15.,10123)+.28*site.noise(x/4.,z/5.,10124);
         double frost=patch+.31*wind+excess/143.;
         boolean snowy=frost>-.47;
         var ground=patch<-.56?Blocks.ANDESITE.defaultBlockState():Blocks.GRASS_BLOCK.defaultBlockState()

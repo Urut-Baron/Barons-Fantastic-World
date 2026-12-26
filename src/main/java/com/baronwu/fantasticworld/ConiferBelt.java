@@ -146,6 +146,7 @@ final class ConiferBelt {
             if(!soil) {
                 // 刚露出的岩裙不能在补植阶段再被铺满草皮。
                 if(site!=null && site.crests() && AlpineClimate.above(planet,site,x,y,z)>-153)continue;
+                if(site==null && high && planet.options().valley().crests() && y>=576 && planet.zones().zone(x,z).range()>.095)continue;
                 if(vitality<.14 || slope>.82 || grain<-.77 || !rock(world.getBlockState(pos.setY(y-1))))continue;
                 changed|=world.setBlock(pos,Blocks.DIRT.defaultBlockState(),2);
                 var turf=patch>.60 && grain>.01?Blocks.PODZOL:Blocks.GRASS_BLOCK;
