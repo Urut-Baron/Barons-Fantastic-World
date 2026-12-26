@@ -24,8 +24,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     record Valley(double width,double height,boolean plateauFloor,boolean spurs,boolean ranges,boolean divides,boolean cascades,
-                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds,boolean rim,boolean front) {
-        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
+                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds,boolean rim,boolean front,boolean crests) {
+        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
     }
     record Land(double continent,double island,double chain) {
         static final Land NORMAL=new Land(1,1,1);
@@ -41,7 +41,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
         // alpha.91 风蚀沙漠是独立地貌：旧式构造（LEGACY 与旧检查）默认关闭，避免改动既有对照基准。
         this(plateau,grassland,mountain,ocean,rift,new Band(0,1),"aeolian",false,false,false,transition,
-                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
+                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
     }
 
     // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
@@ -80,6 +80,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         // alpha.100 front 只连迎山侧。缺键时 alpha.96 保存环山，风蚀分支 alpha.98 仍用原来的单侧山脊。
         // rim 继续管理八档河水和雪坡，不能为打开背面而一并关掉。
         boolean front=rim && Boolean.parseBoolean(p.getProperty("alpineFront",world?"false":"true"));
+        // alpha.101 新峰肩和出山纵坡共用一个版本开关，旧存档不接到另一种河床高度。
+        boolean crests=front && Boolean.parseBoolean(p.getProperty("alpineCrests",world?"false":"true"));
         // alpha.91 风蚀沙漠独立于山谷开关链。旧存档缺 aeolianWeight 时权重为 0，不追溯生成沙漠。
         Band aeolian=new Band(number(p,"aeolianWeight",world?0:1,0,4),
                 number(p,"aeolianSize",1,.25,4),vertical(p,"aeolian"));
@@ -94,7 +96,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
                 Band.read(p,"ocean"),Band.read(p,"rift"),aeolian,biomeChoice(p),aeolianClimate,aeolianErosion3d,aeolianStructures,
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
-                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds,rim,front),
+                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds,rim,front,crests),
                 new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
     }
 
@@ -130,6 +132,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         p.setProperty("alpineWatersheds",Boolean.toString(valley.watersheds()));
         p.setProperty("alpineRim",Boolean.toString(valley.rim()));
         p.setProperty("alpineFront",Boolean.toString(valley.front()));
+        p.setProperty("alpineCrests",Boolean.toString(valley.crests()));
         p.setProperty("alpineFaces",Boolean.toString(valley.faces()));
         p.setProperty("alpineSnowBelts",Boolean.toString(valley.snowBelts()));
         p.setProperty("alpineMassifs",Boolean.toString(valley.massifs()));

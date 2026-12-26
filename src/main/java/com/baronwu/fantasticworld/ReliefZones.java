@@ -562,6 +562,10 @@ final class ReliefZones {
         // 平原仅保留低缓起伏。冰盖与高原另算基底，避免高峰在低地透出。
         int plainBands=options.scaled()?(int)Math.round(95/options.grassland().size()):95;
         double low=11+10*noise(x,z,plainBands,121)+ice*110;
+        // alpha.101 让内陆平原落在约百格的缓坡上，海面、岛岸、极区和峡湾仍走旧高度。
+        if(options.valley().crests() && lat<.74 && zone.fjord<.14 && zone.plateau<1)
+            low+=(28+8*noise(x,z,39,10105))*PeakHeight.fade(earth.cachedMargin(x,z),.018,.072)
+                    *(1-PeakHeight.fade(lat,.66,.74))*(1-PeakHeight.fade(zone.fjord,.02,.14));
         // 低地原始地面常在 Y=65–120，台面中心目标约为 Y=350–430。
         double table;
         if(edge!=null) {
@@ -594,7 +598,12 @@ final class ReliefZones {
                     // 同样的强度用于台面和低地会让草坡上再长出一圈山。
                     if(snowy && options.valley().front() && zone.range>.49) {
                         double support=(341+44*noise(x,z,59,9901))*PeakHeight.fade(zone.range,.49,.78);
+                        // 山组之外的长台缘也要有连续峰列。长波抬起相邻主峰，保留低鞍和原有山脚边界。
                         chain=Math.max(chain,support);
+                        if(options.valley().crests()) {
+                            double crest=1-Math.abs(noise(x,z,123,10106)+.35*noise(x,z,247,10107));
+                            chain+=PeakHeight.fade(zone.range,.50,.86)*(31+108*PeakHeight.fade(crest,.32,.97));
+                        }
                     }
                     ridge+=fadeIn*(intensity*chain-ridge);
                 } else {
