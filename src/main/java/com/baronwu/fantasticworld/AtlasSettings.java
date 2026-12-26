@@ -7,6 +7,10 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
+/**
+ * 全局预览与世界配置的读写入口。alpha.102 风蚀版本保存在 terrain.aeolianMesas 中，
+ * 与其他地貌一起由 TerrainOptions 读写，预览和服务端用各自世界的配置创建 Planet。
+ */
 record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boolean regionalContinents, double coldWeight, double biomeOverride, boolean singleContinent, boolean fixedPoles, IcecrownRift rift, boolean planetLayout, TerrainOptions terrain, Planet planet, boolean globeTravel) {
     private static final String FILE = "barons-fantastic-world.properties";
     static final AtlasSettings DEFAULT = new AtlasSettings(1, Geography.DEFAULT, true, true, 1, 4, true, true, null,true,TerrainOptions.DEFAULT,null,false);
