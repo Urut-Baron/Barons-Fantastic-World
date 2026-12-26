@@ -65,7 +65,9 @@ final class TerrainScreen extends Screen {
                 // alpha.96 3D 侵蚀开关不在滑块里，原样带回存档值，避免拖动滑块重置新旧算法。
                 AtlasSettings.active.terrain().aeolianErosion3d(),
                 // alpha.97 结构性地貌开关同样原样带回，避免拖动滑块切换拱门/蘑菇石算法。
-                AtlasSettings.active.terrain().aeolianStructures(),TerrainOptions.DEFAULT.transition(),
+                AtlasSettings.active.terrain().aeolianStructures(),
+                // alpha.102 在预览里调节地貌比例时保留风蚀算法版本。
+                AtlasSettings.active.terrain().aeolianMesas(),TerrainOptions.DEFAULT.transition(),
                 // 维护提示：调整宽高时原样带回存档的布局开关，避免拖动滑块意外切换山谷生成版本。
                 new TerrainOptions.Valley(values[9][1],values[9][2],valley.plateauFloor(),valley.spurs(),valley.ranges(),
                         valley.divides(),valley.cascades(),valley.fan(),valley.massifs(),valley.snowBelts(),valley.faces(),valley.saddles(),valley.shoulders(),valley.watersheds(),valley.rim(),valley.front(),valley.crests()),

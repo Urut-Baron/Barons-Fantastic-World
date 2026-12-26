@@ -3,6 +3,7 @@ package com.baronwu.fantasticworld;
 import java.util.Properties;
 
 /**
+ * alpha.102 保留旧世界断言，新数值剖面见 AeolianMesaCheck。
  * alpha.97 风蚀沙漠结构性地貌专项检查：拱门几何（洞口空气/岩帽/拱腿/沿窄轴贯通）、
  * 蘑菇石几何（颈实/帽实/帽檐悬空/头颈比）、层理凹槽（软岩掏硬岩留）、圆丘群与走廊保护、
  * 门控等价与选址不变。纯数学采样 AeolianCarveField/AeolianStructures，不启动服务器。
@@ -25,7 +26,7 @@ public final class AeolianStructureCheck {
         AtlasSettings saved=AtlasSettings.active;
         try {
             var geo=new Geography(true,32000,1,1,1,1,1,1);
-            var on=settings(geo,TerrainOptions.DEFAULT,0);
+            var on=settings(geo,AeolianMesaCheck.previous(),0);
             AtlasSettings.active=on;
             var zones=on.planet().zones();
             var d=zones.aeolian().getFirst();
@@ -49,7 +50,7 @@ public final class AeolianStructureCheck {
         try {
             var geo=new Geography(true,32000,1,1,1,1,1,1);
             for(long seed=0;seed<2;seed++) {
-                var on=settings(geo,TerrainOptions.DEFAULT,seed);
+                var on=settings(geo,AeolianMesaCheck.previous(),seed);
                 AtlasSettings.active=on;
                 var zones=on.planet().zones();
                 var d=zones.aeolian().getFirst();
@@ -120,7 +121,7 @@ public final class AeolianStructureCheck {
                 System.out.printf("seed %d: 凹槽采样 软掏%d 硬留%d 内部保留%d%n",seed,softCut,hardKeep,interiorKeep);
                 // 圆丘群：走廊外新增圆丘；走廊中央形态不变。先算关闭侧再算开启侧（crest 读 active）。
                 var pOff=new Properties();
-                TerrainOptions.DEFAULT.write(pOff);
+                AeolianMesaCheck.previous().write(pOff);
                 pOff.setProperty("aeolianStructures","false");
                 var off=settings(geo,TerrainOptions.read(pOff,false),seed);
                 var dOff=off.planet().zones().aeolian().getFirst();

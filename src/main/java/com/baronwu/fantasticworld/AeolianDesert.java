@@ -9,7 +9,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * 形态参照莱格《风蚀沙漠》(BV15y4y1976J) 附件实测：块状残丘群、陡壁微平顶、深切沟壑、中央沙地走廊，
  * 而非平行雅丹垄脊（原图方向性各向异性仅 0.06）。
  */
-record AeolianDesert(int x, int z, double cos, double sin, double radius, double relief, double strength, long seed) {
+record AeolianDesert(int x, int z, double cos, double sin, double radius, double relief, double strength, long seed, boolean mesas) {
     // 选址纬度上限 .34：SingleContinent.latitude 在此约 0.42，属炎热气候带；裂谷选址在 .45 以上的冷海岸，两者天然不重叠。
     static final double HOT_LAT=.34;
     // 干旱门槛：真实水汽影响 <0.30（MarineClimate 含内陆湖，比仅外海的网格步数更准）。
@@ -59,6 +59,8 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
 
     /** 中央沙地走廊：0=走廊中心，1=走廊外。走廊随弯道摆动，参考图中央低地散布孤立小丘。 */
     double corridor(int bx,int bz) {
+        // alpha.102 走廊核心只留给沙路和路肩，近景岩台从两侧生长。
+        if(mesas)return fade(Math.abs(AeolianMesa.offset(this,bx,bz)),6,26);
         double d=Math.abs(across(bx,bz)-corridorPath(along(bx,bz))), half=radius*.17;
         return fade((d-half*.55)/(half*1.3),0,1);
     }
@@ -71,6 +73,7 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
 
     /** 残丘高度分量（已含走廊衰减）。装饰 feature 用它识别丘顶。alpha.94 宽矮平顶台地。 */
     double crest(int bx,int bz) {
+        if(mesas)return AeolianMesa.sample(this,bx,bz).height();
         double u=along(bx,bz), v=across(bx,bz);
         double cell=radius/CELL_DIV;
         int ci=(int)Math.floor(u/cell), cj=(int)Math.floor(v/cell);
@@ -135,6 +138,7 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
     double lift(int bx,int bz) {
         double w=weight(bx,bz);
         if(w<=0)return 0;
+        if(mesas)return w*Math.min(1,strength)*crest(bx,bz);
         double u=along(bx,bz), v=across(bx,bz);
         double cell=radius/CELL_DIV;
         // alpha.97 沟壑更窄更深更锐（网状沟壑切穿色带）；旧存档缺键沿用 alpha.94 参数。

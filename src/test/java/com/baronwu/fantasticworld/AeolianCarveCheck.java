@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Properties;
 
 /**
+ * alpha.102 保留旧世界断言，新数值剖面见 AeolianMesaCheck。
  * alpha.96 风蚀沙漠真 3D 差异侵蚀专项检查：掏蚀场存在悬空/凹槽、足迹外与关闭时逐点等价、
  * 顶部/沟底/走廊保护、确定性。纯数学采样 AeolianCarveField，不启动服务器；实际方块另由隔离服验证。
  */
@@ -16,7 +17,7 @@ public final class AeolianCarveCheck {
         AtlasSettings saved=AtlasSettings.active;
         try {
             var geo=new Geography(true,32000,1,1,1,1,1,1);
-            var on=settings(geo,TerrainOptions.DEFAULT,0);
+            var on=settings(geo,AeolianMesaCheck.previous(),0);
             AtlasSettings.active=on;
             var zones=on.planet().zones();
             var d=zones.aeolian().getFirst();
@@ -96,7 +97,7 @@ public final class AeolianCarveCheck {
             for(int pole:new int[]{16000,32000}) {
                 var geo=new Geography(true,pole,1,1,1,1,1,1);
                 for(long seed=0;seed<4;seed++) {
-                    var on=settings(geo,TerrainOptions.DEFAULT,seed);
+                    var on=settings(geo,AeolianMesaCheck.previous(),seed);
                     AtlasSettings.active=on;
                     var zones=on.planet().zones();
                     var list=zones.aeolian();
@@ -166,7 +167,7 @@ public final class AeolianCarveCheck {
                     }
                     // 关闭门控：同一世界布局，仅 aeolianErosion3d=false，掏蚀点全部透传。
                     var pOff=new Properties();
-                    TerrainOptions.DEFAULT.write(pOff);
+                    AeolianMesaCheck.previous().write(pOff);
                     pOff.setProperty("aeolianErosion3d","false");
                     var off=settings(geo,TerrainOptions.read(pOff,false),seed);
                     check(off.planet().zones().aeolian().size()==list.size(),"开关不得改变选址");
