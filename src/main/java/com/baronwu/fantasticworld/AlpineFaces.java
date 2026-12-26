@@ -81,7 +81,14 @@ final class AlpineFaces {
                     double spread=fade(Math.sqrt(u*u+v*v),20,151);
                     double run=1+spread*(u<0?.17:.39);
                     double width=r.width()*(1+.42*spread);
-                    h=crown.relief(peak.a()+u/run,b,dx,dz,width,h);
+                    if(s.rim()) {
+                        // alpha.96 只在离峰心一段距离后展开腰部，保住近看峰尖和背侧鞍口。
+                        // 放大时同时降低短波位移，避免把薄且弯折的岩肋继续拉长。
+                        double skirt=fade(Math.hypot(u,v),69,264);
+                        run+=skirt*(u<0?.42:.75);
+                        width+=r.width()*.75*skirt;
+                        h=crown.relief(peak.a()+u/run,b,dx*.74,dz*.74,width,h);
+                    } else h=crown.relief(peak.a()+u/run,b,dx,dz,width,h);
                 }
             }
         }
@@ -116,6 +123,13 @@ final class AlpineFaces {
         double target=bed+.88*relief+.12*(rock-bed)*fade(run,0,74);
         double gap=rock-target;
         double shoulder=rock-.5*(gap+Math.sqrt(gap*gap+24*24));
+        if(s.rim()) {
+            // 新坡脚先以碎石裙接近谷底，随后转向岩肋。旧式只削不填会在两坡交界留下折线。
+            double toe=fade(d,49,123)*(1-fade(d,162,limit));
+            double mix=toe*fade(a,head-180,head-18)*(1-fade(a,-430,-180))
+                    *fade(Math.hypot(a-main.a(),b-main.b()),31,157);
+            return previous+mix*(Math.max(bed,shoulder)-previous);
+        }
         return previous+w*Math.min(0,shoulder-previous);
     }
 
@@ -134,7 +148,9 @@ final class AlpineFaces {
             // 同一层软岩既决定裸岩材质也实际内退。短支沟与碎石裙相接，峰尖不受影响。
             double channel=AlpineSpur.flute(s,a,b);
             double soft=beds.erosion(y)*(.62+.46*fade(channel,-.7,.5));
-            rough=.74*rough+4*channel-soft;
+            // alpha.96 软岩层在陡壁上跨一两列就能穿越一次。限制逐层回切，保留长沟，
+            // 缩小短波碎岩的幅度，防止一块宽的岩片和高频灰白条纹。
+            rough=s.rim()?.39*rough+5*channel-.29*soft:.74*rough+4*channel-soft;
         }
         return r.rise()*weight*rough;
     }

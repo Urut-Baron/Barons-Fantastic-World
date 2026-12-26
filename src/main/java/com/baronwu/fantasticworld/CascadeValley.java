@@ -226,6 +226,16 @@ final class CascadeValley {
             double start=fade(a,-575,0);
             height+=start*(valley+228*r.rise()*fade(-a,0,750)-height);
         }
+        if(r.rim()!=null) {
+            // alpha.96 雪线前的坡脚原来只随顺谷距离变化。让浅雪垄横向错位，保留水道和步道。
+            double drift=fade(a,-880,-570)*(1-fade(a,-138,75))*fade(d,45,96)*(1-fade(d,214,382));
+            if(drift>0) {
+                double roll=s.noise((a+.38*b)/73,(b-.26*a)/61,9606);
+                double patch=s.noise((a-.61*b)/29,(b+.33*a)/34,9607);
+                height+=drift*r.rise()*(6.5*roll+2.1*patch);
+            }
+            height=r.rim().join(s,r,a,b,height);
+        }
         var w=a< -1090 ? Meltwater.at(r,s,a,b) : water(r,s,a,b,arm,offsetToRiver);
         if(w!=null)height=w.bed(s,a,height);
         else if(drape && s.saddles() && AlpineSaddles.inRange(a,b)) {
