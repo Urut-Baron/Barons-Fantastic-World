@@ -1,4 +1,4 @@
-name: Verify alpha.96
+name: Verify alpha.96 in NeoForge
 on:
   push:
     branches: [gpt/verify-alpine-rim-96]
@@ -16,11 +16,5 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Build NeoForge 1.21.1 and check terrain
-        run: bash gradlew --no-daemon --max-workers=3 -Dorg.gradle.jvmargs=-Xmx2g jar check --continue
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BFW-alpha96
-          path: build/libs/barons-fantastic-world-1.21.1-0.2.0-alpha.96.jar
-          if-no-files-found: error
-          retention-days: 7
+      - name: Generate normal terrain in a fresh GameTest world and tick the river
+        run: bash .github/validation/check.sh
