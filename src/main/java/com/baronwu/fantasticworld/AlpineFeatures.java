@@ -5,6 +5,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
@@ -68,7 +69,7 @@ final class AlpineFeatures {
     // ChunkEvent.Load 仍处在 ChunkStatusTasks.full 的区块生成任务里，此时直接写方块会让
     // Sable 的 LevelChunk.setBlockState 物理钩子同步调用 Level.getChunk 读取邻域；而当前区块
     // 要等这个任务结束才算完成，服务端主线程就会等待尚未返回的自己，导致整个集成服务器死锁。
-    // 因此事件里只读当前区块并登记改动，真正的写入排到主线程任务里，等当前区块任务结束再做。
+    // 因此事件里只读当前区块并登记改动，真正的写入必须排到当前区块任务返回之后再做。
     private record SnowPlantFix(BlockPos pos,BlockState plant,BlockState ground,BlockState support) {}
 
     static void finishSnowPlants(ChunkEvent.Load event) {
@@ -103,9 +104,15 @@ final class AlpineFeatures {
         }
         if(fixes.isEmpty())return;
         var server=level.getServer();
-        // execute 把任务排到服务端主线程队列，要等当前区块生成任务返回后才会执行；
-        // 到那时 ChunkStatusTasks.full 的 future 已经完成，Sable 再查询区块不会再等待自身。
-        server.execute(() -> {
+        // alpha.97: 改用 tell 而不是 execute。BlockableEventLoop.execute 在"同一线程且不在
+        // 可重入 managedBlock 里"时会就地 run()（scheduleExecutables() 返回 false）；而
+        // ChunkEvent.Load 正是在主线程的区块生成任务里触发，于是 execute 会立刻执行 setBlock，
+        // 仍卡在本区块任务内 → Sable 读邻区块 → 等待尚未完成的自己，死锁依旧（alpha.90 的
+        // execute 延后因此从未生效，活进程线程转储证实）。tell 无条件入队 pendingRunnables，
+        // 任务要等当前区块任务返回、ChunkStatusTasks.full 的 future 完成后才由主循环取出执行，
+        // 届时 Sable 再查询邻区块不会再等待自身。MinecraftServer 的队列元素是 TickTask，
+        // 这里显式包一层（等价于 execute 决定排队时内部 wrapRunnable 的做法），而不是传 lambda。
+        server.tell(new TickTask(server.getTickCount(), () -> {
             for(var fix:fixes) {
                 // 延后执行期间区块可能卸载，植株或基质也可能被其他模组改写；上下文变了就跳过，
                 // 避免把已经变化的地表覆盖回这次补植的结果。
@@ -115,7 +122,7 @@ final class AlpineFeatures {
                 // 邻方块更新的行为，高度图、光照等仍由 Level.setBlock 正常维护。
                 level.setBlock(fix.pos,fix.support,Block.UPDATE_CLIENTS);
             }
-        });
+        }));
     }
 
     static BlockState coldSupport(BlockState plant,BlockState ground) {

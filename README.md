@@ -4,6 +4,11 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+## alpha.98　修复雪线补植引发的集成服务器死锁（含风蚀沙漠结构性地貌）
+
+- 修复进世界后区块不显示、指令无反馈、退出卡"保存世界"的死锁。根因是雪线补植在区块生成任务（`ChunkEvent.Load`）内写方块，触发 Sable 物理钩子同步读取邻区块，主线程等待尚未完成的自己。
+- alpha.90 用 `server.execute` 延后写入并未生效：`BlockableEventLoop.execute` 在同一线程且不在可重入 `managedBlock` 内时会就地执行。本版改用 `server.tell(new TickTask(...))` 无条件入队，写入真正排到当前区块任务返回之后。修复 cherry-pick 自 `gpt/snowplant-tell-alpha97`（866becf），只改写入调度，不改地形。
+- 本分支同时包含 alpha.97 风蚀沙漠结构性地貌（大跨度拱门/蘑菇石群/圆丘群/连续层理凹槽，见 docs/worldgen-design.md）。死锁链与修复依据见 `docs/verification.md` alpha.98 条目（活进程线程转储 + 反编译核对）。待进游戏确认后合并 main。
 ## alpha.95　不规则边界与差异风化
 
 - **足迹不再显示规则椭圆**：沙漠足迹权重用低频噪声扰动椭圆半径，群系覆盖区在地图上呈不规则自然轮廓（参差凹凸），而非干净椭圆。包围盒放宽到 1.25 倍以容纳扰动。

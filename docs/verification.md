@@ -765,3 +765,23 @@ JDK 21.0.12、NeoForge 21.1.267、Gradle 9.2.1，`./gradlew --no-daemon build` �
 - 加载判定改用多点 `#minecraft:base_stone_overworld` 标签（单点 Y40 可能是洞穴导致误判超时）。
 - 旧测试世界 world96/97 原样保留，本轮用 world98 新世界目录，避免新旧算法区块混拼。
 - 圆丘群由专项检查数学证实（走廊外新增、走廊中央不变），未单独渲染目视；未运行图形客户端光影；未装 BOP 等第三方群系模组复测（TerraBlender 在载）。风格复刻参考视频的地貌特征，非像素级还原。
+## 2026-12-26 · alpha.98 · 雪线补植死锁修复并入风蚀结构分支
+
+JDK 21.0.12、NeoForge 21.1.267、Gradle 9.2.1，`./gradlew --no-daemon build` 通过，含 26 项专项检查。死锁修复 cherry-pick 自 `gpt/snowplant-tell-alpha97`（866becf，基于 alpine-rim alpha.96），只改 `AlpineFeatures.finishSnowPlants` 的写入调度（`execute`→`tell(new TickTask(...))`），不改任何世界生成/地形逻辑；风蚀地貌类检查与 alpha.97 一致。版本号升 alpha.98 以避免与风蚀 alpha.97（3d4a4e6）重号；build.gradle 与 neoforge.mods.toml 两处同步。
+
+### 根因（原会话活进程线程转储 + 反编译证实，mc-debug/jstack-30637*.txt）
+
+- 现场：整合包（运行 alpine-rim alpha.96）进世界后区块不显示、指令无反馈、退出卡"保存世界"。间隔 71 秒两次 `jstack` 的 Server thread 栈完全一致，为永久死锁。
+- 死锁链：Server thread 执行区块 X 的 `ChunkStatusTasks.full` 生成任务 → `ChunkEvent.Load` → `AlpineFeatures.finishSnowPlants` → `server.execute(...)` **就地执行** `Level.setBlock` → Sable 的 `LevelChunk.setBlockState` 物理钩子 → `VoxelNeighborhoodState.getState` → `Level.getChunk(邻区块 Y)` → `managedBlock` 永久停车。Y 的生成要等 X 先完成 FULL，X 的任务正卡在等 Y，循环等待。渲染线程停在 `Minecraft.disconnect` 等服务器 halt，即"卡保存世界"。
+- alpha.90 的 `execute` 延后未生效：1.21.1 `BlockableEventLoop.execute` 为 `if (scheduleExecutables()) tell(wrapRunnable(t)) else t.run()`；`ChunkEvent.Load` 在主线程区块任务里触发时 `scheduleExecutables()` 为 false，走 `t.run()` 就地执行。转储中 `execute:98` 帧直接压着补植 lambda 即铁证。
+
+### 修复与核对
+
+- `tell` 无条件入队 `pendingRunnables`，任务在当前区块任务返回、FULL future 完成后的主循环才执行，Sable 读邻区块不再等自身。`MinecraftServer` 队列元素是 `TickTask`，故显式包装。保留原有卸载/状态守卫。
+- 修复分支产出 jar 反编译核对：`new TickTask(getTickCount(), lambda)` → `MinecraftServer.tell`，无 `execute` 就地路径；本分支重建后同样核对。
+- 修复分支（alpine-rim 基底）同步 mods.toml 版本号后推送（bbe950c），jar 以 `-snowplant-fix` 名交付供整合包直接替换；本分支 jar 为 alpha.98（风蚀结构 + 死锁修复）。
+
+### 待验证
+
+- 尚未进游戏确认。需装载 jar 复现原场景（高山雪线出生点/探索触发补植的区块），确认不再死锁、雪线补植仍生效、退出能正常保存。按约定 main 待进游戏确认后合并。
+- 注意：本分支基于旧 main（6620ca9，alpha.95），尚未并入新 main 的 alpine-rim alpha.96（7f72327）；合并 main 前需先 rebase/merge 新 main。
