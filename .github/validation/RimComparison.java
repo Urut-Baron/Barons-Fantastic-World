@@ -13,10 +13,18 @@ public class RimComparison {
     static final BufferedImage canvas=new BufferedImage(WIDTH,HEIGHT,BufferedImage.TYPE_INT_RGB);
     static final Graphics2D g=canvas.createGraphics();
     static final int ink=0x183831, muted=0x526861, aqua=0x117870, rust=0xaf502c;
-    static final boolean cn=new Font("SansSerif",0,18).canDisplay('脊');
+    static Font baseFont(){
+        try {
+            File path=new File("comparison.ttc");
+            if(path.isFile())return Font.createFonts(path)[0];
+        } catch(Exception ignored){}
+        return new Font("SansSerif",0,18);
+    }
+    static final Font base=baseFont();
+    static final boolean cn=base.canDisplay('脊');
     static String t(String c,String e){return cn?c:e;}
     static void label(String s,int x,int y,int size,int color,boolean bold){
-        g.setFont(new Font("SansSerif",bold?1:0,size));g.setColor(new Color(color));g.drawString(s,x,y);
+        g.setFont(base.deriveFont(bold?Font.BOLD:Font.PLAIN,(float)size));g.setColor(new Color(color));g.drawString(s,x,y);
     }
     static double clip(double n){return Math.max(0,Math.min(1,n));}
     static int blend(int a,int b,double f) {
@@ -62,7 +70,7 @@ public class RimComparison {
 
     // 正投影高度场，所有阴影、颜色只依赖两个版本实际计算的谷地剖面。
     static void ridge(Site s,int x0) {
-        int H2=400,n=570;
+        int H2=400,n=849;
         var img=new BufferedImage(W,H2,BufferedImage.TYPE_INT_RGB);
         var r=s.divide(); double k=r.scale();
         double[][] h=new double[n+2][W+2];
@@ -148,10 +156,10 @@ public class RimComparison {
         label("BARON'S FANTASTIC WORLD     /     TERRAIN STUDY     096",BORDER,53,21,aqua,true);
         label(t("高原边缘的雪山与出山河流","Highland ridges and the downhill river"),BORDER,121,52,ink,true);
         label(t("同一种子  /  同一尺度  /  地形函数采样","Same seed and scale   /   terrain function samples"),BORDER,165,25,muted,false);
-        label(t("旧存档模式","Legacy terrain")+"    ·    alpha.95",BORDER,223,28,muted,true);
+        label(t("旧版地形","Legacy terrain")+"    ·    alpha.95",BORDER,223,28,muted,true);
         label(t("新世界默认","New world")+"    ·    alpha.96",WIDTH-BORDER-W,223,28,aqua,true);
         map(before,center.x(),center.z(),BORDER);map(after,center.x(),center.z(),WIDTH-BORDER-W);
-        label(t("01   高原俯视图     浅色表示山带权重较高，黄绿色为高原内部，深蓝为海域。","01   Highlands      Pale ridges indicate stronger mountain weights. Olive marks the plateau, blue the sea."),BORDER,769,24,ink,false);
+        label(t("01   高原俯视图     颜色越接近白色，山带权重越高。黄绿色为高原内部，深蓝为海域。","01   Highlands      Pale ridges indicate stronger mountain weights. Olive marks the plateau, blue the sea."),BORDER,769,24,ink,false);
         ridge(old,BORDER);ridge(site,WIDTH-BORDER-W);
         label(t("02   从谷地回望     同一山组的局部高度场，按相对高差着色。未模拟植被、积雪和光影。","02   Looking uphill      The same massif, coloured by relative elevation. No vegetation or snow cover is simulated."),BORDER,1254,24,ink,false);
         label(t("03   河心连续 65 点的水位","03   Water level at 65 consecutive channel samples"),BORDER,1323,30,ink,true);
@@ -161,10 +169,10 @@ public class RimComparison {
         label(t("横轴为顺流方向的局部采样序号。纵轴为单格水面高度，未经过客户端相邻水面插值。","Downstream sample index  /  Y is the single-block water surface before client interpolation."),BORDER,1664,22,muted,false);
         label("SEED    "+seed+"        POLE    32000        MAP    "+center.x()+", "+center.z()+"        VALLEY    "+site.x()+", "+site.z(),BORDER,1720,20,aqua,true);
         ImageIO.write(canvas,"png",new File("BFW-alpha96-comparison.png"));
-        var small=new BufferedImage(866,836,BufferedImage.TYPE_INT_RGB);
+        var small=new BufferedImage(1180,1139,BufferedImage.TYPE_INT_RGB);
         var q=small.createGraphics();
         q.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        q.drawImage(canvas,0,0,866,836,null);q.dispose();
+        q.drawImage(canvas,0,0,1180,1139,null);q.dispose();
         var out=new ByteArrayOutputStream();
         ImageIO.write(small,"jpg",out);
         String preview=Base64.getEncoder().encodeToString(out.toByteArray());
