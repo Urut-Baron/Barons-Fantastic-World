@@ -22,7 +22,8 @@ final class AlpineClimate {
         double latitude=Math.min(1,Math.abs((double)z)/pole);
         double wind=31*s.noise(a/179,b/226,8510)+12*s.noise(a/57,b/65,8511);
         double cold=Math.max(MIN_COLD,106-78*latitude+wind);
-        double edge=valleyEdge(a)+fade(-a,1940,2630)+fade(Math.abs(b),1970,2650);
+        // alpha.101 谷头支峰仍按同一雪线覆雪，沿河下行后才逐步转为岩壁、针叶林和草甸。
+        double edge=(s.crests()?fade(a,468,1560):valleyEdge(a))+fade(-a,1940,2630)+fade(Math.abs(b),1970,2650);
         return r.head()+r.rise()*cold+EDGE_RISE*edge;
     }
 

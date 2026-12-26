@@ -7,6 +7,8 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 final class ValleyShoulders {
     private final Ridge[] ridges=new Ridge[8];
     private final ValleyFan fan;
+    // alpha.101 主谷两岸的支峰按水道间距选址，预先排成斜脊，避免在逐列计算时寻找邻峰。
+    private final Horn[] horns;
     private final double from,across,drift;
 
     ValleyShoulders(Site s,AlpineDivide r,AlpineMassif.Peak main,int lead) {
@@ -19,6 +21,16 @@ final class ValleyShoulders {
         double q=fan.acrossDistance(mouth*k,r.center(s,mouth,0)*k)/k;
         drift=(q-across)/(fan.alongDistance(mouth*k,q*k)/k-from);
 
+        horns=s.crests()?new Horn[6]:null;
+        if(horns!=null)for(int i=0;i<horns.length;i++) {
+            int tier=i/2,side=(i%2==0)?lead:-lead;
+            double a=-114+332*tier+(i%2)*156+77*Planet.point(i,0,s.seed()^10102);
+            double mid=r.center(s,a,0),outer=r.center(s,a,side);
+            double b=mid+(outer-mid)*(.47+.051*Planet.point(i,1,s.seed()^10102));
+            if(tier==1)b=outer+side*(420+72*Planet.point(i,2,s.seed()^10102));
+            horns[i]=new Horn(a,b,521-89*tier+37*Planet.point(i,3,s.seed()^10102),
+                    side*(.26+.15*Planet.point(i,4,s.seed()^10102)));
+        }
         long seed=s.seed()^8801;
         for(int i=0;i<ridges.length;i++) {
             int tier=i/2;
@@ -34,6 +46,31 @@ final class ValleyShoulders {
             ridges[i]=new Ridge(a,b,height,side*(.39+.23*Planet.point(i,3,seed)),
                     507+92*Planet.point(i,4,seed),399+77*Planet.point(i,5,seed));
         }
+    }
+
+    private record Horn(double a,double b,double height,double lean) {
+        // 大面朝谷地斜落，岩肋与主峰一样只在坡面中段鼓起。沿脊方向比横向伸得更远。
+        double relief(double x,double z,double warp) {
+            double u=x-a,v=z-b+lean*u;
+            if(Math.abs(v)>585 || Math.abs(u)>756)return 0;
+            double v1=v+warp*fade(Math.abs(v)+Math.abs(u),0,165);
+            double t=Math.abs(u)*(u>0?.82:1.08);
+            double fall=Math.max(.86*t+.44*Math.abs(v1),1.19*Math.abs(v1)+.29*t);
+            double rib=1-fade(Math.abs(v1-.27*u),0,46+.13*t);
+            return height-fall+rib*47*fade(t,13,126)*(1-fade(t,310,560));
+        }
+    }
+
+    double headwall(Site s,AlpineDivide r,double a,double b,double d,double path,double floor,double old) {
+        double warp=30*s.noise(a/170,b/142,10103)+8*s.noise(a/49,b/70,10104);
+        double peak=0;
+        for(var horn:horns)peak=Math.max(peak,horn.relief(a,b,warp));
+        if(peak<=0)return old;
+        // 谷道两侧留出逐渐开阔的谷底。支峰生长在两条水道之间，不覆盖河漫滩、步道或瀑布。
+        double amount=fade(d,73,251)*fade(path,14,109)*(1-fade(a,880,1320));
+        double texture=24*AlpineSpur.flute(s,a,b)+12*AlpineSpur.ledge(s,a,b);
+        double target=(peak+texture*fade(peak,34,178))*r.rise()*(.6+.4*s.valleyScale().height());
+        return old+amount*fade(peak,0,93)*Math.max(0,floor+target-old);
     }
 
     private record Ridge(double a,double b,double height,double lean,double length,double width) {
