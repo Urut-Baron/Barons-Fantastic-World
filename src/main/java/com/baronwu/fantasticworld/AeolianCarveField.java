@@ -93,6 +93,11 @@ final class AeolianCarveField {
             var zones = settings.planet().zones();
             var desert = zones.dominant(x, z);
             if (desert == null) return Col.NONE;
+            // alpha.102 沙路和岩颈共用地基。先选版本，避免旧版走廊门控把新拱门截成两段。
+            if (desert.mesas()) {
+                var section = AeolianMesa.section(desert, settings.planet(), x, z);
+                return section == null ? Col.NONE : new Col(section);
+            }
             double gate = PeakHeight.fade(desert.weight(x, z), WEIGHT_START, WEIGHT_END);
             if (gate <= 0 || desert.corridor(x, z) < CORRIDOR_KEEP) return Col.NONE;
             double h0 = height(x, z);
@@ -111,7 +116,7 @@ final class AeolianCarveField {
                 var sites = AeolianStructures.near(x, z, desert, zones);
                 double jit = .4 * Planet.point(x, z, desert.seed() ^ 0xAE55L);
                 return new Col(desert.seed(), x, z, gate, h0, Math.max(MIN_Y, floor - FLOOR_UNDERCUT),
-                        amp, 0, null, true, sites, hn2, jit);
+                        amp, 0, null, true, sites, hn2, jit, null);
             }
             double[] hn = new double[DX.length * RADII.length];
             double floor = h0;
@@ -129,15 +134,18 @@ final class AeolianCarveField {
                 fin = Math.max(fin, PeakHeight.fade(Math.min(dropA, dropB), 8, 20));
             }
             return new Col(desert.seed(), x, z, gate, h0, Math.max(MIN_Y, floor - FLOOR_UNDERCUT),
-                    amp, fin, hn, false, AeolianStructures.EMPTY_SITES, null, 0);
+                    amp, fin, hn, false, AeolianStructures.EMPTY_SITES, null, 0, null);
         }
     }
 
     /** 单列几何：种子、门控、表面估计、掏蚀下限、区域强度、窄脊标志与邻域表面高度。
      *  alpha.97 v2 列另存结构场地、48 个距离采样与凹槽深度抖动。 */
     private record Col(long seed, int x, int z, double gate, double h0, double floor, double amp, double fin, double[] hn,
-                       boolean v2, AeolianStructures.Site[] sites, double[] hn2, double jit) {
-        static final Col NONE = new Col(0, 0, 0, 0, 0, 0, 0, 0, null, false, AeolianStructures.EMPTY_SITES, null, 0);
+                       boolean v2, AeolianStructures.Site[] sites, double[] hn2, double jit, AeolianMesa.Section mesa) {
+        static final Col NONE = new Col(null);
+        Col(AeolianMesa.Section mesa) {
+            this(0, 0, 0, 0, 0, 0, 0, 0, null, false, AeolianStructures.EMPTY_SITES, null, 0, mesa);
+        }
 
         double carve(int y, double[] open) {
             double depth = h0 - y;
@@ -228,6 +236,7 @@ final class AeolianCarveField {
         if (cache.settings != s) cache.reset(s);
         Col c = cache.col(x, z);
         if (c == null) return base;
+        if (c.mesa != null) return c.mesa.density(y, base);
         double out = base;
         if (base > 0) {
             double cut = c.carve(y, cache.open);

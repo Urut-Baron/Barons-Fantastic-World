@@ -100,4 +100,69 @@ final class AeolianMesa {
         double height=a.height-2*fade(radius,.78,1)+1.4*noise(x/17.,z/17.,d.seed()^0xAC21);
         return new Footprint(height,radius,opening,a.arch);
     }
+
+    // 岩色与退蚀共用沉积面。缓倾约两格，层组长 53 格，深浅软层宽度不同。
+    static int shift(int x,int z,long seed) {
+        return (int)Math.round(2.4*noise(x/93.,z/93.,seed^0xAC22)+noise(x/34.,z/34.,seed^0xAC23));
+    }
+
+    static int bed(int y,int shift) {return Math.floorMod(y+shift,53);}
+
+    private static int inset(int layer) {
+        // 软层从下缘逐步内退，顶缘迅速回到硬层。两条薄夹层只浅蚀。
+        return switch(layer) {
+            case 5,6,7,23,24,39,40,41 -> 1;
+            case 8,9,10,25,26,42,43,44,45 -> 2;
+            case 11,12,13,46,47 -> 3;
+            default -> 0;
+        };
+    }
+
+    // 预先求出三种内退量对应的崖高，不再为每列取 64 次邻域抬升。
+    record Section(double blend,double floor,double top,double shallow,double middle,double deep,
+                   double table,double radial,double opening,boolean arch,int shift) {
+        double density(int y,double base) {
+            if(blend<=0)return base;
+            double dy=y-floor;
+            int recess=inset(bed(y,shift));
+            double rock= switch(recess) {
+                case 1 -> shallow;
+                case 2 -> middle;
+                case 3 -> deep;
+                default -> top;
+            };
+            // 顶部留一层完整的岩板，足够厚的地层才允许向内退。
+            if(top-dy<6)rock=top;
+            boolean solid=dy<=rock;
+            if(!solid && dy<=table && dy>opening) {
+                // 下部坡脚略宽，腰部收束，肩部连续外扩。拱腿比独立岩颈更厚。
+                double t=dy/table;
+                double neck=arch?.84:.55;
+                double radius=neck+.17*(1-fade(t,0,.35))+(1-neck)*fade(t,.48,.79);
+                if(t<.74)radius-=recess*.018;
+                solid=radial<=radius;
+            }
+            double target=solid ? MountainSurface.LIMIT : -MountainSurface.LIMIT;
+            return blend==1 ? target : base+blend*(target-base);
+        }
+    }
+
+    static Section section(AeolianDesert d,Planet planet,int x,int z) {
+        double weight=d.weight(x,z)*Math.min(1,d.strength());
+        // 只在内陆核心接管地面以上的实体，边缘和海岸交还原来的低地密度。
+        double blend=fade(weight,.18,.78)*fade(planet.earth().cachedMargin(x,z),.02,.06);
+        if(blend<=0)return null;
+        var shape=sample(d,x,z);
+        double rise=planet.zones().lift(x,z,0);
+        double base=70+rise-weight*shape.height();
+        double floor=TerrainScale.surface(planet.options(),base+shape.floor*weight,0,
+                TerrainScale.lowland(planet,x,z));
+        double wall=shape.wall*weight;
+        double scale=shape.edge>0 ? wall/profile(shape.edge) : 0;
+        var f=shape.rock;
+        double table=shape.table*weight;
+        return new Section(blend,floor,wall,scale*profile(shape.edge-1),scale*profile(shape.edge-2),
+                scale*profile(shape.edge-3),table,f==null ? 0 : f.radial,f==null ? 0 : f.opening*table,
+                f!=null && f.arch,shift(x,z,d.seed()));
+    }
 }
