@@ -63,7 +63,16 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                         var grass=Blocks.GRASS_BLOCK.defaultBlockState()
                                 .setValue(net.minecraft.world.level.block.SnowyDirtBlock.SNOWY,true);
                         changed|=world.setBlock(pos.setY(y),grass,2);
-                        changed|=world.setBlock(pos.setY(y+1),Blocks.SNOW.defaultBlockState(),2);
+                        var dusting=Blocks.SNOW.defaultBlockState();
+                        if(site.rim()) {
+                            // alpha.96 过渡带保留草根，雪深随当地雪线、背风和小尺度雪垄变化。
+                            // 避免把整圈坡面变成同厚的雪阶，最多六层，留出树根和草地交错的边缘。
+                            double drift=excess+AlpineClimate.FRINGE+5*basin+4*shade+
+                                    5*site.noise(x/17.,z/19.,9608);
+                            int layers=1+(int)Math.round(5*fade(drift,0,AlpineClimate.FRINGE+3));
+                            dusting=dusting.setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,layers);
+                        }
+                        changed|=world.setBlock(pos.setY(y+1),dusting,2);
                     }
                 }
                 return changed;
