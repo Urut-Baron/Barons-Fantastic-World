@@ -41,7 +41,7 @@ public class Probe {
         }
         var surface=new HashMap<BlockPos,Integer>();
         var below=new HashMap<BlockPos,Integer>();
-        BlockPos shore=null;
+        BlockPos shore=null,inlet=null;
         int possible=0,wet=0;
         for(int x=x0+3;x<x0+61;x++)for(int z=z0+3;z<z0+61;z++){
             double u=s.along(x,z)/k,v=s.across(x,z)/k;
@@ -63,7 +63,8 @@ public class Probe {
                 if(!level.getFluidState(q).is(Fluids.WATER))continue;
                 for(var dir:Direction.Plane.HORIZONTAL) {
                     var dst=q.relative(dir);
-                    if(AlpineSurface.mountainMaterial(level.getBlockState(dst))) {
+                    if(AlpineSurface.mountainMaterial(level.getBlockState(dst)) && level.getBlockState(dst.below()).isSolid() && level.getFluidState(dst).isEmpty()) {
+                        inlet=q;
                         shore=dst;
                         level.setBlockAndUpdate(dst,Blocks.AIR.defaultBlockState());
                         level.scheduleTick(q,Fluids.WATER,1);
@@ -75,6 +76,22 @@ public class Probe {
         System.out.println("PROBE river center="+cx+","+cz+" wet="+wet+"/"+possible+" sample="+surface.size()+" shore="+shore);
         if(possible<100 || wet<.9*possible) {helper.fail("missing channel");return;}
         var cut=shore;
+        var feed=inlet;
+        // 远处强加载区不一定进入 GameTest 服务器的自然水刻队列。显式走同一个原版水刻方法，
+        // 以免在水面和岸边从未更新过的情况下得到虚假的“全稳定”。
+        if(feed!=null) {
+            System.out.println("PROBE feed="+feed+" "+level.getBlockState(feed)+" cut="+level.getBlockState(cut));
+            level.getFluidState(feed).tick(level,feed);
+            System.out.println("PROBE immediate bank="+level.getBlockState(cut));
+        }
+        int calls=0;
+        for(int t=0;t<8;t++) {
+            for(var p:surface.keySet()) {
+                var fluid=level.getFluidState(p);
+                if(!fluid.isEmpty()){fluid.tick(level,p);calls++;}
+            }
+        }
+        System.out.println("PROBE explicit fluid ticks="+calls);
         helper.runAfterDelay(100,()->{
             int matched=0,running=0,before=0,planned=0,overflow=0,changed=0,missing=0;
             var levels=new TreeSet<Integer>();
