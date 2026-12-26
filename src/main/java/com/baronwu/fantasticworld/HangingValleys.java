@@ -22,6 +22,7 @@ final class HangingValleys {
         boolean shoulders(){return saddles() && valleyScale.shoulders();}
         boolean watersheds(){return shoulders() && valleyScale.watersheds();}
         boolean rim(){return watersheds() && valleyScale.rim();}
+        boolean front(){return rim() && valleyScale.front();}
         AlpineDivide divide(){return relief.divide();}
         Site bindTable(ReliefZones zones) {
             if(!valley || !valleyScale.plateauFloor())return this;

@@ -590,6 +590,12 @@ final class ReliefZones {
                         // 雪山下方留出连续的林地，保留部分旧支脊作为草甸间的分隔。
                         chain=snowy ? chain+.42*(shoulder-chain) : shoulder;
                     }
+                    // alpha.100 只补连接处被斜切噪声掏低的脊背。按山带权重淡入；
+                    // 同样的强度用于台面和低地会让草坡上再长出一圈山。
+                    if(snowy && options.valley().front() && zone.range>.49) {
+                        double support=(341+44*noise(x,z,59,9901))*PeakHeight.fade(zone.range,.49,.78);
+                        chain=Math.max(chain,support);
+                    }
                     ridge+=fadeIn*(intensity*chain-ridge);
                 } else {
                     // 提高弱主脊的基底，保留鞍部、山脚位置及原本已很高的峰。
