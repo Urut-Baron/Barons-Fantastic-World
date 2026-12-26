@@ -19,7 +19,7 @@ import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConf
 /**
  * alpha.91 风蚀沙漠地表装饰：沙地走廊、红沙丘顶、装饰雪斑、绿洲水池与植被。
  * 读 AtlasSettings.active.planet().zones().aeolian()；经 biome_modifier 挂在 TOP_LAYER_MODIFICATION（原版薄雪之后）。
- * 陶瓦层理由地表规则 bandlands 负责，本 feature 只涂表层沙、放植被与水体，足迹外一列不动。
+ * alpha.102 自有群系按实际外露面铺沉积层，老世界继续由 bandlands 负责。
  */
 final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
     private static final int RADIUS=6, SIDE=16+2*RADIUS;
@@ -64,6 +64,15 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
             if(y<58)continue;
             int idx=(z-z0+RADIUS)*SIDE+(x-x0+RADIUS);
+            if(desert.mesas()) {
+                // alpha.102 只处理自有沙漠群系。原版和第三方群系保留自己的表层与植被。
+                if(world.getBiome(p.set(x,y,z)).is(PlateauBiome.DESERT)) {
+                    int step=Math.max(Math.max(Math.abs(y-heights[idx-1]),Math.abs(y-heights[idx+1])),
+                            Math.max(Math.abs(y-heights[idx-SIDE]),Math.abs(y-heights[idx+SIDE])));
+                    changed|=mesa(ctx,world,planet,desert,p,x,y,z,step);
+                }
+                continue;
+            }
             double slope=Math.hypot(heights[idx+1]-heights[idx-1],heights[idx+SIDE]-heights[idx-SIDE])/(2*RADIUS);
             double corridor=desert.corridor(x,z);
             double crest=desert.crest(x,z);
@@ -110,10 +119,87 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                 else if(roll>.99)changed|=world.setBlock(p.set(x,y+1,z),Blocks.DEAD_BUSH.defaultBlockState(),2);
             }
         }
-        changed|=weather(world,planet.zones(),x0,z0,p,heights);
-        changed|=ledges(world,planet.zones(),x0,z0,p);
+        if(!planet.options().useMesas()) {
+            changed|=weather(world,planet.zones(),x0,z0,p,heights);
+            changed|=ledges(world,planet.zones(),x0,z0,p);
+        }
         changed|=oases(ctx,world,planet.zones(),deserts,x0,z0,p);
         return changed;
+    }
+
+    // alpha.102 层色跟随同一沉积面，保留厚红层、棕色软层和薄浅色标志层。
+    private static BlockState sediment(int y,int shift) {
+        int b=AeolianMesa.bed(y,shift);
+        var block=switch(b) {
+            case 0,1,16,33,34,50 -> Blocks.WHITE_TERRACOTTA;
+            case 2,3,14,15,27,35,36,48,49 -> Blocks.ORANGE_TERRACOTTA;
+            case 9,10,11,12,13,25,26,44,45,46,47 -> Blocks.BROWN_TERRACOTTA;
+            case 17,18,19,20,21,22,28,29,30,31,32,51,52 -> Blocks.RED_TERRACOTTA;
+            case 37,38 -> Blocks.YELLOW_TERRACOTTA;
+            default -> Blocks.TERRACOTTA;
+        };
+        return block.defaultBlockState();
+    }
+
+    private static boolean substrate(BlockState s) {
+        return s.is(BlockTags.TERRACOTTA) || s.is(BlockTags.SAND) || s.is(Blocks.SANDSTONE)
+                || s.is(Blocks.RED_SANDSTONE) || AlpineSurface.natural(s);
+    }
+
+    // 用实际暴露面而非剖面内部着色，避开矿石、树干和结构砖。只扫描谷底之上的风蚀段。
+    private static boolean mesa(FeaturePlaceContext<?> ctx,WorldGenLevel world,Planet planet,AeolianDesert d,
+                                BlockPos.MutableBlockPos p,int x,int top,int z,int step) {
+        long seed=d.seed();
+        var section=AeolianMesa.section(d,planet,x,z);
+        if(section==null)return false;
+        int floor=(int)Math.floor(section.floor());
+        int lo=Math.max(66,Math.min(floor,top)-2);
+        boolean changed=false;
+        double distance=Math.abs(AeolianMesa.offset(d,x,z));
+        // 主沙路和开阔沙斑共用浅沙。用相干色块代替逐列抽签，红土只占台面一部分。
+        double patch=.72*Planet.noise(x/15.,z/15.,seed^0xAE31L)+.28*Planet.noise(x/6.,z/6.,seed^0xAE32L);
+        boolean road=distance<4+1.5*Planet.noise(x/21.,z/21.,seed^0xAE36L);
+        for(int y=top;y>=lo;y--) {
+            var old=world.getBlockState(p.set(x,y,z));
+            if(!substrate(old))continue;
+            boolean sky=world.isEmptyBlock(p.setY(y+1));
+            boolean shelf=sky && (y==top ? step<=1 : Math.abs(y-floor)<=2);
+            if(shelf && world.getBlockState(p.set(x,y-1,z)).isSolid()) {
+                boolean low=y<=floor+3;
+                boolean grass=low && !road && patch<-.21;
+                var cap=grass ? Blocks.GRASS_BLOCK : !road && patch>.24 ? Blocks.RED_SAND : Blocks.SAND;
+                if(!old.is(cap))changed|=world.setBlock(p.set(x,y,z),cap.defaultBlockState(),2);
+                if(road || y!=top)continue;
+                double roll=Planet.point(x,z,seed^0xAE30L);
+                // 平顶约每三百格一棵，谷底只在草斑种树。金合欢树冠交给原版配置。
+                if((!low && roll>.994) || (grass && roll>.986))
+                    changed|=acacia(world,ctx,p,x,y,z,seed);
+                else if(grass && roll<-.66)
+                    changed|=world.setBlock(p.set(x,y+1,z),Blocks.SHORT_GRASS.defaultBlockState(),2);
+                else if(!grass && roll< (low ? -.992 : -.974))
+                    changed|=mesaCactus(world,p,x,y,z,seed);
+                else if(!grass && roll>.962)
+                    changed|=world.setBlock(p.set(x,y+1,z),Blocks.DEAD_BUSH.defaultBlockState(),2);
+            } else if(sky || world.isEmptyBlock(p.set(x,y-1,z)) || world.isEmptyBlock(p.set(x-1,y,z))
+                    || world.isEmptyBlock(p.set(x+1,y,z)) || world.isEmptyBlock(p.set(x,y,z-1))
+                    || world.isEmptyBlock(p.set(x,y,z+1))) {
+                var layer=sediment(y,section.shift());
+                if(!old.equals(layer))changed|=world.setBlock(p.set(x,y,z),layer,2);
+            }
+        }
+        return changed;
+    }
+
+    private static boolean mesaCactus(WorldGenLevel world,BlockPos.MutableBlockPos p,int x,int y,int z,long seed) {
+        // 谷缘和崖壁旁逐节检查侧向空间，避免生成后立即掉落。
+        var cactus=Blocks.CACTUS.defaultBlockState();
+        int height=2+(int)(1.5*(1+Planet.point(x,z,seed^0xAE33L)));
+        for(int k=1;k<=height;k++) {
+            p.set(x,y+k,z);
+            if(!world.isEmptyBlock(p) || !cactus.canSurvive(world,p))return k>1;
+            world.setBlock(p,cactus,2);
+        }
+        return true;
     }
 
     /**
@@ -241,6 +327,15 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
         return changed;
     }
 
+    private static boolean oasisFloor(AeolianDesert d,int cx,int cz) {
+        // 半径至多 9 格，加岸缘后检查整个包围盒。
+        for(int z=cz-11;z<=cz+11;z++)for(int x=cx-11;x<=cx+11;x++) {
+            var shape=AeolianMesa.sample(d,x,z);
+            if(shape.wall()>0 || shape.table()>0 || Math.abs(AeolianMesa.offset(d,x,z))<6)return false;
+        }
+        return true;
+    }
+
     /** 绿洲：走廊低洼处挖碗形水池，岸缘种丛林/金合欢、苔藓与蕨类。只处理中心落在本区块且由本沙漠主导的绿洲，避免重复。 */
     private static boolean oases(FeaturePlaceContext<?> ctx,WorldGenLevel world,ReliefZones zones,
                                  java.util.List<AeolianDesert> deserts,int x0,int z0,BlockPos.MutableBlockPos p) {
@@ -256,9 +351,15 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             int cx=(int)Math.floor((gx+.5+.3*jx)*cell), cz=(int)Math.floor((gz+.5+.3*jz)*cell);
             if((cx>>4)!=(x0>>4) || (cz>>4)!=(z0>>4))continue;
             if(zones.dominant(cx,cz)!=desert)continue;
-            if(desert.weight(cx,cz)<.55 || desert.corridor(cx,cz)>.25)continue;
+            if(desert.weight(cx,cz)<.55)continue;
+            if(desert.mesas()) {
+                // 绿洲沿旧走廊宽度分布，绕开路面、崖脚和残台，防止从岩颈下方开挖。
+                double offset=Math.abs(AeolianMesa.offset(desert,cx,cz));
+                if(offset<17 || offset>desert.radius()*.16 || !oasisFloor(desert,cx,cz))continue;
+            } else if(desert.corridor(cx,cz)>.25)continue;
             int yc=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,cx,cz)-1;
             if(yc<60)continue;
+            if(desert.mesas() && !world.getBiome(p.set(cx,yc,cz)).is(PlateauBiome.DESERT))continue;
             int r=5+(int)Math.floor(4*(Planet.point(gx,gz,desert.seed()^0xAE42L)*.5+.5));
             int water=yc-1;
             // 碗形开挖：中心挖深 3 格、水深 2 格，边缘渐浅；水面低于岸缘一格，不会外溢。
