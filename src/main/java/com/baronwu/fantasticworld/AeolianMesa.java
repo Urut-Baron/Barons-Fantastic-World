@@ -50,24 +50,62 @@ final class AeolianMesa {
         return new Shape(floor,edge,wall,rock==null ? 0 : rock.height,rock);
     }
 
-    // 64 格一格场地。中心偏移最多 8 格，最大半径含轮廓扰动小于 24，不会跨格截断。
+    // 每 64 格一个候选。位置偏移 16 格，岩帽可跨单元，实际检索包含最近的相邻单元。
+    // 最大半径 28 格加轮廓扰动不超过 32，偏移与半径之和小于格宽。
     static final int CELL=64;
     record Site(int x,int z,double cos,double sin,double radius,double depth,double height,boolean arch) {}
     record Footprint(double height,double radial,double opening,boolean arch) {}
 
+    // 按地貌实例隔离相邻场地，避免旧版按格号缓存时可能在不同斑块间串用。
+    private static final class Sites {
+        AeolianDesert owner;
+        final Site[] values=new Site[64];
+        final long[] keys=new long[64];
+        final boolean[] used=new boolean[64];
+    }
+    private static final ThreadLocal<Sites> SITES=ThreadLocal.withInitial(Sites::new);
+
     static Site site(AeolianDesert d,int i,int j) {
+        var cache=SITES.get();
+        if(cache.owner!=d) {
+            cache.owner=d;
+            java.util.Arrays.fill(cache.used,false);
+        }
+        int slot=(i&7)+8*(j&7);
+        long key=((long)i<<32)|Integer.toUnsignedLong(j);
+        if(!cache.used[slot] || cache.keys[slot]!=key) {
+            cache.values[slot]=build(d,i,j);
+            cache.keys[slot]=key;
+            cache.used[slot]=true;
+        }
+        return cache.values[slot];
+    }
+
+    private static int center(int i,int j,long seed) {
+        return i*CELL+CELL/2+(int)(16*point(i,j,seed));
+    }
+
+    private static Site build(AeolianDesert d,int i,int j) {
         long s=d.seed()^0xAC10;
         if(point(i,j,s)<-.58)return null; // 留两成自然空隙，破除等距柱阵
-        int x=i*CELL+CELL/2+(int)(8*point(i,j,s^1));
-        int z=j*CELL+CELL/2+(int)(8*point(i,j,s^2));
+        int x=center(i,j,s^1);
+        int z=center(j,i,s^2);
         double distance=Math.abs(offset(d,x,z));
         if(distance<26 || d.weight(x,z)<.93 || bank(d,x,z,distance)>-12)return null;
-        // point 返回 [-1,1)，半径为 10–22 格。近路或近台缘者按可用空间收缩。
-        double radius=Math.min(16+6*point(i,j,s^3),(distance-10)*.58);
+        // point 返回 [-1,1)，半径 13–28 格。按最近邻距离收缩，岩窗与相邻岩颈间留通道。
+        double radius=Math.min(20.5+7.5*point(i,j,s^3),(distance-10)*.57);
+        for(int u=i-1;u<=i+1;u++)for(int v=j-1;v<=j+1;v++) {
+            if((u==i && v==j) || point(u,v,s)<-.58)continue;
+            double gap=Math.hypot(x-center(u,v,s^1),z-center(v,u,s^2));
+            radius=Math.min(radius,.43*(gap-3));
+        }
+        if(radius<12)return null;
         double angle=Math.PI*point(i,j,s^4);
         double ca=Math.cos(angle),sa=Math.sin(angle);
-        double height=Math.clamp(d.relief()*.12,18,54)*(.95+.27*point(i,j,s^5));
-        boolean arch=radius>=16 && height>20 && point(i,j,s^6)>.18;
+        // 小岩台随宽度降低，少量宽台保留较高岩颈，避免低地出现同高细柱。
+        double height=Math.clamp(d.relief()*.099,18,52)*(.93+.27*point(i,j,s^5))
+                *Math.min(1,radius/19);
+        boolean arch=radius>=17 && height>22 && point(i,j,s^6)>.18;
         double depth=radius*(arch?.54:.82+.11*point(i,j,s^7));
         // 岩窗只能出现在两端都通向谷地的长台上。沿真实短轴正反检查，并为两侧洞口额外留六格。
         if(arch)for(int t=-(int)depth-6;t<=depth+6;t+=2) {
@@ -83,7 +121,17 @@ final class AeolianMesa {
 
     private static Footprint footprint(AeolianDesert d,int x,int z) {
         int i=Math.floorDiv(x,CELL),j=Math.floorDiv(z,CELL);
-        Site a=site(d,i,j);
+        int ni=i+(Math.floorMod(x,CELL)<CELL/2 ? -1 : 1);
+        int nj=j+(Math.floorMod(z,CELL)<CELL/2 ? -1 : 1);
+        var here=footprint(d,x,z,site(d,i,j));
+        if(here!=null)return here;
+        var side=footprint(d,x,z,site(d,ni,j));
+        if(side!=null)return side;
+        var end=footprint(d,x,z,site(d,i,nj));
+        return end!=null ? end : footprint(d,x,z,site(d,ni,nj));
+    }
+
+    private static Footprint footprint(AeolianDesert d,int x,int z,Site a) {
         if(a==null)return null;
         int dx=x-a.x,dz=z-a.z;
         double u=(dx*a.cos+dz*a.sin)/a.radius;
@@ -93,9 +141,9 @@ final class AeolianMesa {
         double radius=Math.sqrt(u*u+v*v-.40*u*u*v*v);
         radius+=.065*noise(x/10.,z/10.,d.seed()^0xAC20);
         if(radius>1)return null;
-        double half=.34+.08*v*v;
+        double half=.38+.07*v*v;
         double opening=a.arch && Math.abs(u)<half
-                ? .23+.39*Math.sqrt(1-u*u/(half*half)) : 0;
+                ? .19+.40*Math.sqrt(1-u*u/(half*half)) : 0;
         // 边缘仅降低约两格，保持外缘岩帽厚度。
         double height=a.height-2*fade(radius,.78,1)+1.4*noise(x/17.,z/17.,d.seed()^0xAC21);
         return new Footprint(height,radius,opening,a.arch);
@@ -121,24 +169,31 @@ final class AeolianMesa {
     // 预先求出三种内退量对应的崖高，不再为每列取 64 次邻域抬升。
     record Section(double blend,double floor,double top,double shallow,double middle,double deep,
                    double table,double radial,double opening,boolean arch,int shift) {
-        double density(int y,double base) {
-            if(blend<=0)return base;
-            double dy=y-floor;
-            int recess=inset(bed(y,shift));
-            double rock= switch(recess) {
+        private double reach(int recess) {
+            return switch(recess) {
                 case 1 -> shallow;
                 case 2 -> middle;
                 case 3 -> deep;
                 default -> top;
             };
-            // 顶部留一层完整的岩板，足够厚的地层才允许向内退。
-            if(top-dy<6)rock=top;
-            boolean solid=dy<=rock;
+        }
+
+        double density(int y,double base) {
+            double dy=y-floor;
+            if(blend==1 && dy>Math.max(top,table))return -MountainSurface.LIMIT;
+            int recess=inset(bed(y,shift));
+            boolean solid=dy<=reach(recess);
+            // alpha.102 陡崖相邻列高差可超过六格。强留列顶会产生悬浮竖条，
+            // 故让薄于三格的檐尖随下方软层退去。整块平顶、坡脚与厚檐不受影响。
+            if(solid && top-dy<2 && dy>deep) {
+                solid=dy-1<=reach(inset(bed(y-1,shift)))
+                        && (top-dy>=1 || dy-2<=reach(inset(bed(y-2,shift))));
+            }
             if(!solid && dy<=table && dy>opening) {
                 // 下部坡脚略宽，腰部收束，肩部连续外扩。拱腿比独立岩颈更厚。
                 double t=dy/table;
-                double neck=arch?.84:.55;
-                double radius=neck+.17*(1-fade(t,0,.35))+(1-neck)*fade(t,.48,.79);
+                double neck=arch?.84:.59;
+                double radius=neck+.24*(1-fade(t,0,.42))+(1-neck)*fade(t,.39,.82);
                 if(t<.74)radius-=recess*.018;
                 solid=radial<=radius;
             }
@@ -158,7 +213,7 @@ final class AeolianMesa {
         double floor=TerrainScale.surface(planet.options(),base+shape.floor*weight,0,
                 TerrainScale.lowland(planet,x,z));
         double wall=shape.wall*weight;
-        double scale=shape.edge>0 ? wall/profile(shape.edge) : 0;
+        double scale=shape.wall>0 ? wall/profile(shape.edge) : 0;
         var f=shape.rock;
         double table=shape.table*weight;
         return new Section(blend,floor,wall,scale*profile(shape.edge-1),scale*profile(shape.edge-2),
