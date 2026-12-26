@@ -146,6 +146,7 @@ final class ReliefZones {
         aeolian=aeolianPlan();
     }
 
+    // alpha.102 两种选址共用当前地图的风蚀版本，预览不再借用另一张地图的活动设置。
     private java.util.List<AeolianDesert> aeolianPlan() {
         // alpha.93 新世界用多斑块气候分布；旧存档缺 aeolianClimate 键时沿用 alpha.91 单斑块算法。
         return options.aeolianClimate() ? aeolianPlanClimate() : aeolianPlanSingle();
@@ -188,7 +189,7 @@ final class ReliefZones {
         double angle=Math.TAU*Planet.point(anchor%W,anchor/W,seed^0xAE1L);
         long salt=seed^((long)x(anchor)<<32)^Integer.toUnsignedLong(z(anchor));
         return java.util.List.of(new AeolianDesert(x(anchor),z(anchor),Math.cos(angle),Math.sin(angle),
-                radius,relief,band.weight(),salt));
+                radius,relief,band.weight(),salt,options.useMesas()));
     }
 
     /**
@@ -254,7 +255,7 @@ final class ReliefZones {
             if(!fits)continue;
             double angle=Math.TAU*Planet.point(i%W,i/W,seed^0xAE1L);
             long salt=seed^((long)x<<32)^Integer.toUnsignedLong(z);
-            placed.add(new AeolianDesert(x,z,Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt));
+            placed.add(new AeolianDesert(x,z,Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt,options.useMesas()));
         }
         return java.util.List.copyOf(placed);
     }
