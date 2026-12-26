@@ -203,6 +203,9 @@ final class FoothillFlora {
             if(y<87 || y>(s.massifs()?770:692) || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
             // 风蚀露岩也属于寒带，不能因为没看到雪就把草皮和花补回去。
             if(s.snowBelts() && AlpineClimate.above(AtlasSettings.active.planet(),s,x,y,z)>=-AlpineClimate.FRINGE)continue;
+            // alpha.101 已按雪线铺过的土雪小径，不能让下游的砂砾路径再次覆盖。
+            if(s.crests() && u<485*s.divide().scale() && y>s.divide().head()-173
+                    && pathDistance(s,u,v)<8)continue;
             var ground=world.getBlockState(p.setY(y));
             // 主水道已避开小径。若其他模组的浅溪穿过小径，只在水面上补窄木板，
             // 留住水源和河床，不跨区块追踪河道，也不在深水和主河汊上搭桥。
@@ -273,17 +276,29 @@ final class FoothillFlora {
             double valley=s.saddles() && !opening ? loam(s,u,v) : 0;
             // 只在气候合适的林隙补栽。已有树、野菜、模组基质与小径保留。
             chance*=1+.53*valley;
+            double pine=0,flowers=0;
             if(s.watersheds() && u>0) {
                 var r=s.divide();
                 double a=u/r.scale(), b=v/r.scale();
                 double width=RiverPlain.meadow(s,r,a,b);
                 double bank=Math.abs(b-r.center(s,a,r.arm(s,a,b)));
-                chance*=.04+.96*fade(bank,width*.52,width*1.16);
+                if(s.front()) {
+                    // alpha.100 林缘沿同一条谷壁起伏。坡脚背风处形成针叶林团，开阔河滩
+                    // 只留散树和花丛。上游寒带、林线与可通行小径继续用原有检查。
+                    double foot=fade(bank,.74*width,1.14*width+13);
+                    double stand=fade(s.noise(a/247,b/184,9905)+.48*grove,-.42,.41);
+                    double mountain=fade(y,149,328)*(1-fade(y,630,769));
+                    pine=foot*mountain*(.39+.51*stand);
+                    chance*=.025+foot*(.36+1.25*stand);
+                    if(ground.is(Blocks.GRASS_BLOCK) && !opening && y>152 && bank>40)
+                        flowers=(1-foot)*fade(s.noise(a/49,b/42,9906)+.46*grove,.17,.72);
+                } else chance*=.04+.96*fade(bank,width*.52,width*1.16);
             }
             p.setY(y+1);
             if(!opening && random.nextDouble()<growth*chance) {
                 Tree type=s.natural() ? mixed(temp,wet,random.nextDouble(),y<175)
                         : species(temp,wet,random.nextDouble());
+                if(pine>0 && random.nextDouble()<pine)type=Tree.SPRUCE;
                 boolean giant=!s.natural() && type==Tree.JUNGLE && wet>.59 && dense>.61
                         && Math.abs((x&15)-7.5)<5 && Math.abs((z&15)-7.5)<5 && random.nextDouble()<.32;
                 var key=switch(type) {
@@ -306,6 +321,11 @@ final class FoothillFlora {
             double patch=s.noise(u/9,v/12,1305);
             var plant=moisture>.71 && patch>.51?Blocks.MOSS_CARPET:
                     random.nextDouble()<.18+.54*moisture?Blocks.FERN:Blocks.SHORT_GRASS;
+            // 花色在同一小片内聚集，尊重已有的群系植被和模组植物。
+            if(flowers>0 && random.nextDouble()<.57*flowers) {
+                double tint=s.noise(u/19,v/16,9907);
+                plant=tint<-.31?Blocks.CORNFLOWER:tint>.39?Blocks.DANDELION:Blocks.OXEYE_DAISY;
+            }
             if(world.isEmptyBlock(p) && plant.defaultBlockState().canSurvive(world,p))
                 changed|=world.setBlock(p,plant.defaultBlockState(),2);
         }

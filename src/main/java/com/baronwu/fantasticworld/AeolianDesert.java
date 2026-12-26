@@ -28,6 +28,16 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
     private static final double MESA_FLAT=.50, MESA_EDGE=2.8;
     // 沟壑用脊状噪声（1-|noise| 的高次幂）切出窄深沟，深度取起伏的 18%（参考图局部起伏 p95/中位 ≈ 2.3）。
     private static final double GULLY_DEPTH=.18, GULLY_POW=2.2;
+    // alpha.97 沟壑加密加深（参考图6 网状沟壑：宽 3–7、切穿 3–5 个色带）：波长缩短、幂次提高、深度 22%。
+    private static final double GULLY_DEPTH_V2=.22, GULLY_POW_V2=3.2, GULLY_W_V2=.26;
+    // alpha.97 圆丘网格边长 34：参考图4 沙海中拔起的馒头状小残丘，半径 5–14、高 ≤24。
+    private static final double BUTTE_CELL=34, BUTTE_R_MIN=5, BUTTE_R_SPAN=9, BUTTE_H_CAP=24;
+
+    /** alpha.97 结构性地貌开关：读当前世界配置；依赖 3D 侵蚀总开关，预览/旧存档返回 false。 */
+    private static boolean structures() {
+        var s=AtlasSettings.active;
+        return s!=null && s.terrain()!=null && s.terrain().aeolianErosion3d() && s.terrain().aeolianStructures();
+    }
 
     double along(int bx,int bz) {return (bx-x)*cos+(bz-z)*sin;}
     double across(int bx,int bz) {return (bz-z)*cos-(bx-x)*sin;}
@@ -86,6 +96,22 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
             double prof=Math.clamp(1-Math.pow(rim,MESA_EDGE),0,1);
             best=Math.max(best,hb*prof);
         }
+        // alpha.97 低地圆丘群（参考图4）：圆顶小残丘散布沙海，严格水平层理由地表规则统一上色。
+        // 只分布在中央走廊之外（corridor>.45），保持走廊平坦沙地与绿洲不受影响。
+        if(structures() && corridor(bx,bz)>.45) {
+            int bi=(int)Math.floor(u/BUTTE_CELL), bj=(int)Math.floor(v/BUTTE_CELL);
+            for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++) {
+                int i=bi+a, j=bj+b;
+                if(Planet.point(i,j,seed^0xAE10L)<-.15)continue; // 约 57% 格子有丘
+                double ox=(Planet.point(i,j,seed^0xAE11L)-.5)*.6*BUTTE_CELL;
+                double oy=(Planet.point(i,j,seed^0xAE12L)-.5)*.6*BUTTE_CELL;
+                double rb=BUTTE_R_MIN+BUTTE_R_SPAN*(Planet.point(i,j,seed^0xAE13L)*.5+.5);
+                double hb=Math.min(BUTTE_H_CAP,relief*(.035+.075*(Planet.point(i,j,seed^0xAE14L)*.5+.5)));
+                double d=Math.hypot(u-(i*BUTTE_CELL+ox),v-(j*BUTTE_CELL+oy))/rb;
+                d/=1+.18*Planet.noise(u/23,v/23,seed^0xAE15L);
+                if(d<1)best=Math.max(best,hb*Math.pow(1-d*d,1.1));
+            }
+        }
         // 走廊内残丘衰减到 4%：保留中央低地的孤立小丘，不阻断沙地走廊。
         return best*(.04+.96*corridor(bx,bz));
     }
@@ -97,21 +123,33 @@ record AeolianDesert(int x, int z, double cos, double sin, double radius, double
              + .15*Planet.noise(u/9,v/9,seed^0xAE0BL);
     }
 
+    /** alpha.99 结构模式崖面平滑版分形：去掉波长 9 的块级高频、压低振幅，
+     *  避免坡面被量化成「随机单块凸凹」再被 bandlands 逐块涂色成碎块；
+     *  崖面起伏交给 3D 连续层理凹槽，色带才能读成水平连续层理。 */
+    private double fbmSmooth(double u,double v) {
+        return .7*Planet.noise(u/67,v/67,seed^0xAE08L)
+             + .3*Planet.noise(u/24,v/24,seed^0xAE09L);
+    }
+
     /** 相对周围低地的抬升贡献（可为负：沟壑下切）。边缘随 weight 淡出，保证与原地形无缝衔接。 */
     double lift(int bx,int bz) {
         double w=weight(bx,bz);
         if(w<=0)return 0;
         double u=along(bx,bz), v=across(bx,bz);
         double cell=radius/CELL_DIV;
-        double gully=Math.pow(Math.max(0,1-Math.abs(Planet.noise(u/(cell*.34),v/(cell*.34),seed^0xAE07L))),GULLY_POW);
+        // alpha.97 沟壑更窄更深更锐（网状沟壑切穿色带）；旧存档缺键沿用 alpha.94 参数。
+        boolean v2=structures();
+        double gw=cell*(v2?GULLY_W_V2:.34), gp=v2?GULLY_POW_V2:GULLY_POW, gd=v2?GULLY_DEPTH_V2:GULLY_DEPTH;
+        double gully=Math.pow(Math.max(0,1-Math.abs(Planet.noise(u/gw,v/gw,seed^0xAE07L))),gp);
         // 走廊内沟壑衰减到 8%：中央沙地保持平坦，沟壑主要发育在残丘之间。
-        double cut=relief*GULLY_DEPTH*gully*(.08+.92*corridor(bx,bz));
+        double cut=relief*gd*gully*(.08+.92*corridor(bx,bz));
         double crest=crest(bx,bz);
         double cor=corridor(bx,bz);
         // alpha.94 多倍频程噪声打破规则阶梯：崖坡振幅大（±13），平顶与走廊衰减保持平整。
         double flatTop=fade(crest/Math.max(1,relief*.7),.82,1);
         double amp=13*(1-.82*flatTop)*(.22+.78*cor);
-        double detail=amp*fbm(u,v);
+        // alpha.99 结构模式：平滑崖面（去块级高频、振幅减半），层理交给 3D 凹槽，避免碎块观感。
+        double detail=v2 ? (amp*.5)*fbmSmooth(u,v) : amp*fbm(u,v);
         double strengthAmp=Math.min(1,strength);
         return w*strengthAmp*(crest-cut+detail-2.5*(1-cor));
     }

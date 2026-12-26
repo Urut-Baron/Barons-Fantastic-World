@@ -55,8 +55,9 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
     }
 
     // 弧脊绕向高原两侧，长波改变脊线走向。谷头在脊线前方，支谷不把主脊切断。
+    static double arc(double b) {return -1050-.000093*b*b;}
     double spine(Site s,double b) {
-        return -1050-.000093*b*b+106*s.noise(b/653,0,8101)+39*s.noise(b/243,0,8102);
+        return arc(b)+106*s.noise(b/653,0,8101)+39*s.noise(b/243,0,8102);
     }
 
     ReliefZones.Zone zone(Site s,double u,double v,ReliefZones.Zone old) {

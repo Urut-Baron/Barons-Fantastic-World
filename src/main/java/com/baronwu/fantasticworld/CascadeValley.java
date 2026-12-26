@@ -26,7 +26,15 @@ final class CascadeValley {
     static double first(Site s){return s.watersheds()?.066:FIRST;}
     static double last(Site s){return s.watersheds()?.098:LAST;}
     private static double base(AlpineDivide r,Site s,double a) {
-        return r.head()-(r.head()-91)*(1-first(s)-last(s))*MountainValley.descent(a/AlpineDivide.PLAIN);
+        double progress=MountainValley.descent(a/AlpineDivide.PLAIN);
+        double grade=(r.head()-91)*(1-first(s)-last(s));
+        double y=r.head()-grade*progress;
+        if(!s.crests())return y;
+        // alpha.101 中游降约 52 格，出口抬 48 格，缩小两处落差。河床、岸边、步道
+        // 和水面都走同一纵坡。弯曲量限制在剩余坡降的 30%，低倍率下也不会出现逆流。
+        double raise=Math.min(48,.27*grade);
+        double sag=Math.min(76,.30*(grade-raise));
+        return y+raise*progress-sag*fade(progress,0,.5)*(1-fade(progress,.5,1));
     }
 
     // 同一横断面共用水位。水道靠近时已越过全部上瀑，切换到另一支流也不会跳高。
@@ -154,6 +162,11 @@ final class CascadeValley {
             double shoulder=s.relief().massif().foreland(s,a,b,original);
             original+=blend*(shoulder-original);
         }
+        if(s.crests()) {
+            // 谷头由下方的斜向小雪脊取代圆丘。中段削低孤立的高包，保留低坡和岸边。
+            double soften=1-fade(a,170,970);
+            original*=1-.48*soften-.19*fade(a,640,1310)*(1-fade(a,2200,3020));
+        }
         return height*land*original;
     }
 
@@ -194,9 +207,21 @@ final class CascadeValley {
             double crag=fade(a,2190,2495)*(1-fade(a,2560,2840));
             buttress=crag*(ridge*34+face*56)*(.81+.41*grain+.18*s.noise(a/34,b/19,8215));
         }
-        if(!s.watersheds() || a<=-180)return floor+h*(.115+.885*shelf)*(.51+.49*open)+texture+buttress;
+        // alpha.101 支峰越过旧草甸起点，必须从冰槽过渡区开始参与混合，不能在旧边界切出竖墙。
+        if(!s.watersheds() || a<=-180 && !s.crests())return floor+h*(.115+.885*shelf)*(.51+.49*open)+texture+buttress;
         double relief=h*(.115+.885*shelf)*(.51+.49*open)+texture;
-        return RiverPlain.height(s,r,a,b,d,path,grain,floor,relief,buttress);
+        double surface=a<=-180?floor+relief+buttress:
+                RiverPlain.height(s,r,a,b,d,path,grain,floor,relief,buttress);
+        if(s.crests() && a<1320 && d>73)
+            surface=s.relief().massif().shoulders.headwall(s,r,a,b,d,path,floor,surface);
+        if(s.crests() && a>0 && a<2850 && d>140 && path>32 && surface>floor+27) {
+            // alpha.101 按与地表相同的层面塑造软岩退台。离开谷壁前收束，不改变河唇和步道。
+            double face=fade(d,140,242)*fade(path,32,96)*fade(surface-floor,27,84)
+                    *fade(a,0,220)*(1-fade(a,2310,2850));
+            var beds=MountainBeds.folded(s,a,b);
+            surface-=face*beds.recess(surface,surface<r.head()+92);
+        }
+        return surface;
     }
 
     static CliffProfile profile(AlpineDivide r,Site s,double a,double b,double rock,double mix,boolean drape) {

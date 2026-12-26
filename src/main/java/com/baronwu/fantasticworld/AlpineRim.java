@@ -15,6 +15,26 @@ record AlpineRim(double left,double right) {
         return new AlpineRim(link(s,fan,edge,-END),link(s,fan,edge,END));
     }
 
+    // alpha.100 翼端从主脊到台缘的交接区必须能容纳岩肩。少量稀疏探点筛掉
+    // 山组压在另一段高原上、或末端隔着整片草甸的方向，然后再用 link 细找鞍口。
+    static boolean fits(Site s,ValleyFan fan,ReliefZones zones) {
+        double k=fan.scale();
+        for(int sign=-1;sign<=1;sign+=2) {
+            double b=sign*END;
+            boolean found=false;
+            for(int a=-1980;a<=540;a+=210) {
+                int x=s.x()+fan.project(a*k,b*k,s.dx(),-s.dz());
+                int z=s.z()+fan.project(a*k,b*k,s.dz(),s.dx());
+                if(Math.abs(zones.edge().crestOffset(x,z))<395 && zones.aspect(x,z)>.28) {
+                    found=true;
+                    break;
+                }
+            }
+            if(!found)return false;
+        }
+        return true;
+    }
+
     private static double link(Site s,ValleyFan fan,PlateauEdge edge,double b) {
         double best=Double.POSITIVE_INFINITY,at=0;
         // 选址时 Site 尚未绑定扇面，必须用新算出的投影。台缘多次折返时优先接近处。

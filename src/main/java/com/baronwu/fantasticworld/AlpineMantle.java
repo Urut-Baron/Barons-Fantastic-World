@@ -51,6 +51,24 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         if(zones!=null && zones.options().valley().snowBelts() && zones.snowy() && y>=210) {
             var site=HangingValleys.at(planet.valleys(),x,z);
             double excess=AlpineClimate.above(planet,site,x,y,z);
+            if(site!=null && site.crests() && y>site.divide().head()-173) {
+                double a=site.along(x,z)/site.divide().scale();
+                // alpha.101 步道靠近雪线时以间歇草皮与薄雪穿过碎石带。河道、冰舌与深雪不改。
+                if(a> -524 && a<485 && excess> -197 && excess<51 && slope<.85 && face<=1
+                        && !planted && site.divide().trailDistance(site,site.along(x,z),site.across(x,z))<4.8+1.7*grain) {
+                    var profile=CliffProfile.at(site,x,z);
+                    if(profile!=null && !profile.waterBasin() && profile.blend()>.95 && Math.abs(y-profile.floor())<9)
+                        return thaw(pos,site,x,y,z,excess,dust,wind);
+                }
+                // 山脚岩裙避开河滩和谷底林地，低洼林窗保留土壤。雪线以下先露岩再入林。
+                if(excess< -AlpineClimate.FRINGE && excess> -175 && a> -1880 && a<787) {
+                    double b=site.across(x,z)/site.divide().scale();
+                    double d=Math.abs(b-site.divide().center(site,a,site.divide().arm(site,a,b)));
+                    double ledge=site.noise(a/124,b/82,10121)+.36*grain;
+                    if(d>86 && Math.abs(b)<2010 && slope+.34*ledge>.21+.006*(-excess-22))
+                        return flank(pos,x,y,z,face,slope,dust,planted,ROCK,site);
+                }
+            }
             if(excess>=-AlpineClimate.FRINGE) {
                 double shade=(heights[k+6*side]-heights[k-6*side])/(12*Math.sqrt(1+slope*slope));
                 shade*=Math.tanh(-z/3500.);
@@ -76,6 +94,19 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                     }
                 }
                 return changed;
+            }
+        }
+        // alpha.101 在谷壁按坡度切出连续露头，按实际山腰高度留住宽阔河滩和林台。
+        if(zones!=null && zones.options().valley().crests() && y>=162 && (slope>.59 || face>=2)) {
+            var local=HangingValleys.at(planet.valleys(),x,z);
+            if(local!=null && local.crests()) {
+                double a=local.along(x,z)/local.divide().scale(),b=local.across(x,z)/local.divide().scale();
+                if(a> -350 && a<2840 && Math.abs(b)<1980) {
+                    double d=Math.abs(b-local.divide().center(local,a,local.divide().arm(local,a,b)));
+                    double relief=local.noise(a/142,b/165,10122);
+                    if(d>105 && (slope>.79+.26*relief || face>=3))
+                        return flank(pos,x,y,z,face,slope,dust,planted,ROCK,local);
+                }
             }
         }
         // 谷肩在植被阶段前已备好土。这里不再用高原通用裸岩线覆盖树根或把草地换回石头。
@@ -127,6 +158,15 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                     }
                 }
                 if(zones.naturalFoothills())soil=soil.weathered(y,slope,basin,grain,face);
+                // alpha.101 离开三谷山组后，沿原有台缘通道继续留土雪带，带外只在林窗留草皮。
+                if(flank && zones.options().valley().crests() && y>=576 && y<950
+                        && zones.zone(x,z).range()>.095 && HangingValleys.at(planet.valleys(),x,z)==null) {
+                    double route=zones.trail(x,z);
+                    if(route>.78 && !planted && slope<.80 && face<=1 && y>=637 && y<810)
+                        return thaw(pos,null,x,y,z,y-746,dust,wind);
+                    if(soil.snow().depth()==0 && route<.55 && slope+.26*grain>.40-.28*fade(y,617,761))
+                        return flank(pos,x,y,z,face,slope,dust,planted,ROCK,null);
+                }
                 if(soil.snow().depth()>0 && ValleyWeather.warm(planet,x,y,z))
                     soil=new AlpineSoil(slope<1?3:0,Math.max(.2,soil.temperature()),new SnowDrift(0,0,0,false));
                 if (flora!=null && soil.depth()>0 && soil.snow().depth()==0)
@@ -248,11 +288,37 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         return changed;
     }
 
+    private static final AlpineSoil ROCK=new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
+
+    private boolean thaw(BlockPos.MutableBlockPos pos,HangingValleys.Site site,int x,int y,int z,
+                         double excess,boolean dust,double wind) {
+        var old=world.getBlockState(pos.set(x,y,z));
+        if(!AlpineSurface.mountainMaterial(old) || old.is(Blocks.PACKED_ICE) || old.is(Blocks.BLUE_ICE))return false;
+        var above=world.getBlockState(pos.setY(y+1));
+        if(!above.isAir() && !dust)return false;
+        double patch=site==null?Planet.noise(x/14.,z/15.,planet.seed()^10123)
+                :site.noise(x/14.,z/15.,10123)+.28*site.noise(x/4.,z/5.,10124);
+        double frost=patch+.31*wind+excess/143.;
+        boolean snowy=frost>-.47;
+        var ground=patch<-.56?Blocks.ANDESITE.defaultBlockState():Blocks.GRASS_BLOCK.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.SnowyDirtBlock.SNOWY,snowy);
+        boolean changed=world.setBlock(pos.setY(y),ground,2);
+        if(snowy || dust) {
+            var state=snowy?Blocks.SNOW.defaultBlockState().setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,
+                    1+(int)(3*fade(frost,-.47,.73))):Blocks.AIR.defaultBlockState();
+            changed|=world.setBlock(pos.setY(y+1),state,2);
+        }
+        return changed;
+    }
+
     private boolean flank(BlockPos.MutableBlockPos pos,int x,int y,int z,int face,double slope,
                           boolean dust,boolean planted,AlpineSoil soil,HangingValleys.Site folded) {
         var beds=folded==null?MountainBeds.column(planet.seed(),x,z,planet.zones().naturalFoothills()):
                 MountainBeds.folded(folded,folded.along(x,z)/folded.divide().scale(),folded.across(x,z)/folded.divide().scale());
-        boolean varied=folded!=null?folded.shoulders():variedRock(x,z);
+        boolean bands=folded!=null?folded.crests():planet.options().valley().crests()
+                && y>510 && planet.zones().zone(x,z).range()>.09;
+        boolean valley=bands && folded!=null && folded.along(x,z)>0 && y<folded.divide().head()+92;
+        boolean varied=!bands && (folded!=null?folded.shoulders():variedRock(x,z));
         var snow=soil.snow();
         int cover=snow.depth();
         int dirt=soil.depth();
@@ -283,7 +349,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             } else if (d<cover+dirt) {
                 next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
             } else {
-                RockBody host=folded==null?beds.at(h):beds.outcrop(h);
+                RockBody host=bands?beds.strata(h,valley):folded==null?beds.at(h):beds.outcrop(h);
                 next=rock(host,x,h,z,varied && d<=face+3,slope>.48 && d<=face+2);
             }
             if (!old.is(next) || next==Blocks.GRASS_BLOCK && dust)

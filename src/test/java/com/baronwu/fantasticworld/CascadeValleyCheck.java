@@ -37,7 +37,8 @@ public final class CascadeValleyCheck {
                 check(bank.floor()>=w.level()+1 && bank.floor()<w.level()+21,"raised bed "+a+" "+bank.floor()+" "+w.level());
             }
         }
-        check(drops==2 && previous<97,"missing drop or high exit");
+        // alpha.101 内陆出口整体升高，仍须有两级跌水且河面按新纵坡降至谷口。
+        check(drops==2 && (s.crests()?previous>=115 && previous<145:previous<97),"missing drop or high exit "+previous);
         int first=upper(arm);
         double b=r.center(s,first,arm);
         var top=water(r,s,first,b);
@@ -69,7 +70,7 @@ public final class CascadeValleyCheck {
             if(a>1400 && a<2150)middle=Math.max(middle,h);
             if(a>3000)foot=Math.max(foot,h);
         }
-        check(hi>high && high>middle && middle>foot && foot<150,"valley relief "+hi+" "+high+" "+middle+" "+foot);
+        check(hi>high && high>middle && middle>foot && foot<(s.crests()?198:150),"valley relief "+hi+" "+high+" "+middle+" "+foot);
     }
 
     public static void main(String[] args) {
@@ -82,6 +83,10 @@ public final class CascadeValleyCheck {
         props.setProperty("cascadeValleys","false");
         check(!TerrainOptions.read(props,false).valley().cascades(),"rollback");
         verify(AlpineWatershedCheck.previous());
+        var last=new Properties();
+        TerrainOptions.DEFAULT.write(last);
+        last.remove("alpineCrests");
+        verify(TerrainOptions.read(last,true));
         verify(TerrainOptions.DEFAULT);
     }
 

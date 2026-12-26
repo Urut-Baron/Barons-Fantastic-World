@@ -4,6 +4,23 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+## alpha.101　连成一侧的雪峰、谷头支脊与高原植被
+
+- 雪山沿高原一侧延伸，相邻主峰共用雪鞍。另一侧向平原敞开。峰顶加宽后收尖，侧脊贴坡加厚，岩层在雪沟之间露出。
+- 从谷底看，近处的支峰和远处的主脊共用雪线。顺河下行，浅色岩台、林地和草甸逐渐增多。默认尺度下，中游到出口的主河落差比 alpha.100 少约 100 格。海岸不跟着内陆平原抬升。
+- 高原和冰冠保留原有群系。在合适的草坡和低处林窗可见已安装模组的部分树木和花草。支持的候选来自 Biomes O’ Plenty、Regions Unexplored 和 Nature’s Spirit，均为可选。雪线附近沿通道保留草皮、碎石与薄雪。
+- 包含 alpha.98 的雪线补植调度修复、alpha.99 的风蚀结构修正和 alpha.100 的单侧山带。
+
+请用默认设置**新建世界**体验。已保存的旧地形配置继续使用原布局，避免区块接缝。开启指令后可用 `/bfw go front` 看雪峰，`/bfw go saddle` 看鞍部，`/bfw go valley` 看河谷，`/bfw go plateau` 看高原。
+
+[同一种子的山形和水位对照图](docs/BFW-alpha101-comparison.jpg)由地形函数采样绘制，只展示山形和水位，未渲染方块材质、树木和光影。
+
+## alpha.98　修复雪线补植引发的集成服务器死锁（含风蚀沙漠结构性地貌）
+
+- 修复进世界后区块不显示、指令无反馈、退出卡"保存世界"的死锁。根因是雪线补植在区块生成任务（`ChunkEvent.Load`）内写方块，触发 Sable 物理钩子同步读取邻区块，主线程等待尚未完成的自己。
+- alpha.90 用 `server.execute` 延后写入并未生效：`BlockableEventLoop.execute` 在同一线程且不在可重入 `managedBlock` 内时会就地执行。本版改用 `server.tell(new TickTask(...))` 无条件入队，写入真正排到当前区块任务返回之后。修复 cherry-pick 自 `gpt/snowplant-tell-alpha97`（866becf），只改写入调度，不改地形。
+- 本分支同时包含 alpha.97 风蚀沙漠结构性地貌（大跨度拱门/蘑菇石群/圆丘群/连续层理凹槽，见 docs/worldgen-design.md）。死锁链与修复依据见 `docs/verification.md` alpha.98 条目（活进程线程转储 + 反编译核对）。
+
 ## alpha.96　环绕高原的山脊与河面纵坡
 
 - 山脊沿高原两侧展开，谷地两翼按实际扇面寻找衔接点。主峰位置保持不变，山腰和鞍背加宽，削弱陡坡上过薄的岩片。

@@ -43,6 +43,7 @@ final class AlpineGardens {
             if(y<122 || y>r.head()+r.rise()*344)continue;
             double u=s.along(x,z),v=s.across(x,z),a=u/k,b=v/k;
             if(a< -2060 || a>2890 || Math.abs(b)>2010 || r.clearing(s,u,v))continue;
+            if(s.crests() && a> -530 && a<485 && r.trailDistance(s,u,v)<8)continue;
             var soil=world.getBlockState(p.set(x,y,z));
             var above=world.getBlockState(p.setY(y+1));
             if(!above.isAir() && !above.is(Blocks.SNOW))continue;
@@ -70,6 +71,7 @@ final class AlpineGardens {
             // 缓坡在植被生成前已铺一层薄土。石台外缘也能蓄苔，避开深土草甸和有植株的表面。
             boolean ledge=grass && slope>.24 && d>95 && patch>.12
                     && world.getBlockState(p.below(3)).is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD);
+            if(s.crests() && !grass && !moss && excess> -153)continue;
             if(grass && !ledge) {
                 // 草甸花丛有空隙，面向河流的一带仍可耕作和建造。
                 if(slope>.66 || roll>.18*fade(patch,.09,.74))continue;
@@ -96,6 +98,12 @@ final class AlpineGardens {
         if(!above.isAir())world.setBlock(origin,Blocks.AIR.defaultBlockState(),2);
         world.setBlock(root,Blocks.DIRT.defaultBlockState(),2);
         var random=RandomSource.create(planet.seed()^origin.asLong()^8932L);
+        // alpha.101 只在原定的背风林窗换成冷杉、落叶松等耐寒树种。保留原树回退和失败回滚。
+        if(planet.options().valley().crests()) {
+            var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+            var candidate=AlpineFeatures.tree(trees,random,true,tree);
+            if(candidate!=tree && candidate.place(world,ctx.chunkGenerator(),random,origin))return true;
+        }
         if(tree.place(world,ctx.chunkGenerator(),random,origin))return true;
         world.setBlock(root,soil,2);
         if(!above.isAir())world.setBlock(origin,above,2);

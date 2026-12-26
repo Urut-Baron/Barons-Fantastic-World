@@ -65,6 +65,7 @@ final class AlpineMassif {
     }
 
     Peak main() {return peaks[0];}
+    Peak peak(int i) {return peaks[i];}
 
     static AlpineMassif plan(Site s,AlpineDivide r) {
         // 两道内脊夹着主谷。主峰落在其中一条脊上，留约三成谷距给主冰槽。
@@ -80,6 +81,21 @@ final class AlpineMassif {
             double bend=r.center(s,-850,0);
             centre=bend+side*Math.max(275,side*(centre-bend));
             // 一主一副，两旁的小峰前后错开，避免等距的锯齿。谷侧小峰比主脊低一层。
+            if(s.crests()) {
+                // alpha.101 每侧四个有独立坡面的峰，沿脊展开到两翼。按实际谷宽分配峰距，
+                // 第三峰跨过侧河，第四峰接上台缘。高差在峰顶消化，不能再把底座一起吹大。
+                double inner=Math.clamp(Math.abs(centre-mid),298,390);
+                double gap=Math.clamp(.43*Math.abs(offset),399,525);
+                double b=mid+side*inner;
+                peaks[i]=peak(s,r,b,216,i==0?851:782,i);
+                b+=side*gap;
+                peaks[2+i]=peak(s,r,b,177,(side==lead?694:728),2+i);
+                b+=side*(gap+44*Planet.point(i,3,s.seed()^10101));
+                peaks[4+i]=peak(s,r,b,269,(side==lead?768:720),4+i);
+                b+=side*(431+52*Planet.point(i,4,s.seed()^10101));
+                peaks[6+i]=peak(s,r,b,187,634,6+i);
+                continue;
+            }
             peaks[i]=peak(s,r,centre,202,i==0?777:626,i);
             peaks[2+i]=peak(s,r,mid+.78*offset,151,556,2+i);
             peaks[4+i]=peak(s,r,outer+side*(390+96*Planet.point(i,2,s.seed()^8401)),221,597,4+i);
@@ -116,10 +132,12 @@ final class AlpineMassif {
             // alpha.96 鞍道中线高程不动。向背坡和谷侧拓宽肩部，长缓鞍与短凹口交替。
             double t=Math.abs(delta)/span;
             double belly=fade(t,0,.31)*(1-fade(t,.34,1));
-            base+=belly*(94+36*s.noise(b/516,0,9605));
+            base+=belly*(s.crests()?23+19*s.noise(b/516,0,9605):94+36*s.noise(b/516,0,9605));
         }
         double detail=fade(Math.abs(delta),15/r.scale(),161);
         double taper=1-fade(side,1880,2860);
+        // 新版让峰背跨过旧脊轴，消除贴着主峰的窄深切槽。两端仍还给湖盆及低地。
+        if(s.crests())detail=fade(delta,-381,-37);
         if(detail==0)return r.rise()*base*taper;
         if(faces!=null) {
             // 谷侧、横切面和峰背共用同一组支脊。保留可通行的雪鞍及高原一侧湖盆。

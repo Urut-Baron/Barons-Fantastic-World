@@ -65,7 +65,9 @@ final class AlpineFlora {
                     if(mixed)tree=random.nextDouble()<.46 ? TreeFeatures.BIRCH : TreeFeatures.OAK;
                     var trees=world.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
                     var feature=trees.getOrThrow(tree);
-                    if(site!=null && site.cascading())
+                    // alpha.101 高原缓坡也可从已加载的林木地物挑选树种，不依赖附近有谷口。
+                    if(site!=null && site.cascading() || mixed && planet.options().valley().crests()
+                            && world.getBiome(pos).is(PlateauBiome.KEY))
                         feature=AlpineFeatures.tree(trees,random,tree==TreeFeatures.SPRUCE,feature);
                     if (feature.place(world,gen,random,pos.immutable())) {
                         changed=true;

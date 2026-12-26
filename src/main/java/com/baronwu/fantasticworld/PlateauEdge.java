@@ -9,7 +9,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 final class PlateauEdge {
     private final EarthLayout earth;
     private final int pole;
-    private final boolean chains, asymmetric, rim;
+    private final boolean chains, asymmetric, rim, frontRange;
     private final double cell, scale, width, transition;
     private final float[] inset=new float[N], style=new float[N], setback=new float[N];
     private final boolean[] mainland=new boolean[N];
@@ -18,6 +18,7 @@ final class PlateauEdge {
         this.asymmetric=asymmetric;
         this.chains=chains;
         rim=options.valley().rim();
+        frontRange=options.valley().front();
         this.earth=earth;
         this.pole=pole;
         cell=4.*pole/W;
@@ -90,6 +91,25 @@ final class PlateauEdge {
         return 970+276*noise(x,z,58,8153)+95*noise(x,z,147,9600);
     }
 
+    // alpha.100 只沿高原面向赤道的半侧接峰。side 来自整片高原的中心，不随局部
+    // 山脚法线转向，因而凹湾不会把山脊绕回背坡。背坡只走下面原有的长缓坡。
+    private Zone front(int x,int z,double side,double d,double table,double fjord) {
+        if(side<=0 || table<=.56 || fjord>=.16 || d>7200)return new Zone(table,0,fjord);
+        double reach=fade(side,.085+.074*noise(x,z,41,9900),.44);
+        if(reach==0)return new Zone(table,0,fjord);
+        double offset=d-axis(x,z);
+        double fold=noise(x,z,64,9601);
+        // 较窄的内坡把台面留给草原。横向收窄山肩，不用降低整条脊线来缩小占地。
+        double half=width*(offset>0?.62:.78)*(1+.16*fold);
+        double distance=Math.abs(offset)*Math.pow(scale,.26);
+        if(distance>=half)return new Zone(table,0,fjord);
+        double inland=fade(earth.cachedMargin(x,z),.009,.056)*(1-fade(fjord,.04,.16));
+        double pass=fade(noise(x,z,106,8154)+.38*fold+.25*noise(x,z,232,9602),-.62,.55);
+        // 主轴上的低鞍仍能承雪，两翼在端部自行降回台面，海岸和峡湾保持开口。
+        double chain=(.77+.20*pass)*(1-fade(distance/half,0,1));
+        return new Zone(table,reach*chain*inland*fade(table,.56,.95),fjord);
+    }
+
     private Zone ring(int x,int z,double d,double table,double fjord) {
         if(fjord>=.16 || table<=.43 || d>10500)return new Zone(table,0,fjord);
         // 在台缘法线方向量宽，小世界沿用旧缩放。山肩有宽窄变化，内坡更短，给高原腹地留出草甸。
@@ -117,6 +137,7 @@ final class PlateauEdge {
             double table=fade(d,-ramp,0);
             // 维护提示：此处控制高原边缘的区域权重。扇形两翼的弯曲由 ValleyFan 处理，避免在两处重复弯折。
             if(divides) {
+                if(frontRange)return front(x,z,side,d,table,fjord);
                 if(rim)return ring(x,z,d,table,fjord);
                 // alpha.81 大陆中部的长脊顺着台缘等高线转弯，连接相距很远的三谷山组。
                 // 保留高原背面开口。小世界以实际格数限制坡度，海岸和峡湾不延伸山带。

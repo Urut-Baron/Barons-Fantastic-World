@@ -63,10 +63,13 @@ final class StoneArch {
     private static List<Site> divides(List<Choice> choices,ReliefZones zones,EarthLayout earth,int pole,IcecrownRift rift) {
         var result=new ArrayList<Site>();
         // 只在建图时做稀疏陆地检查。先安置完整山系，再检查尚有空间的小型大陆。
-        for(double k:new double[]{1,.84,.68,.54}) {
+        // alpha.100 先排能接住两翼的山组，再给狭小大陆补位。候选点只在建图时计算。
+        boolean oneSide=zones.options().valley().front();
+        for(int pass=oneSide?0:1;pass<=1;pass++)for(double k:new double[]{1,.84,.68,.54}) {
             next:for(var c:choices) {
                 Site s=c.site();
-                if(zones.aspect(s.x(),s.z())<-.24)continue;
+                // alpha.100 区域山带与局部山组共用坡向。只改台缘权重会让背面重新长出孤峰。
+                if(zones.aspect(s.x(),s.z())<(oneSide?.22:-.24))continue;
                 if(Math.abs(s.x())+5310*k>=2*pole || Math.abs(s.z())+5310*k>=pole)continue;
                 // 远离相邻地形的衔接边缘，确保按列取到的山组唯一。
                 for(var other:result)
@@ -76,6 +79,22 @@ final class StoneArch {
                 // alpha.83 在实际扇面上检查陆地，避免两翼伸进海里，又不要求扇形外的空角是陆地。
                 // 维护提示：候选点还没绑定地形表，必须用候选尺度直接投影两翼再检查海岸，否则展开后谷口可能落海。
                 var fan=ValleyFan.plan(s,k);
+                if(oneSide) {
+                    // 在实际扇面上检查中鞍和两翼，允许山尾逐渐降低，不让核心翻越台面中心。
+                    for(int v=-2400;v<=2400;v+=600) {
+                        double u=AlpineDivide.arc(v);
+                        int x=s.x()+fan.project(u*k,v*k,s.dx(),-s.dz());
+                        int z=s.z()+fan.project(u*k,v*k,s.dz(),s.dx());
+                        if(zones.aspect(x,z)<(v==0?.19:.045))continue next;
+                        // 扇翼可在局部台缘内外摆动。也检查展开后的山肩，防止小陆块的山尾折回背面。
+                        for(int a=-2200;a<=0;a+=550) {
+                            x=s.x()+fan.project(a*k,v*k,s.dx(),-s.dz());
+                            z=s.z()+fan.project(a*k,v*k,s.dz(),s.dx());
+                            if(zones.aspect(x,z)<-.04)continue next;
+                        }
+                    }
+                }
+                if(pass==0 && !AlpineRim.fits(s,fan,zones))continue;
                 for(int u=-2900;u<=3950;u+=360)for(int v=-2630;v<=2630;v+=375) {
                     int x=fan==null?s.x(u*k,v*k):s.x()+fan.project(u*k,v*k,s.dx(),-s.dz());
                     int z=fan==null?s.z(u*k,v*k):s.z()+fan.project(u*k,v*k,s.dz(),s.dx());
