@@ -100,7 +100,19 @@ final class CascadeValley {
         // 维护提示：这里存水帘顶端的绝对高度，零表示没有水帘。Meltwater.place 从下游水面向上补齐落差。
         int fall=step>0 && bank<.79 ? (int)Math.floor(y+step*(r.head()-91)):0;
         double depth=5+8*(1-fade(pool,.29,1));
-        return new Meltwater(bank,(int)Math.floor(y),depth,fade(-a,104,545),fall);
+        // alpha.96 用原版八档水量表示出山缓坡。水流向下，LEVEL 从 0 增到 7 后落入下一格。
+        // 只按距各自河心的横距错开水纹，用山组横坐标会让弯道的河心在缓坡上逆流。
+        double frost=fade(-a,104,545);
+        if(!s.rim() || a<=-104 || fall!=0)
+            return new Meltwater(bank,(int)Math.floor(y),depth,frost,fall,0);
+        double flow=fade(a,-104,0)*fade(Math.abs(first)*r.scale(),3,21)*fade(Math.abs(last)*r.scale(),4,24);
+        // 汇合区停用横向扰动，等三条中线重合才逐渐恢复，避免最近支流切换时水面断开。
+        double lateral=(1-fade(a,1110,1380)+fade(a,2200,2350))*d;
+        double cross=.34*Math.sin(lateral/13)+.13*Math.sin(lateral/7)*s.noise(b/52,0,9610);
+        double surface=y+flow*cross;
+        int level=(int)Math.floor(surface);
+        int liquid=(int)Math.round(flow*(7-(int)((surface-level)*8)));
+        return new Meltwater(bank,level,depth,frost,fall,liquid);
     }
 
     // 谷山由错开的矮山簇和宽缓山肩构成。顺流的基面及相对高度分别降低。

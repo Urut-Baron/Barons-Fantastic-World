@@ -13,7 +13,7 @@ import static com.baronwu.fantasticworld.AlpineDivide.*;
  * alpha.81 融水剖面。按分水岭坐标定河床、湖岸与跌水，两次装饰都只写本区块。
  * 冰舌上游以雪为主，冰面渐露，下游转成开放水面。融化是沿程景观变化。
  */
-record Meltwater(double bank,int level,double depth,double frost,int fall) {
+record Meltwater(double bank,int level,double depth,double frost,int fall,int liquid) {
     // 河床和水位由同一剖面决定。水线外先筑出岸唇，再融入山坡，防止水悬在空中。
     // 维护提示：河心、岸坡和原地表在这里衔接。检查悬河时对比同一横截面的原地面、修正河床和水位。
     double bed(double ground) {
@@ -149,7 +149,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
             depth=5+7*(1-fade(Math.min(low,Math.min(reservoir,pool)),.35,1));
             ice=fade(-a,170,714);
         }
-        return new Meltwater(bank,(int)Math.floor(Math.min(1300,line)),depth,ice,fall);
+        return new Meltwater(bank,(int)Math.floor(Math.min(1300,line)),depth,ice,fall,0);
     }
 
     // 维护提示：这里实际写入水方块。若预览有河而实景缺水，检查 CliffGarden 的两次调用和水帘高度。
@@ -220,6 +220,9 @@ record Meltwater(double bank,int level,double depth,double frost,int fall) {
                         :frost>.8 && h==w.level ? Blocks.SNOW_BLOCK.defaultBlockState()
                         :frost>.36 ? (patch>.18?Blocks.BLUE_ICE:Blocks.PACKED_ICE).defaultBlockState()
                         :Blocks.WATER.defaultBlockState();
+                // alpha.96 深层仍为水源，冰舌和瀑帘不覆盖。未承托的下降水不能改成横向流。
+                if(w.liquid>0 && h==w.level && block.is(Blocks.WATER) && supported)
+                    block=block.setValue(LiquidBlock.LEVEL,w.liquid);
                 changed|=world.setBlock(pos,block,2);
             }
         }
