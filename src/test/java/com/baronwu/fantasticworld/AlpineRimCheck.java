@@ -29,6 +29,16 @@ public final class AlpineRimCheck {
         return old;
     }
 
+    // 仅用于重放 alpha.96 环形山带，避免把历史地形指标强加到新世界。
+    static TerrainOptions ring() {
+        var p=new Properties();
+        TerrainOptions.DEFAULT.write(p);
+        p.remove("alpineFront");
+        var opt=TerrainOptions.read(p,true);
+        check(opt.valley().rim() && !opt.valley().front(),"changed saved ring");
+        return opt;
+    }
+
     private static double height(Site s,double a,double b) {
         var r=s.divide();
         return r.profile(s,a*r.scale(),b*r.scale()).floor();
@@ -99,7 +109,7 @@ public final class AlpineRimCheck {
             int pole=i%2==0?32000:16000;
             var geo=new Geography(true,pole,1,1,1,1,1,1);
             var original=Planet.create(seed,geo,old);
-            var revised=Planet.create(seed,geo,TerrainOptions.DEFAULT);
+            var revised=Planet.create(seed,geo,ring());
             check(revised.valleys().size()==original.valleys().size(),"valley count");
             before.add(original);
             after.add(revised);

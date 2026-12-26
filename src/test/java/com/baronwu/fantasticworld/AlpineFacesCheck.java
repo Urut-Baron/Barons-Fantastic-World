@@ -57,7 +57,8 @@ public final class AlpineFacesCheck {
         for(int pole:new int[]{16000,32000,64000})for(int seed=0;seed<4;seed++) {
             var geo=new Geography(true,pole,1,1,1,1,1,1);
             var prior=Planet.create(seed,geo,old).valleys();
-            var current=Planet.create(seed,geo,TerrainOptions.DEFAULT).valleys();
+            // 这里隔离山面算法，要用相同的旧选址比较。alpha.100 的台缘选址另由 AlpineFrontCheck 校验。
+            var current=Planet.create(seed,geo,AlpineRimCheck.ring()).valleys();
             check(prior.size()==current.size(),"moved groups");
             for(int i=0;i<current.size();i++) {
                 var s=current.get(i);
