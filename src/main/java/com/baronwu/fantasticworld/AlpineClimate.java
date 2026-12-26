@@ -24,7 +24,9 @@ final class AlpineClimate {
         double cold=Math.max(MIN_COLD,106-78*latitude+wind);
         // alpha.101 谷头支峰仍按同一雪线覆雪，沿河下行后才逐步转为岩壁、针叶林和草甸。
         double edge=(s.crests()?fade(a,468,1560):valleyEdge(a))+fade(-a,1940,2630)+fade(Math.abs(b),1970,2650);
-        return r.head()+r.rise()*cold+EDGE_RISE*edge;
+        double snow=r.head()+r.rise()*cold+EDGE_RISE*edge;
+        // 与客户端的避风谷底共用暖区上限，不能让同一列既盖上永久积雪又被判成雨区。
+        return s.crests()?Math.max(snow,r.head()+MIN_COLD*r.rise()+Math.min(275,EDGE_RISE*valleyEdge(a))):snow;
     }
 
     static double above(Planet p,Site s,int x,int y,int z) {
@@ -90,6 +92,13 @@ final class AlpineClimate {
                     0,wind,grain,rib-.5,true,true);
             // 增厚雪缘，仍然在陡峭的迎风岩肋留出风蚀窗口。
             double retention=s.watersheds()?.115+.045*chute:0;
+            if(s.crests() && pass<.13 && high<741) {
+                // alpha.101 凸肋和有厚度的迎风壁露出成片岩层，背风雪沟和最高峰冠不剥雪。
+                double sweep=.73*scarp+.50*rib+.24*groove+.14*wind-.34*hollow-.17*shade;
+                double shoulder=fade(high,10,180)*(1-fade(high,580,741));
+                if(slope>.55 && sweep>1.03-.29*shoulder+.20*shelter)
+                    return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
+            }
             boolean wall=bare>.91+.28*shelter+retention && slope>(s.watersheds()?.74:.68) && high<733;
             if(wall && (shelter<.62 || pack.depth()<6 || slope>2.25))
                 return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));

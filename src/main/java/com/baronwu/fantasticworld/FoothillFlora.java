@@ -203,6 +203,9 @@ final class FoothillFlora {
             if(y<87 || y>(s.massifs()?770:692) || !world.isEmptyBlock(p.set(x,y+1,z)))continue;
             // 风蚀露岩也属于寒带，不能因为没看到雪就把草皮和花补回去。
             if(s.snowBelts() && AlpineClimate.above(AtlasSettings.active.planet(),s,x,y,z)>=-AlpineClimate.FRINGE)continue;
+            // alpha.101 已按雪线铺过的土雪小径，不能让下游的砂砾路径再次覆盖。
+            if(s.crests() && u<485*s.divide().scale() && y>s.divide().head()-173
+                    && pathDistance(s,u,v)<8)continue;
             var ground=world.getBlockState(p.setY(y));
             // 主水道已避开小径。若其他模组的浅溪穿过小径，只在水面上补窄木板，
             // 留住水源和河床，不跨区块追踪河道，也不在深水和主河汊上搭桥。

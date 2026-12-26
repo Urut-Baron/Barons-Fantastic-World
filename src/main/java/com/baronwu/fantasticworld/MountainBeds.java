@@ -39,6 +39,26 @@ record MountainBeds(long seed,double offset,double thickness,double seam) {
         return new MountainBeds(s.seed(),offset,49+10*s.noise(u/195,v/179,8708),seam);
     }
 
+    // alpha.101 山脉与谷壁按同一地层面的世界高度取材。浅色厚层夹深色薄层，
+    // 只让纹理在层面附近尖灭；不能再让逐块的 exposed 将整条岩带覆盖掉。
+    RockBody strata(int y,boolean valley) {
+        double phase=(y-800+.57*offset+2*seam)/(valley?74:52);
+        int i=(int)Math.floor(phase);
+        double h=phase-i;
+        double patch=seam+.22*Math.sin(phase*3.1);
+        if(h<.12+.054*patch)return valley?RockBody.TUFF:RockBody.DEEPSLATE;
+        if(h>.90-.03*patch)return RockBody.ANDESITE;
+        if(valley) {
+            if((i&1)==0)return patch>.45?RockBody.CALCITE:RockBody.DIORITE;
+            return patch<-.24?RockBody.ANDESITE:RockBody.STONE;
+        }
+        return switch(Math.floorMod(i,3)) {
+            case 0 -> patch>.36?RockBody.DIORITE:RockBody.STONE;
+            case 1 -> patch<-.44?RockBody.DEEPSLATE:RockBody.ANDESITE;
+            default -> patch<-.36?RockBody.STONE:RockBody.TUFF;
+        };
+    }
+
     // 用成片侵入岩打断主层。高反差岩石只在局部露头，层间以石头和安山岩过渡。
     RockBody outcrop(int y) {
         double layer=(y-800+offset)/thickness;
