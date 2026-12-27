@@ -181,6 +181,9 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
                 while(y>bottom && world.isEmptyBlock(pos.set(x,y-1,z)))y--;
             }
             double patch=s.noise(a/19,b/12,8178);
+            // alpha.105 冰舌内部沿斜交的压裂带露出冰块，冰缘仍由原冻结阈值控制。
+            double seam=s.valleyScale().passes() && w.frost>.36
+                    ? s.noise((a+.58*b)/11,b/6,10512)+.43*s.noise(a/3,b/4,10513):0;
             var ground=world.getBlockState(pos.set(x,y,z));
             // alpha.103 原版浅熔岩湖可能在装饰时挖穿有水的河床。只凝固将与水直接
             // 相接的原版熔岩表面一层，不越过岩层搜索，也不改变深洞和其他模组的流体。
@@ -232,13 +235,25 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
                         && !state.is(Blocks.SNOW) && !state.is(Blocks.MOSS_CARPET))continue;
                 double frost=w.frost+.17*patch+.1*w.bank;
                 var block=!supported || h>w.level ? Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,8)
-                        :frost>.8 && h==w.level ? Blocks.SNOW_BLOCK.defaultBlockState()
-                        :frost>.36 ? (patch>.18?Blocks.BLUE_ICE:Blocks.PACKED_ICE).defaultBlockState()
+                        :frost>.8 && h==w.level && seam<.38 ? Blocks.SNOW_BLOCK.defaultBlockState()
+                        :frost>.36 ? (patch+.52*seam>.18?Blocks.BLUE_ICE:Blocks.PACKED_ICE).defaultBlockState()
                         :Blocks.WATER.defaultBlockState();
                 // alpha.96 深层仍为水源，冰舌和瀑帘不覆盖。未承托的下降水不能改成横向流。
                 if(w.liquid>0 && h==w.level && block.is(Blocks.WATER) && supported)
                     block=block.setValue(LiquidBlock.LEVEL,w.liquid);
                 changed|=world.setBlock(pos,block,2);
+            }
+            if(finish && supported && s.valleyScale().passes() && w.frost>.46 && w.bank<.86 && w.fall==0) {
+                // 冰脊仅在原冰面之上长一至三格。由绝对坐标定形，不随装饰次数增高。
+                var base=world.getBlockState(pos.set(x,w.level,z));
+                if(!(base.is(Blocks.SNOW_BLOCK) || base.is(Blocks.BLUE_ICE) || base.is(Blocks.PACKED_ICE)))continue;
+                int ridge=(int)Math.round(3*fade(w.frost,.46,.85)*fade(seam+.41*patch,.12,1.09));
+                for(int n=1;n<=ridge;n++) {
+                    var old=world.getBlockState(pos.set(x,w.level+n,z));
+                    if(!old.isAir() && !old.is(Blocks.SNOW))break;
+                    var cap=n==ridge && patch<-.08?Blocks.SNOW_BLOCK:seam>.72?Blocks.BLUE_ICE:Blocks.PACKED_ICE;
+                    changed|=world.setBlock(pos,cap.defaultBlockState(),2);
+                }
             }
         }
         return changed;

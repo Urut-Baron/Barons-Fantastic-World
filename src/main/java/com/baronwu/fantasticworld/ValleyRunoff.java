@@ -46,7 +46,44 @@ record ValleyRunoff(double left,double right,double shelf,double share) {
 
     // 两道唇线的间距沿横向变化。只依赖固定横坐标，岸坡剖面和水帘反算不会错开。
     double bench(Site s,double b) {
-        return shelf+3.5*s.noise(b/23,0,10305)+1.7*s.noise(b/9,0,10306);
+        double span=shelf+3.5*s.noise(b/23,0,10305)+1.7*s.noise(b/9,0,10306);
+        if(!s.valleyScale().passes())return span;
+        // alpha.105 外唇两翼向潭面伸出，主帘退入深处。小山组留四格实宽，
+        // 斜向取整后也要能分辨两帘之间的浅槽。不能用随顺流距离摆动的河心。
+        var r=s.divide();
+        double side=b-r.center(s,CascadeValley.FINAL,0);
+        double wing=fade(Math.abs(side),21,65)*(1-fade(Math.abs(side),84,135));
+        double reach=(side<0)==(left>right)?15:7;
+        return Math.max(4/r.scale(),span+wing*reach);
+    }
+
+    // alpha.105 主帘在高岩槛下长落，侧帘先落入更低的岩池。只在分流岩带
+    // 过渡，保持同一股水横向平整。两级合计不变，河床、湿岩和水柱共用此比例。
+    double lowerShare(Site s,double b) {
+        if(!s.valleyScale().passes())return share;
+        var r=s.divide();
+        double side=b-r.center(s,CascadeValley.FINAL,0);
+        double main=.80+.4*(share-.64);
+        double wing=(side<0)==(left>right)?.49:.62;
+        return main+(wing-main)*fade(Math.abs(side),28,48);
+    }
+
+    // alpha.105 两段分汊共用横断面水位。副槽先从主河内分离，再平顺地回到主河。
+    // 岛心始终偏离主线，窄支流和瀑布上下的消能潭不额外开槽。
+    double braid(Site s,double a,double d,double width,double bank) {
+        double side=left>right?-1:1;
+        boolean upper=a<2500;
+        double t=(a-(upper?2275:2875))/(upper?95:136);
+        if(Math.abs(t)>=1 || width<=22)return bank;
+        double split=(1-t*t)*(1-t*t)*fade(width,22,29);
+        double lateral=d*(upper?side:-side);
+        double noise=s.noise(a/42,side,10503);
+        double offset=width*(.48+1.17*split)+4*noise;
+        double branch=Math.abs(lateral-offset)/(width*(.42+.08*noise));
+        double channel=Math.min(bank,branch);
+        double bar=1-fade(Math.abs(lateral-.54*offset),.065*width,.39*width);
+        double island=1.64*bar*fade(split,.28,.83);
+        return Math.max(bank+(channel-bank)*fade(split,0,.32),island);
     }
 
     double channel(Site s,double d,double broad,double rock) {
@@ -54,6 +91,12 @@ record ValleyRunoff(double left,double right,double shelf,double share) {
         double scale=.72+.1*count();
         double main=Math.abs(d)/(scale*(28+5*broad+4*rock));
         double supply=d<0?left:right;
+        // alpha.105 两条支谷都干涸时，从上潭较湿一岸的低缺口溢出一帘窄水。
+        // 从同一上潭取水，随崖面裂隙稍偏，退入消能潭后自然消失，不接通干谷。
+        if(s.valleyScale().passes() && count()==1 && (d<0)==(left>right)) {
+            double crack=48+4*rock+2*s.noise(d/15,0,10507);
+            return Math.min(main,Math.abs(Math.abs(d)-crack)/(6.5+1.1*broad));
+        }
         if(supply<=0)return main;
         double distance=59+12*supply+3*s.noise(d/41,0,10307);
         double secondary=Math.abs(Math.abs(d)-distance)/(11+6*supply+2*broad+2*rock);

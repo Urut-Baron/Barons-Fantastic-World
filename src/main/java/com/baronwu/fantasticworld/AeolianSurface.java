@@ -183,7 +183,9 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
         double distance=Math.abs(AeolianMesa.offset(d,x,z));
         // 主沙路和开阔沙斑共用浅沙。用相干色块代替逐列抽签，红土只占台面一部分。
         double patch=.72*Planet.noise(x/15.,z/15.,seed^0xAE31L)+.28*Planet.noise(x/6.,z/6.,seed^0xAE32L);
-        boolean road=distance<4+1.5*Planet.noise(x/21.,z/21.,seed^0xAE36L);
+        // alpha.105 侧路和矿道内都不栽树，地表先铺好再放支架。
+        boolean road=d.galleries() && (Math.abs(AeolianMesa.exit(d,x,z))<5 || section.mine()!=null)
+                || distance<4+1.5*Planet.noise(x/21.,z/21.,seed^0xAE36L);
         for(int y=top;y>=lo;y--) {
             var old=world.getBlockState(p.set(x,y,z));
             if(!substrate(old) || garden!=null && AlpineFeatures.foreign(old))continue;
@@ -239,6 +241,8 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                 if(!old.equals(layer))changed|=world.setBlock(p.set(x,y,z),layer,2);
             }
         }
+        if(section.mine()!=null && section.blend()==1)
+            changed|=AeolianMine.decorate(world,d,section.mine(),x,floor,z);
         return changed;
     }
 

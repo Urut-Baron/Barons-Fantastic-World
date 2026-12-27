@@ -55,8 +55,10 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         // 低地只在有针叶林候选群系的区块计算周边坡度，避免给海洋多读一整圈高度。
         var site=planet!=null && planet.zones()!=null && planet.zones().curved()
                 ? HangingValleys.at(planet.valleys(),x0+8,z0+8) : null;
-        if ((site==null || !site.cascading()) && chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(minY) &&
-                (!conifers || !ConiferBelt.lowland(world,x0,z0)))return changed;
+        boolean low=(site==null || !site.cascading()) && chunk.getHighestFilledSectionIndex() < chunk.getSectionIndex(minY)
+                && (!conifers || !ConiferBelt.lowland(world,x0,z0));
+        boolean foldsEnabled=planet!=null && planet.options().valley().passes();
+        if(low && (!foldsEnabled || !SnowFold.present(chunk)))return changed;
         int[] heights = new int[SIDE*SIDE];
         // 先取雕刻前的岩面，树冠和刚铺过的薄雪不能影响相邻列的坡度。
         for (int j = 0; j < SIDE; j++) for (int i = 0; i < SIDE; i++) {
@@ -66,6 +68,8 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
                     ? Heightmap.Types.OCEAN_FLOOR_WG : Heightmap.Types.OCEAN_FLOOR;
             heights[j*SIDE+i] = near.getHeight(type, x & 15, z & 15);
         }
+        // alpha.105 通过调色板补到的低海拔雪地只铺层雪，不改变原群系的植被与岩层。
+        if(low)return changed | SnowFold.place(world,planet,x0,z0,heights,SIDE);
         var state = world.getLevel().getChunkSource().randomState();
         var climate = state.sampler().temperature();
         var drift = state.getOrCreateNoise(DRIFT);
@@ -162,6 +166,9 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         }
         if(planet!=null && zones!=null && planet.options().valley().crests() && flora!=null)
             changed|=HighlandFlora.understory(world,planet,site,x0,z0,heights,SIDE);
+        // alpha.105 最后才铺细雪，不参与树木选址。所有主世界露天雪坡都用相同的薄层过渡。
+        if(foldsEnabled)
+            changed|=SnowFold.place(world,planet,x0,z0,heights,SIDE);
         return changed;
     }
 

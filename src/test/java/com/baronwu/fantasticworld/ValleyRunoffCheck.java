@@ -42,6 +42,14 @@ public final class ValleyRunoffCheck {
         if(f.wet(arm))check(steps==3 && previous>=115 && previous<145,"wrong steps or outlet "+steps+"/"+previous);
     }
 
+    // alpha.105 将原版对比固定在补谷之前，新版选址另做跨版本验证。
+    private static TerrainOptions priorLayout() {
+        var props=new Properties();
+        TerrainOptions.DEFAULT.write(props);
+        props.remove("alpinePasses");
+        return TerrainOptions.read(props,true);
+    }
+
     public static void main(String[] args) {
         var p=new Properties();
         TerrainOptions.DEFAULT.write(p);
@@ -57,7 +65,7 @@ public final class ValleyRunoffCheck {
         for(int i=0;i<12;i++) {
             var geo=new Geography(true,i%2==0?32000:16000,1,1,1,1,1,1);
             long seed=rng.nextLong();
-            var planet=Planet.create(seed,geo,TerrainOptions.DEFAULT);
+            var planet=Planet.create(seed,geo,priorLayout());
             var prior=Planet.create(seed,geo,old);
             check(planet.valleys().size()==prior.valleys().size(),"moved valleys");
             for(int j=0;j<planet.valleys().size();j++) {

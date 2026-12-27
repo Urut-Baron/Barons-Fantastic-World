@@ -39,7 +39,10 @@ final class AtlasExport {
         String sectionOut = System.getProperty("bfw.section.out");
         boolean map = mapOut != null && !mapOut.isBlank();
         boolean section = sectionOut != null && !sectionOut.isBlank();
-        if (!map && !section) return;
+        // alpha.105 独立测试服直接调用正式地球仪管线，便于核对地图与实地河床。
+        String globeOut=System.getProperty("bfw.globe.out");
+        boolean globe=globeOut!=null && !globeOut.isBlank();
+        if (!map && !section && !globe) return;
         long started = System.currentTimeMillis();
         try {
             ServerLevel level = server.overworld();
@@ -47,11 +50,35 @@ final class AtlasExport {
             var random = level.getChunkSource().randomState();
             if (map) renderMap(level, generator, random, mapOut);
             if (section) renderSection(level, generator, random, sectionOut);
+            if (globe) renderGlobe(level,random,globeOut);
             LOG.info("BFW render finished in {} ms", System.currentTimeMillis() - started);
         } catch (Throwable t) {
             LOG.error("BFW render failed", t);
         }
         server.halt(false);
+    }
+
+    // 与 GlobeScreen 静止后的本地地势图同分辨率、同光照，不把调试标记写进图像。
+    private static void renderGlobe(ServerLevel level,net.minecraft.world.level.levelgen.RandomState state,
+                                    String out) throws Exception {
+        int pole=AtlasSettings.active.geography().pole();
+        int x=Integer.getInteger("bfw.globe.x",0),z=Integer.getInteger("bfw.globe.z",0);
+        int zoom=Math.clamp(Integer.getInteger("bfw.globe.zoom",4),1,16);
+        int size=320;
+        var center=GlobeView.center(pole,-2*pole,4*pole,x,z);
+        var view=center.move(center.lon(),center.lat(),zoom);
+        var pixels=GlobeTile.render(view,AtlasRelief.Layer.TERRAIN,size,state,null,
+                level.getMinBuildHeight(),level.getHeight(),level.getSeaLevel());
+        var img=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);
+        for(int j=0;j<size;j++)for(int i=0;i<size;i++) {
+            double u=((2*i+1.)/size-1)/zoom,v=(1-(2*j+1.)/size)/zoom;
+            if(u*u+v*v>=1)continue;
+            int at=3*(j*size+i);
+            int rgb=(pixels[at]&255)<<16 | (pixels[at+1]&255)<<8 | (pixels[at+2]&255);
+            img.setRGB(i,j,0xff000000|GlobeTile.light(rgb,u,v,true));
+        }
+        ImageIO.write(img,"png",new File(out));
+        LOG.info("BFW globe: centre ({}, {}) zoom {} -> {}",x,z,zoom,out);
     }
 
     // ---- 高度图 ----

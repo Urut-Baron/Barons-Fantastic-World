@@ -84,7 +84,10 @@ public final class ValleyWeather {
         var p=AtlasSettings.active.planet();
         if(p==null || !p.options().valley().watersheds())return;
         var areas=p.valleys().stream().filter(HangingValleys.Site::watersheds)
-                .map(s->new Area(s.x(),s.z(),s.dx(),s.dz(),s.divide().head(),s.divide().rise(),s.divide().fan())).toList();
+                // alpha.105 发送同一扇面的两个经向原点，沿用旧版天气包格式。
+                .flatMap(s->java.util.stream.IntStream.of(0,s.relief().wrap()).distinct()
+                        .mapToObj(offset->new Area(s.x()+offset,s.z(),s.dx(),s.dz(),
+                                s.divide().head(),s.divide().rise(),s.divide().fan()))).toList();
         PacketDistributor.sendToPlayer(player,new Sync(areas));
     }
 }

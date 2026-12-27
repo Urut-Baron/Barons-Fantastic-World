@@ -7,7 +7,7 @@ import static com.baronwu.fantasticworld.AtlasSettings.number;
 /** 平面布局、相对起伏和旧存档的坡长分开保存。所有缩放都属于当前世界。 */
 record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, Band rift,
                       Band aeolian, String aeolianBiome, boolean aeolianClimate, boolean aeolianErosion3d,
-                      boolean aeolianStructures, boolean aeolianMesas, boolean aeolianGardens,
+                      boolean aeolianStructures, boolean aeolianMesas, boolean aeolianGardens, boolean aeolianGalleries,
                       double transition, Valley valley, Land land, boolean scaled) {
     record Band(double weight, double size, double height) {
         Band(double weight,double size) { this(weight,size,1); }
@@ -24,8 +24,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     record Valley(double width,double height,boolean plateauFloor,boolean spurs,boolean ranges,boolean divides,boolean cascades,
-                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds,boolean rim,boolean front,boolean crests,boolean runoff) {
-        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
+                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds,boolean rim,boolean front,boolean crests,boolean runoff,boolean passes) {
+        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
     }
     record Land(double continent,double island,double chain) {
         static final Land NORMAL=new Land(1,1,1);
@@ -36,12 +36,12 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     static final TerrainOptions DEFAULT = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,
-            Band.NORMAL,Band.NORMAL,new Band(1,1),"aeolian",true,true,true,true,true,1.5,Valley.NORMAL,Land.NORMAL,true);
+            Band.NORMAL,Band.NORMAL,new Band(1,1),"aeolian",true,true,true,true,true,true,1.5,Valley.NORMAL,Land.NORMAL,true);
     static final TerrainOptions LEGACY = new TerrainOptions(Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,Band.NORMAL,1);
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
         // alpha.91 风蚀沙漠是独立地貌：旧式构造（LEGACY 与旧检查）默认关闭，避免改动既有对照基准。
-        this(plateau,grassland,mountain,ocean,rift,new Band(0,1),"aeolian",false,false,false,false,false,transition,
-                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
+        this(plateau,grassland,mountain,ocean,rift,new Band(0,1),"aeolian",false,false,false,false,false,false,transition,
+                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
     }
 
     // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
@@ -98,14 +98,18 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         boolean mesas=Boolean.parseBoolean(p.getProperty("aeolianMesas",world?"false":"true"));
         // alpha.104 旧世界保留原岩帽和植被。新版崖脚林地依赖新版的宽岩檐和崖腰阶地。
         boolean gardens=Boolean.parseBoolean(p.getProperty("aeolianGardens",world?"false":"true"));
+        // alpha.105 新谷口和矿廊独立保存。旧地图不能在边界拼上半座雪山或残台。
+        boolean passes=runoff && Boolean.parseBoolean(p.getProperty("alpinePasses",world?"false":"true"));
+        boolean galleries=gardens && Boolean.parseBoolean(p.getProperty("aeolianGalleries",world?"false":"true"));
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
-                Band.read(p,"ocean"),Band.read(p,"rift"),aeolian,biomeChoice(p),aeolianClimate,aeolianErosion3d,aeolianStructures,mesas,gardens,
+                Band.read(p,"ocean"),Band.read(p,"rift"),aeolian,biomeChoice(p),aeolianClimate,aeolianErosion3d,aeolianStructures,mesas,gardens,galleries,
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
-                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds,rim,front,crests,runoff),
+                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds,rim,front,crests,runoff,passes),
                 new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
     }
 
+    boolean useGalleries() { return useGardens() && aeolianGalleries; }
     boolean useGardens() { return useMesas() && aeolianGardens; }
     boolean useMesas() { return aeolianErosion3d && aeolianStructures && aeolianMesas; }
 
@@ -129,6 +133,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         p.setProperty("aeolianErosion3d",Boolean.toString(aeolianErosion3d));
         p.setProperty("aeolianStructures",Boolean.toString(aeolianStructures));
         p.setProperty("aeolianMesas",Boolean.toString(aeolianMesas));
+        p.setProperty("alpinePasses",Boolean.toString(valley.passes()));
+        p.setProperty("aeolianGalleries",Boolean.toString(aeolianGalleries));
         p.setProperty("aeolianGardens",Boolean.toString(aeolianGardens));
         if(!scaled) {
             p.setProperty("plateauTransition",Double.toString(transition));

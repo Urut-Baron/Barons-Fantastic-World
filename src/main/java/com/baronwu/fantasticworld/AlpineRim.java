@@ -45,7 +45,9 @@ record AlpineRim(double left,double right) {
             double cost=Math.abs(edge.crestOffset(x,z))+.12*Math.abs(a+1120);
             if(cost<best){best=cost;at=a;}
         }
-        return at;
+        // alpha.105 小陆块有时只在平原方向找到最近台缘。让肩峰收回主脊，
+        // 否则低地扇面的横向衰减会把鞍口压到雪线以下。
+        return s.valleyScale().passes() && fan.scale()<.54?Math.min(at,-390):at;
     }
 
     double axis(Site s,AlpineDivide r,double b) {

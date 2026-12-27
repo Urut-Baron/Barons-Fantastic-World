@@ -69,10 +69,12 @@ final class TerrainScreen extends Screen {
                 // alpha.102 在预览里调节地貌比例时保留风蚀算法版本。
                 AtlasSettings.active.terrain().aeolianMesas(),
                 // alpha.104 改动滑块时沿用当前沙漠版本，避免预览与新存档选用不同剖面。
-                AtlasSettings.active.terrain().aeolianGardens(),TerrainOptions.DEFAULT.transition(),
+                AtlasSettings.active.terrain().aeolianGardens(),
+                // alpha.105 两个版本开关随当前预览传入服务端，调节尺寸时不重置。
+                AtlasSettings.active.terrain().aeolianGalleries(),TerrainOptions.DEFAULT.transition(),
                 // alpha.103 调整宽高时原样带回存档的布局开关，避免拖动滑块意外切换山谷生成版本。
                 new TerrainOptions.Valley(values[9][1],values[9][2],valley.plateauFloor(),valley.spurs(),valley.ranges(),
-                        valley.divides(),valley.cascades(),valley.fan(),valley.massifs(),valley.snowBelts(),valley.faces(),valley.saddles(),valley.shoulders(),valley.watersheds(),valley.rim(),valley.front(),valley.crests(),valley.runoff()),
+                        valley.divides(),valley.cascades(),valley.fan(),valley.massifs(),valley.snowBelts(),valley.faces(),valley.saddles(),valley.shoulders(),valley.watersheds(),valley.rim(),valley.front(),valley.crests(),valley.runoff(),valley.passes()),
                 new TerrainOptions.Land(values[6][2],values[7][2],values[8][2]),true);
     }
     private void slider(int x,int y,int i,int j) {

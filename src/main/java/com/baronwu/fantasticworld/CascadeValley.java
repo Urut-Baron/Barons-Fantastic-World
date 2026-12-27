@@ -24,7 +24,12 @@ final class CascadeValley {
 
     // 新谷将大部分落差分给连续纵坡，保留支流的独立上瀑和汇流后的下瀑。
     static double first(Site s){return s.watersheds()?.066:FIRST;}
-    static double last(Site s){return s.watersheds()?.098:LAST;}
+    // alpha.105 把纵坡的一部分留给主瀑。狭谷保留约百格总落差，宽谷可容纳
+    // 约一百五十格的巨瀑。只重新分配落差，台面、出口高度和上瀑比例保持不变。
+    static double last(Site s) {
+        if(!s.valleyScale().passes())return s.watersheds()?.098:LAST;
+        return .218+.084*fade(s.divide().scale(),.38,.90);
+    }
     private static double base(AlpineDivide r,Site s,double a) {
         double progress=MountainValley.descent(a/AlpineDivide.PLAIN);
         double grade=(r.head()-91)*(1-first(s)-last(s));
@@ -57,7 +62,15 @@ final class CascadeValley {
         // alpha.103 瀑唇切穿长短不同的节理。跌水前后都用固定的横坐标，防止斜瀑回折。
         if(r.runoff()==null || Math.abs(d)>220)return edge;
         double joint=5.8*Math.sin(d/13+r.phase())+3.7*s.noise(d/8,1,10316)+1.5*s.noise(d/4,1,10317);
-        return edge+joint*(1-fade(Math.abs(d),129,220));
+        // 急流中心向上游冲退约 32 格，两边的岩肩向潭面包拢。两级共用同一条凹弧。
+        double active=1-fade(Math.abs(d),129,220);
+        if(s.valleyScale().passes()) {
+            // 节理合成振幅限在八格内，避免一侧的随机尖角抵消凹弧。边缘连续接回旧山肩。
+            double recess=FINAL-32*(1-fade(Math.abs(d),0,98))
+                    +.43*joint+2.1*Math.sin(d/36+r.phase())+1.1*s.noise(d/31,1,8202);
+            return edge+active*(recess-edge);
+        }
+        return edge+joint*active;
     }
 
     static boolean spillway(double a,Meltwater w) {
@@ -118,6 +131,9 @@ final class CascadeValley {
         // alpha.103 岩肋只推开岸线，真正的岩体由同一列河床生成，不能往帘中悬空塞石块。
         if(flowPlan!=null && last> -58 && tail<74)
             bank=flowPlan.ledge(s,last,tail,d,bank);
+        // alpha.105 宽河在汇流末段和出潭后绕过冲积岛。保持主河心与两侧步道不动。
+        if(s.valleyScale().passes() && arm==0 && a>2180 && a<3040)
+            bank=flowPlan.braid(s,a,d,width,bank);
         double nearest=Math.abs(first)<Math.abs(tail)?first:tail;
         if(flowPlan!=null)bank=flowPlan.shoal(s,nearest,d,bank);
         if(bank>=2)return null;
@@ -126,9 +142,10 @@ final class CascadeValley {
         double step=first>=0 && first*r.scale()<1.85 ? first(s) : below && last*r.scale()<2.15 ? last(s) : 0;
         if(flowPlan!=null && below && tail<12) {
             // 以总落差反推岩台水位；两唇间距在最小山组中也要大于帘厚。
-            if(tail<0)y+=flowPlan.share()*last(s)*(r.head()-91);
+            double lowerShare=flowPlan.lowerShare(s,b);
+            if(tail<0)y+=lowerShare*last(s)*(r.head()-91);
             double distance=tail<0?last:tail;
-            double fraction=tail<0?1-flowPlan.share():flowPlan.share();
+            double fraction=tail<0?1-lowerShare:lowerShare;
             // 缝隙留薄水，水量集中的槽心加厚。随横向岩性错落，避免整面等厚水墙。
             double thickness=2.15+2.25*(1-Math.min(bank,1))+.78*s.noise(b/7,1,10310);
             // 第一帘厚度小于岩台的实际投影长度，最窄山组也要留一段能见天光的浅槽。
@@ -237,7 +254,7 @@ final class CascadeValley {
             // 岸坡按与水面相同的两道唇线分配落差，在远岸淡出以免步道形成横坎。
             double run=a-lip(r,s,b)-flowPlan.bench(s,b);
             double lower=descent(run,d,365,72);
-            last+=flowPlan.share()*(lower-last)*(1-fade(d,92,190));
+            last+=flowPlan.lowerShare(s,b)*(lower-last)*(1-fade(d,92,190));
         }
         drop+=last(s)*last;
         double floor=base(r,s,a)-(r.head()-91)*drop;
@@ -259,6 +276,12 @@ final class CascadeValley {
                 double rock=flowPlan.wet(side)?1:.36;
                 double back=1-fade(a,2545,2635);
                 buttress*=rock*(.52+.4*back+.31*s.noise(a/29,b/21,10314));
+                // 峡口两壁高低错开，外侧留出缓坡观景道，潭面向下游敞开。
+                if(s.valleyScale().passes()) {
+                    double wall=fade(d,69,120)*(1-fade(d,138,195));
+                    double arc=1-fade(Math.abs(a-2530-.52*d),31,172);
+                    buttress+=wall*arc*fade(path,8,45)*(54+19*grain+14*s.noise(a/38,b/31,10502));
+                }
             }
         }
         // alpha.101 支峰越过旧草甸起点，必须从冰槽过渡区开始参与混合，不能在旧边界切出竖墙。
@@ -276,6 +299,27 @@ final class CascadeValley {
             surface-=face*beds.recess(surface,surface<r.head()+92);
         }
         return surface;
+    }
+
+    // alpha.105 两股水帘之间留下向潭边倾斜的岩脚。壁面在两层硬岩处缓下来，
+    // 给水雾带的苔藓与杜鹃留出落脚处。只抬高原有干岸，不能挡水或填浅消能潭。
+    private static double apron(AlpineDivide r,Site s,double a,double b,Meltwater w,double ground) {
+        if(w!=null && w.bank()<=1.08)return ground;
+        double side=b-r.center(s,FINAL,0);
+        if(Math.abs(side)>=145)return ground;
+        double run=a-lip(r,s,b)-r.runoff().bench(s,b);
+        if(run<0 || run>=52)return ground;
+        // 各道节理伸出 18 到 52 个局部单位，沿用实际瀑口的弧度。外缘收回到原山肩以内。
+        double joint=s.noise(side/16,run/25,10514);
+        double reach=35+17*joint;
+        double t=run/reach;
+        if(t>=1)return ground;
+        double dry=w==null?1:fade(w.bank(),1.08,1.81);
+        double spread=fade(Math.abs(side),5,12)*(1-fade(Math.abs(side),88,145));
+        // 两道缓台错开，使不同宽度的岩脚不连成水平石阶。
+        double shape=1-.48*fade(t,0,.24)-.30*fade(t,.31,.56)-.22*fade(t,.67,1);
+        double relief=(.41+.15*joint+.07*s.noise(side/6,run/9,10515))*(r.head()-91)*last(s);
+        return Math.max(ground,line(r,s,a,true,a-upper(0))+dry*spread*shape*relief);
     }
 
     static CliffProfile profile(AlpineDivide r,Site s,double a,double b,double rock,double mix,boolean drape) {
@@ -333,6 +377,8 @@ final class CascadeValley {
             // 雪枕只在侧缘略微隆起。老鞍道中心、裸岩和谷底不抬升，也不铲平鞍底。
             height+=s.relief().massif().saddles(s).lift(s,a,b);
         }
+        if(s.valleyScale().passes() && a>FINAL-66 && a<FINAL+160)
+            height=apron(r,s,a,b,w,height);
         height=TerrainScale.cap(height);
         return new CliffProfile(s,a*k,b*k,0,d,0,height,w==null?2:w.bank(),w==null?0:w.level(),
                 grain,0,null,null,new MountainApron(height,mix));

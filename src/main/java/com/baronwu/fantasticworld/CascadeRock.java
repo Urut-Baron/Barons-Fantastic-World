@@ -22,7 +22,9 @@ final class CascadeRock {
         if(top<w.level()-4 || top>w.level()+9)return false;
         // 内唇和外唇的局部湿壁沿水帘向下延伸。远离落差只染潭缘一两层。
         double face=upper<0?upper:lower;
-        double portion=upper<0?1-r.runoff().share():r.runoff().share();
+        // alpha.105 错层岩池的两道湿壁随各自的水帘结束。
+        double lowerShare=r.runoff().lowerShare(s,b);
+        double portion=upper<0?1-lowerShare:lowerShare;
         int wall=(int)Math.round((r.head()-91)*CascadeValley.last(s)*portion);
         int depth=face> -5 && face<0 ? wall+2:2;
         double shade=s.noise(a/13,b/9,10320);

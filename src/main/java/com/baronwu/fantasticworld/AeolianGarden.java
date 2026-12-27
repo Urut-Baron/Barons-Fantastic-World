@@ -41,6 +41,11 @@ final class AeolianGarden {
         // 露天约四分之一铺苔，檐下约三分之二。中间用窄草带过渡到沙地。
         if(valley)wet+=covered?.43:.035;
         double tint=.71*noise(x/17.,z/15.,seed^0xAE31)+.29*noise(x/5.,z/6.,seed^0xAE32);
+        // alpha.105 沙、苔藓和原生草斑在边缘交错。保留高株竞争距离和模组植物优先级。
+        if(d.galleries()) {
+            wet+=.22*noise(x/3.,z/4.,seed^10524)+.10*point(x,z,seed^10525);
+            tint+=.25*noise(x/4.,z/3.,seed^10526);
+        }
         double cut=cap?.63:valley?.27:.39;
         Cover cover=wet>cut?Cover.MOSS:wet>cut-.12 && !cap?Cover.TURF:
                 tint>(valley?.44:.22)?Cover.RED:Cover.SAND;
