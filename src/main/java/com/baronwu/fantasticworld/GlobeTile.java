@@ -76,12 +76,13 @@ final class GlobeTile {
             int ocean=blend(0x103457,0x257799,(height+50)/43.);
             return blend(blend(ocean,0x5ac5bf,(height+10)/10.),0x8acbdc,(polar-.77)*4);
         }
-        int land=height<90?blend(0x397e59,0x93ac63,height/90.):
-                height<265?blend(0x93ac63,0xb69e68,(height-90)/175.):
-                height<530?blend(0xb69e68,0x93ac75,(height-265)/265.):
-                height<760?blend(0x93ac75,0x776e62,(height-530)/230.):
-                height<990?blend(0x776e62,0xc3cccf,(height-760)/230.):
-                blend(0xc3cccf,0xf8fafc,(height-990)/240.);
+        // alpha.103 按相对海拔区分低地、台面、岩脊和雪峰。Y≈790 的冰冠已在灰白带内。
+        int land=height<100?blend(0x377c59,0x83a860,height/100.):
+                height<345?blend(0x83a860,0xb6ac6f,(height-100)/245.):
+                height<535?blend(0xb6ac6f,0xcdaf80,(height-345)/190.):
+                height<640?blend(0xcdaf80,0x877e77,(height-535)/105.):
+                height<810?blend(0x877e77,0xd3dce1,(height-640)/170.):
+                blend(0xd3dce1,0xf8fafc,(height-810)/320.);
         return blend(land,0xe1f1f5,(polar-.61)*4.6);
     }
     static int blend(int a,int b,double t) {

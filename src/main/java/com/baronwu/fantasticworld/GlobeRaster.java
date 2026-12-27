@@ -3,9 +3,23 @@ package com.baronwu.fantasticworld;
 import net.minecraft.world.level.levelgen.*;
 import java.util.concurrent.CancellationException;
 
+/**
+ * alpha.103 控制地球仪首帧和中景的海拔。先读本世界的密度包装与地貌配置，再单独判断水深。
+ * GlobeTile 复用 Heights，精确选点仍走 AtlasSurface。
+ */
 final class GlobeRaster {
     static final int W=384, H=W/2, LENGTH=W*H;
     static final byte[] EMPTY=new byte[0];
+
+    // alpha.103 风蚀层和缓存层包在抬升之外。只解开已知的单输入包装，不能在任选的密度分支里找峰值。
+    static ColumnLift column(DensityFunction f) {
+        while(true) {
+            if(f instanceof DensityFunctions.HolderHolder holder)f=holder.function().value();
+            else if(f instanceof AeolianCarve carve)f=carve.argument();
+            else if(f instanceof DensityFunctions.MarkerOrMarked marker)f=marker.wrapped();
+            else return f instanceof ColumnLift c?c:null;
+        }
+    }
 
     // 概览与中景统一采样实际海拔的近似值。近景另用密度零点补充局部细节。
     static final class Heights {
@@ -17,12 +31,11 @@ final class GlobeRaster {
         Heights(RandomState state,int sea,int depth) {
             this.sea=sea;
             this.depth=depth;
-            DensityFunction f=state.router().initialDensityWithoutJaggedness();
-            while (f instanceof DensityFunctions.HolderHolder h) f=h.function().value();
-            lift=f instanceof ColumnLift column ? column.lift() : DensityFunctions.zero();
+            var column=column(state.router().initialDensityWithoutJaggedness());
+            lift=column!=null ? column.lift() : DensityFunctions.zero();
             coast=state.sampler().continentalness();
             tall=settings.planet()!=null && settings.geography().smoothMountains()
-                    && settings.geography().tallPeaks() && f instanceof ColumnLift col && col.mountainDepth().isPresent();
+                    && settings.geography().tallPeaks() && column!=null && column.mountainDepth().isPresent();
         }
 
         int height(int x,int z) {
@@ -51,11 +64,8 @@ final class GlobeRaster {
                     if(valley!=null)h-=valley.cut()*Math.max(0,h-valley.bed());
                     var site=HangingValleys.at(settings.planet().valleys(),x,z);
                     var cliff=site==null?null:CliffProfile.at(site,x,z);
-                    if(cliff!=null) {
-                        // 维护提示：地球仪也要套用局部山谷剖面，仅取大陆基础高度会漏掉出山谷地。
-                        h=cliff.top(h);
-                        if(site.divided() && cliff.waterBasin())h=Math.max(h,cliff.waterline());
-                    }
+                    // 保留河床到着色阶段，提前抬到水面会让中景的湖泊与河道消失。
+                    if(cliff!=null)h=cliff.top(h);
                 }
             }
             return (int)Math.round(Math.clamp(h,sea,sea+depth-1));
@@ -77,7 +87,9 @@ final class GlobeRaster {
             for(int i=0;i<W;i++) {
                 int x=wrap.x().period()==0 ? (int)Math.round(((i+.5)/W-.5)*4*pole)
                         : wrap.x().min()+(int)((i+.5)/W*wrap.x().period());
-                raster[j*W+i]=pack(heights.height(x,z)-sea);
+                int bed=heights.height(x,z);
+                int surface=CliffProfile.waterTop(x,z,bed);
+                raster[j*W+i]=pack(surface>bed?bed-surface:bed-sea);
             }
         }
         return raster;

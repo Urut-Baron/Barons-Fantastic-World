@@ -7,7 +7,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * alpha.81 一条弧形分水岭和向外展开的三条谷地。选址时按陆地余量等比缩放平面。
  * 地图、地表、融水和小径用同一局部坐标。对外坐标以格为单位，内部用完整山组的距离。
  */
-record AlpineDivide(double scale,double table,double head,double rise,double width,double phase,ValleyFan fan,AlpineRim rim) {
+record AlpineDivide(double scale,double table,double head,double rise,double width,double phase,ValleyFan fan,AlpineRim rim,ValleyRunoff runoff) {
     // 谷头与台面同高。坡长约为默认落差的六倍，坡尾另留一段低丘接原版地形。
     static final int PLAIN=3280, FALL=1360, LAKE=-2560;
 
@@ -20,7 +20,9 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         var fan=ValleyFan.plan(s,k);
         return new AlpineDivide(k,table,head,Math.min(1,m.weight())*m.height()*(.62+.38*k),
                 Math.pow(m.size(),.17),Math.PI*Planet.point(1,2,s.seed()^8100),fan,
-                s.rim()?AlpineRim.plan(s,fan,zones.edge()):null);
+                s.rim()?AlpineRim.plan(s,fan,zones.edge()):null,
+                // alpha.103 谷线仍供山脊和步道定位，沿谷有无流水单独规划。
+                s.crests() && s.valleyScale().runoff()?ValleyRunoff.plan(s,zones,fan):null);
     }
 
     // 维护提示：内部快速返回满权重的区域必须完全落在各边缘渐变区以内，否则山脚会出现直切面。

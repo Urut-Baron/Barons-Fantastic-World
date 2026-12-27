@@ -87,7 +87,12 @@ public final class CascadeValleyCheck {
         TerrainOptions.DEFAULT.write(last);
         last.remove("alpineCrests");
         verify(TerrainOptions.read(last,true));
-        verify(TerrainOptions.DEFAULT);
+        // alpha.103 老版三谷各有河、下瀑固定三帘，只有原版存档应继续满足这些精确断言。
+        // 新水系的全程连通、支谷、两级水帘和定位点见 ValleyRunoffCheck。
+        var saved=new Properties();
+        TerrainOptions.DEFAULT.write(saved);
+        saved.remove("valleyRunoff");
+        verify(TerrainOptions.read(saved,true));
     }
 
     private static void verify(TerrainOptions options) {

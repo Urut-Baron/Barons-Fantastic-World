@@ -28,6 +28,18 @@ public final class BiomeOverrideCheck {
         old.setProperty("biomeSize","1");
         check(read(dir,old,true).biomeOverride()==0,"旧存档缺键必须回退 0");
         check(read(dir,old,false).biomeOverride()==4,"全局缺键仍默认 4");
+        // alpha.103 气候保留独立于原覆盖权重。缺键的旧世界和新建预览必须分开验证。
+        check(read(dir,null,true).climateHabitats(),"新世界未继承气候规则");
+        check(!read(dir,old,true).climateHabitats() && read(dir,old,false).climateHabitats(),"旧地图改变");
+        old.setProperty("climateHabitats","false");
+        check(!read(dir,old,false).climateHabitats(),"关闭无效");
+        check(ClimateHabitat.matches(false,.6f,true,false,false),"草甸丢失");
+        check(ClimateHabitat.matches(true,-.5f,true,false,false),"无标签雪地丢失");
+        check(!ClimateHabitat.matches(false,.8f,false,false,false),"干旱群系进草甸");
+        check(!ClimateHabitat.matches(false,.9f,true,false,true),"热带森林进高原");
+        check(!ClimateHabitat.matches(true,.6f,true,false,false),"暖林进雪山");
+        check(!ClimateHabitat.matches(false,.25f,true,true,false),"冻原侵入草甸");
+        check(!ClimateHabitat.matches(true,Float.NaN,true,true,false),"异常温度");
         // 显式值与越界。
         var mid=new Properties();
         mid.setProperty("biomeOverrideWeight","2");

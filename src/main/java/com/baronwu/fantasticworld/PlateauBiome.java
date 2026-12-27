@@ -7,7 +7,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.*;
 
-/** 与地图共用同一套台面边界。群系坐标以四格为单位。 */
+/**
+ * alpha.103 区域采样完成后决定高原、冰冠和风蚀群系。预览和区块共用同一套边界。
+ * 坐标以四格为单位。气候兼容只保留上游已经选中的群系，不跨区域拼接候选。
+ */
 public final class PlateauBiome {
     public static final ResourceKey<Biome> KEY=ResourceKey.create(Registries.BIOME,
             ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"plateau"));
@@ -88,10 +91,7 @@ public final class PlateauBiome {
         var desert=planet.zones().dominant(dbx,dbz);
         if(desert!=null && h>=56 && original.getKey()!=null
                 && (original.getKey().location().getNamespace().equals("minecraft") || overrideThirdParty(planet,x,z))
-                && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_CAVE)
-                && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_UNDERGROUND)
-                && !original.is(Biomes.LUSH_CAVES) && !original.is(Biomes.DRIPSTONE_CAVES)
-                && !original.is(Biomes.DEEP_DARK)
+                && !ClimateHabitat.underground(original)
                 && desert.weight(dbx,dbz)>=.30) {
             var lookup=original.unwrapLookup();
             if(lookup!=null)return lookup.get(desertKey(planet.options().aeolianBiome())).<Holder<Biome>>map(b->b).orElse(original);
@@ -103,10 +103,8 @@ public final class PlateauBiome {
             var column=CACHE.get();
             column.at(planet,x,z);
             if(h>=column.coldFloor[(x&3)+4*(z&3)] && original.getKey()!=null
-                    && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_CAVE)
-                    && !original.is(net.neoforged.neoforge.common.Tags.Biomes.IS_UNDERGROUND)
-                    && !original.is(Biomes.LUSH_CAVES) && !original.is(Biomes.DRIPSTONE_CAVES)
-                    && !original.is(Biomes.DEEP_DARK)) {
+                    && !ClimateHabitat.underground(original)) {
+                if(ClimateHabitat.keep(original,true))return original;
                 var lookup=original.unwrapLookup();
                 if(lookup!=null)return lookup.get(ICE).<Holder<Biome>>map(b->b).orElse(original);
             }
@@ -130,7 +128,9 @@ public final class PlateauBiome {
         double upper=760+470*(scale-1);
         if (belt==Belt.OUTSIDE || (h>upper && belt==Belt.TABLE)) return original;
         // alpha.92 台面群系同样受 biomeOverrideWeight 控制；权重 0 时保留第三方群系（旧行为）。
+        // 即使处在台面高度内，也不能把整合包标为地下的群系改成草甸。
         if (original.getKey()==null
+                || AtlasSettings.active.climateHabitats() && ClimateHabitat.underground(original)
                 || (!original.getKey().location().getNamespace().equals("minecraft") && !overrideThirdParty(planet,x,z))
                 || original.is(Biomes.LUSH_CAVES) || original.is(Biomes.DRIPSTONE_CAVES)
                 || original.is(Biomes.DEEP_DARK)) return original;
@@ -138,6 +138,8 @@ public final class PlateauBiome {
         // 山脚与台面共用雨带。山腰交给石峰，上段进入雪峰气候。
         if (h<=upper || belt==Belt.SHOULDER && h<=upper+124) target=KEY;
         else target=h<840 ? Biomes.STONY_PEAKS : Biomes.JAGGED_PEAKS;
+        // alpha.103 风蚀沙漠和山脊裸岩仍服从原来的专用规则。
+        if(target==KEY && ClimateHabitat.keep(original,false))return original;
         var lookup=original.unwrapLookup();
         return lookup==null ? original : lookup.get(target).<Holder<Biome>>map(b->b).orElse(original);
     }

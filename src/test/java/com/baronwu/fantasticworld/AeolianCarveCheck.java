@@ -82,7 +82,7 @@ public final class AeolianCarveCheck {
     private static double probe(int x,int y,int z) {return .001*x+.002*y+.003*z;}
 
     private static AtlasSettings settings(Geography geo,TerrainOptions opts,long seed) {
-        return new AtlasSettings(1,geo,true,true,1,4,true,true,null,true,opts,null,false).layout(seed,opts);
+        return new AtlasSettings(1,geo,true,true,1,4,true,true,null,true,opts,null,false,false).layout(seed,opts);
     }
 
     public static void main(String[] args) {

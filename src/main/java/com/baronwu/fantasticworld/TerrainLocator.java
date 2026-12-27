@@ -13,7 +13,10 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import static net.minecraft.commands.Commands.literal;
 
-/** 只查当前存档的方案与已加载区块。主动跳转才申请区块票。 */
+/**
+ * alpha.103 按当前世界的山组、河道和风蚀布局定位。只查地貌剖面和已加载区块。
+ * 命令主动跳转才申请区块票，实际落点由 AtlasTeleport 再查。
+ */
 final class TerrainLocator {
     private TerrainLocator() {}
     record Target(String name,int x,int z,int y,String detail,int lookX,int lookZ) {
@@ -115,9 +118,19 @@ final class TerrainLocator {
                 if(site.cascading()) {
                     int step=CascadeValley.upper(0),end=CascadeValley.FINAL;
                     upper=route(site,"upper",0,step+235,step,"从下游回望主谷上瀑");
-                    merge=route(site,"merge",-1,2160,1970,"从左岸望向汇流口");
+                    // alpha.103 保留旧命令，按实际有水的支谷安排汇流视点。独流时改看河湾。
+                    var flow=r.runoff();
+                    if(flow==null)merge=route(site,"merge",-1,2160,1970,"从左岸望向汇流口");
+                    else {
+                        int arm=flow.wet(-1)?-1:flow.wet(1)?1:0;
+                        int bend=arm<0?1650:2010;
+                        merge=route(site,"merge",arm,bend+126,bend,arm==0?"从干谷尽头回望主河湾":"从岸边回望支流汇入口");
+                        if(!flow.wet(-1))left=route(site,"left",-1,85,397,"左侧干谷与山路");
+                        if(!flow.wet(1))right=route(site,"right",1,85,397,"右侧干谷与山路");
+                    }
                     shoulder=route(site,"slope",0,step-150,step+20,"沿河下行到第一段跌水");
-                    falls=route(site,"falls",0,end+338,end,"从潭边回望汇流后的大瀑布");
+                    if(name.isEmpty() || name.equals("falls"))falls=flow==null?route(site,"falls",0,end+338,end,"从潭边回望汇流后的大瀑布"):
+                            fallsView(site);
                     plain=route(site,"plain",0,3310,end,"从平原回望汇流瀑布和雪山");
                 }
                 continue;
@@ -343,6 +356,36 @@ final class TerrainLocator {
             if(blocked>=best)break;
         }
         return blocked;
+    }
+
+    // alpha.103 大弯会使沿河 145 格的点偏到瀑口侧后方。改在真实方块坐标中
+    // 逆着水流看向瀑唇，优先选择面向潭水、能看见下段水帘的岸边。
+    static Target fallsView(HangingValleys.Site s) {
+        var r=s.divide();
+        double k=r.scale(),end=CascadeValley.FINAL,b=r.center(s,end,0);
+        double lip=CascadeValley.lip(r,s,b);
+        int tx=s.x(lip*k,b*k),tz=s.z(lip*k,b*k);
+        int level=CascadeValley.water(r,s,lip+42,r.center(s,lip+42,0)).level();
+        Target best=null;
+        double score=Double.POSITIVE_INFINITY;
+        // 距离以方块计，兼顾水帘全高和普通视距。只在 /bfw locate 或 go falls 时扫描。
+        for(int distance:new int[]{82,72,92,60,105,52,116,130,142})for(int i=0;i<=24;i++) {
+            double angle=Math.atan2(s.dz(),s.dx())+(i%2==0?1:-1)*((i+1)/2)*.088;
+            int x=tx+(int)Math.round(distance*Math.cos(angle));
+            int z=tz+(int)Math.round(distance*Math.sin(angle));
+            var bank=CliffProfile.at(s,x,z);
+            if(bank==null || bank.shore()<1.15 || bank.floor()<level-8 || bank.floor()>level+13)continue;
+            double cost=obstruction(s,x,z,bank.floor()+2,tx,tz,level+29,distance,2,score);
+            // 从岸边面向水体，少选隔着大片森林或侧脊的落点。
+            var near=CliffProfile.at(s,x-(int)Math.round(5*Math.cos(angle)),z-(int)Math.round(5*Math.sin(angle)));
+            if(near==null || !near.waterBasin())cost+=3;
+            cost+=.052*Math.abs(distance-80)+.04*i+.75*Math.max(0,level-2-bank.floor());
+            if(cost>=score)continue;
+            best=new Target("falls",x,z,0,"从近岸回望两级瀑布和深潭",tx,tz);
+            score=cost;
+            if(score<.55)return best;
+        }
+        return best!=null?best:route(s,"falls",0,end+195,end,"回望主河两级瀑布");
     }
 
     private static Target route(HangingValleys.Site s,String name,int arm,double a,double look,String text) {

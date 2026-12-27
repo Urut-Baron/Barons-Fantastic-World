@@ -163,6 +163,9 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
             var w=at(r,s,a,b);
+            // alpha.103 植被生成完再定位露岩。只换已有实心岩石，不能在悬崖空气里垒石柱。
+            if(finish && r.runoff()!=null && a>2420 && a<2700 && w!=null && w.bank>.69)
+                changed|=CascadeRock.paint(world,s,r,pos,x,z,a,b,w);
             if(w==null || w.bank>1.12)continue;
             // 两道外侧小径全程在岸上。主径在右支汇口处只跨一次溪，给水面留两格净空。
             if(finish && s.cascading() && a>1720 && a<2200 && w.bank<=1.12
@@ -179,6 +182,18 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
             }
             double patch=s.noise(a/19,b/12,8178);
             var ground=world.getBlockState(pos.set(x,y,z));
+            // alpha.103 原版浅熔岩湖可能在装饰时挖穿有水的河床。只凝固将与水直接
+            // 相接的原版熔岩表面一层，不越过岩层搜索，也不改变深洞和其他模组的流体。
+            if(r.runoff()!=null && a>=0 && w.bank<.97 && (ground.isAir() || ground.is(Blocks.LAVA))) {
+                int contact=ground.isAir()?y-1:y;
+                var surface=world.getBlockState(pos.set(x,contact,z));
+                if(surface.is(Blocks.LAVA) && contact<w.level && world.isEmptyBlock(pos.set(x,contact+1,z))) {
+                    var crust=surface.getFluidState().isSource()?Blocks.OBSIDIAN:Blocks.COBBLESTONE;
+                    changed|=world.setBlock(pos.set(x,contact,z),crust.defaultBlockState(),2);
+                    y=contact;
+                    ground=world.getBlockState(pos);
+                }
+            }
             if(!finish && AlpineSurface.mountainMaterial(ground)) {
                 var rock=w.frost>.45?Blocks.PACKED_ICE:patch>.31?Blocks.ANDESITE:patch<-.4?Blocks.CLAY:Blocks.GRAVEL;
                 changed|=world.setBlock(pos,rock.defaultBlockState(),2);
