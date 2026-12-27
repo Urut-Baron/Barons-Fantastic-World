@@ -8,6 +8,14 @@ import java.util.SplittableRandom;
  */
 public final class GlobeViewCheck {
     public static void main(String[] args) {
+        // alpha.103 地球仪的首帧与精图都要区分高原、冰冠和低地。概览量化精度为六格。
+        for(int h:new int[]{-44,32,517,728,1265}) {
+            int decoded=GlobeRaster.unpack(GlobeRaster.pack(h)&255);
+            if(Math.abs(decoded-h)>3)throw new AssertionError("globe elevation "+decoded);
+            int rgb=GlobeTile.terrain(decoded,.18);
+            if(h==728 && (rgb&255)<160 || h==517 && (rgb>>16)<180 || h==32 && (rgb>>16)>126)
+                throw new AssertionError("globe palette "+h);
+        }
         var random=new SplittableRandom(52190);
         int checked=0,anchors=0;
         for(int pole:new int[]{16000,64000,256000,1000000}) {
