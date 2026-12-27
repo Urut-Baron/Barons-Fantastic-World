@@ -1,0 +1,46 @@
+package com.baronwu.fantasticworld;
+
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+
+/**
+ * alpha.105 结构登记之前按每个实际构件判断水位冲突。只读取本世界的已规划河床，
+ * 不加载区块，也不对已经生成的建筑执行删改。
+ */
+public final class WaterClearance {
+    private WaterClearance() {}
+
+    public static boolean overlaps(StructureStart start,long seed) {
+        var p=AtlasSettings.active.planet();
+        if(p==null || p.seed()!=seed || !p.options().valley().passes())return false;
+        for(var piece:start.getPieces())
+            if(intersects(p,piece.getBoundingBox()))return true;
+        return false;
+    }
+
+    static boolean intersects(Planet p,BoundingBox box) {
+        if(box.maxY()<64 || !p.options().valley().passes())return false;
+        for(var site:p.valleys()) {
+            var r=site.divide();
+            // 只检查山前融水范围。地下矿井和留足净空的桥梁仍可生成。
+            int reach=(int)Math.ceil(4100*r.scale());
+            if(!box.intersects(site.x()-reach,site.z()-reach,site.x()+reach,site.z()+reach)
+                    || box.minY()>r.head()+18)continue;
+            // 每三格复核一列并包含两端。两格水平缓冲吸收取整误差与薄墙边的侧向进水。
+            int x1=Math.min(box.maxX()+2,site.x()+reach),z1=Math.min(box.maxZ()+2,site.z()+reach);
+            for(int x=Math.max(box.minX()-2,site.x()-reach);;x=Math.min(x1,x+3)) {
+                for(int z=Math.max(box.minZ()-2,site.z()-reach);;z=Math.min(z1,z+3)) {
+                    double a=site.along(x,z)/r.scale();
+                    if(a>=0 && a<3310) {
+                        var w=CascadeValley.water(r,site,a,site.across(x,z)/r.scale());
+                        if(w!=null && w.bank()<1.07 && box.minY()<=Math.max(w.level(),w.fall())+2
+                                && box.maxY()>=w.level()-w.depth()-2)return true;
+                    }
+                    if(z==z1)break;
+                }
+                if(x==x1)break;
+            }
+        }
+        return false;
+    }
+}
