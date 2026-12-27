@@ -124,7 +124,7 @@ final class AeolianMesa {
         if(d.gardens())height=Math.clamp(d.relief()*.086,17,46)
                 *(.99+.19*point(i,j,s^5)+.23*noise(x/120.,z/120.,s^0xAC25))*Math.min(1,radius/21);
         boolean arch=radius>=17 && height>22 && point(i,j,s^6)>.18;
-        double depth=radius*(arch?.54:d.gardens()?.84+.15*point(i,j,s^7):.82+.11*point(i,j,s^7));
+        double depth=radius*(arch?.54:d.gardens()?.88+.12*point(i,j,s^7):.82+.11*point(i,j,s^7));
         // 岩窗只能出现在两端都通向谷地的长台上。沿真实短轴正反检查，并为两侧洞口额外留六格。
         if(arch)for(int t=-(int)depth-6;t<=depth+6;t+=2) {
             int px=x-(int)Math.round(sa*t),pz=z+(int)Math.round(ca*t);
@@ -157,10 +157,14 @@ final class AeolianMesa {
         // 略方的风蚀顶边，低频变形保持厚岩板连续。岩窗随进深逐渐放宽。
         if(Math.abs(u)>1.1 || Math.abs(v)>1.1)return null;
         double radius=Math.sqrt(u*u+v*v-.40*u*u*v*v);
-        // 水平轮廓叠加宽岬和小缺口，幅度随离心距离衰减，避免掏薄拱脚。
+        // alpha.104 沿斜交节理削去一侧岩角。大尺度缺口让同组残台朝同一方向退蚀，
+        // 再用 5 格左右的小尺度扰动打散台缘。仅削外圈，不进入承重岩颈或岩窗两脚。
         if(d.gardens() && !a.arch) {
-            double cut=.105*noise(x/14.,z/14.,d.seed()^0xAC20)+.043*noise(x/5.,z/5.,d.seed()^0xAC26);
-            radius+=Math.clamp(cut,-.093,.13)*fade(radius,.30,.81);
+            double wind=noise(x/18.,z/16.,d.seed()^0xAC20);
+            double notch=.25*wind+.067*noise(x/5.,z/5.,d.seed()^0xAC26);
+            double facet=Math.max(u+.41*v,-v-.52*u);
+            radius+=Math.max(0,facet+.08-radius)*fade(radius,.51,.86);
+            radius+=Math.clamp(notch,-.092,.26)*fade(radius,.52,.90);
         } else radius+=.065*noise(x/10.,z/10.,d.seed()^0xAC20);
         if(radius>1)return null;
         double half=.38+.07*v*v;
