@@ -13,7 +13,7 @@ public final class AeolianStructureCheck {
     private static void check(boolean ok,String why) {if(!ok)throw new AssertionError(why);}
 
     private static AtlasSettings settings(Geography geo,TerrainOptions opts,long seed) {
-        return new AtlasSettings(1,geo,true,true,1,4,true,true,null,true,opts,null,false).layout(seed,opts);
+        return new AtlasSettings(1,geo,true,true,1,4,true,true,null,true,opts,null,false,false).layout(seed,opts);
     }
 
     /** 与 AeolianCarveField.carveV2 同源的地层软度公式，用于挑选软/硬岩带采样高度。 */

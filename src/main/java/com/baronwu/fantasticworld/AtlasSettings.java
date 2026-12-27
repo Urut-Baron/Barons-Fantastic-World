@@ -11,9 +11,9 @@ import net.minecraft.world.level.storage.LevelResource;
  * 全局预览与世界配置的读写入口。alpha.102 风蚀版本保存在 terrain.aeolianMesas 中，
  * 与其他地貌一起由 TerrainOptions 读写，预览和服务端用各自世界的配置创建 Planet。
  */
-record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boolean regionalContinents, double coldWeight, double biomeOverride, boolean singleContinent, boolean fixedPoles, IcecrownRift rift, boolean planetLayout, TerrainOptions terrain, Planet planet, boolean globeTravel) {
+record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boolean regionalContinents, double coldWeight, double biomeOverride, boolean singleContinent, boolean fixedPoles, IcecrownRift rift, boolean planetLayout, TerrainOptions terrain, Planet planet, boolean globeTravel, boolean climateHabitats) {
     private static final String FILE = "barons-fantastic-world.properties";
-    static final AtlasSettings DEFAULT = new AtlasSettings(1, Geography.DEFAULT, true, true, 1, 4, true, true, null,true,TerrainOptions.DEFAULT,null,false);
+    static final AtlasSettings DEFAULT = new AtlasSettings(1, Geography.DEFAULT, true, true, 1, 4, true, true, null,true,TerrainOptions.DEFAULT,null,false,true);
     static volatile AtlasSettings active = DEFAULT;
 
     int poleDistance() { return geography.pole(); }
@@ -28,7 +28,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
 
     private AtlasSettings climate(double weight,double size,boolean travel,Geography geography) {
         return new AtlasSettings(size,geography,enabled,regionalContinents,
-                weight,biomeOverride,singleContinent,fixedPoles,rift,planetLayout,terrain,planet,travel);
+                weight,biomeOverride,singleContinent,fixedPoles,rift,planetLayout,terrain,planet,travel,climateHabitats);
     }
 
     // alpha.77 界面预览与新世界启动共用同一份数据，尤其是原来遗漏的群系尺度。
@@ -42,7 +42,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
         var map=single && fixedPoles && planetLayout ? Planet.create(seed,geography,options) : null;
         var canyon=map!=null ? map.rift() : single ? IcecrownRift.place(seed,geography.size()) : null;
         return new AtlasSettings(biomeSize,geography,enabled,regionalContinents,
-                coldWeight,biomeOverride,singleContinent,fixedPoles,canyon,planetLayout,options,map,globeTravel);
+                coldWeight,biomeOverride,singleContinent,fixedPoles,canyon,planetLayout,options,map,globeTravel,climateHabitats);
     }
 
     boolean travelEnabled() {
@@ -66,7 +66,7 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
         AtlasSettings defaults = server.isDedicatedServer() ? preview() : forSeed(server.getWorldData().worldGenOptions().seed());
         choice=null;
         if (server.getWorldData().overworldData().isInitialized())
-            defaults = new AtlasSettings(1, Geography.LEGACY, false, false, 1, 0, false, false, null,false,TerrainOptions.LEGACY,null,false);
+            defaults = new AtlasSettings(1, Geography.LEGACY, false, false, 1, 0, false, false, null,false,TerrainOptions.LEGACY,null,false,false);
         var stored = readOrCreate(world.resolve("serverconfig").resolve(FILE), defaults, true);
         active = stored.layout(server.getWorldData().worldGenOptions().seed(),stored.terrain());
     }
@@ -86,6 +86,8 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
                 p.setProperty("biomeOverrideWeight", Double.toString(defaults.biomeOverride));
                 p.setProperty("planetLayout",Boolean.toString(defaults.planetLayout));
                 p.setProperty("globeTravel",Boolean.toString(defaults.globeTravel));
+                // alpha.103 新世界继承预览的群系选择。已建世界缺键时绝不改写上次生成的群系边界。
+                p.setProperty("climateHabitats",Boolean.toString(defaults.climateHabitats));
                 defaults.terrain.write(p);
                 p.setProperty("enabled", Boolean.toString(defaults.enabled));
                 Path tmp = Files.createTempFile(path.getParent(), "bfw-", ".tmp");
@@ -108,7 +110,8 @@ record AtlasSettings(double biomeSize, Geography geography, boolean enabled, boo
                     // 已生成世界的旧配置沿用循环纬度，避免新旧区块交界突然变成冻洋。
                     Boolean.parseBoolean(p.getProperty("fixedPoles",world ? "false" : "true")),null,
                     Boolean.parseBoolean(p.getProperty("planetLayout",world ? "false" : "true")),
-                    TerrainOptions.read(p,world),null,Boolean.parseBoolean(p.getProperty("globeTravel","false")));
+                    TerrainOptions.read(p,world),null,Boolean.parseBoolean(p.getProperty("globeTravel","false")),
+                    Boolean.parseBoolean(p.getProperty("climateHabitats",world?"false":"true")));
         } catch (IOException | IllegalArgumentException ex) {
             throw new IllegalStateException("Cannot read atlas settings: " + path, ex);
         }
