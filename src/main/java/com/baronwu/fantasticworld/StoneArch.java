@@ -104,7 +104,43 @@ final class StoneArch {
                         false,false,true,s.transition(),true,s.valleyScale(),s.tableHeight(),null).bindTable(zones));
             }
         }
+        if(zones.options().valley().passes())fillGaps(choices,result,zones,earth,pole,rift);
         return List.copyOf(result);
+    }
+
+    // alpha.105 只补整座高原都没有谷口的大陆。原有山组优先，外围扇角可临海，
+    // 但湖、山脊、三条谷道和汇水潭须在陆上。第二轮收窄检查范围时同时缩短全组。
+    private static void fillGaps(List<Choice> choices,List<Site> result,ReliefZones zones,
+                                 EarthLayout earth,int pole,IcecrownRift rift) {
+        var occupied=new boolean[zones.centers().size()+1];
+        occupied[0]=true;
+        for(var s:result)occupied[zones.continent(s.x(),s.z())]=true;
+        for(double k:new double[]{.84,.68,.54,.45,.38}) {
+            next:for(var c:choices) {
+                var s=c.site();
+                int id=zones.continent(s.x(),s.z());
+                if(occupied[id] || zones.aspect(s.x(),s.z())<.22)continue;
+                if(Math.abs(s.x())+5310*k>=2*pole || Math.abs(s.z())+5310*k>=pole)continue;
+                for(var other:result)
+                    if(Math.hypot(other.x()-s.x(),other.z()-s.z())<5350*(k+other.divide().scale()))continue next;
+                if(zones.edge().inside(s.x(-2170*k,0),s.z(-2170*k,0))< -120
+                        || zones.edge().inside(s.x(3490*k,0),s.z(3490*k,0))> -180)continue;
+                var fan=ValleyFan.plan(s,k);
+                // 扇形低地在汇流后收窄。180 格步长比最窄的一段湖岸保护带小。
+                for(int u=-3060;u<=3420;u+=180) {
+                    int radius=u< -2160?900:u<0?2160:u<1800?1620:u<2340?1080:540;
+                    for(int v=-radius;v<=radius;v+=180) {
+                        int x=s.x()+fan.project(u*k,v*k,s.dx(),-s.dz());
+                        int z=s.z()+fan.project(u*k,v*k,s.dz(),s.dx());
+                        if(u>=-1800 && u<=0 && zones.aspect(x,z)<(v==0?.06:-.06))continue next;
+                        if(earth.margin(x,z)<.009 || zones.fjord(x,z)>.12 || rift.weight(x,z)>0)continue next;
+                    }
+                }
+                result.add(new Site(s.seed(),s.x(),s.z(),s.dx(),s.dz(),4300*k,s.bed(),s.lake(),
+                        false,false,true,s.transition(),true,s.valleyScale(),s.tableHeight(),null).bindTable(zones));
+                occupied[id]=true;
+            }
+        }
     }
 
     static ReliefZones.Zone zone(Site s,int x,int z,ReliefZones.Zone old,double size,boolean snowy) {

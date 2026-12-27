@@ -76,6 +76,14 @@ public final class AlpineCrestCheck {
         }
     }
 
+    // alpha.105 将原版对比固定在补谷之前，新版选址另做跨版本验证。
+    private static TerrainOptions priorLayout() {
+        var props=new Properties();
+        TerrainOptions.DEFAULT.write(props);
+        props.remove("alpinePasses");
+        return TerrainOptions.read(props,true);
+    }
+
     public static void main(String[] args) {
         var random=new SplittableRandom(961226);
         var old=previous();
@@ -86,7 +94,7 @@ public final class AlpineCrestCheck {
             long seed=random.nextLong();
             var geo=new Geography(true,i%2==0?32000:16000,1,1,1,1,1,1);
             var prior=Planet.create(seed,geo,old);
-            var now=Planet.create(seed,geo,TerrainOptions.DEFAULT);
+            var now=Planet.create(seed,geo,priorLayout());
             require(prior.valleys().size()==now.valleys().size(),"moved groups");
             for(int j=0;j<now.valleys().size();j++) {
                 var s=now.valleys().get(j);

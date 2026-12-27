@@ -52,6 +52,12 @@ final class ReliefZones {
     }
     boolean asymmetric() {return asymmetric;}
     double aspect(int x,int z) {return grid(equatorSide,x,z);}
+    // alpha.105 保留洪泛编号。海峡两岸即使很近，也不能把另一大陆的谷口计为本地出口。
+    private final short[] continent=new short[N];
+    int continent(int x,int z) {
+        int row=Math.clamp((int)Math.floor((double)z*H/(2*pole)+H*.5),0,H-1);
+        return continent[row*W+Math.floorMod((int)Math.floor((double)x*W/(4*pole)+W*.5),W)];
+    }
     private final java.util.List<Center> centers=new java.util.ArrayList<>();
     record Center(int x,int z,int cells,int target) {}
     java.util.List<Center> centers() {return java.util.List.copyOf(centers);}
@@ -190,7 +196,7 @@ final class ReliefZones {
         double angle=Math.TAU*Planet.point(anchor%W,anchor/W,seed^0xAE1L);
         long salt=seed^((long)x(anchor)<<32)^Integer.toUnsignedLong(z(anchor));
         return java.util.List.of(new AeolianDesert(x(anchor),z(anchor),Math.cos(angle),Math.sin(angle),
-                radius,relief,band.weight(),salt,options.useMesas(),options.useGardens()));
+                radius,relief,band.weight(),salt,options.useMesas(),options.useGardens(),options.useGalleries()));
     }
 
     /**
@@ -256,7 +262,7 @@ final class ReliefZones {
             if(!fits)continue;
             double angle=Math.TAU*Planet.point(i%W,i/W,seed^0xAE1L);
             long salt=seed^((long)x<<32)^Integer.toUnsignedLong(z);
-            placed.add(new AeolianDesert(x,z,Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt,options.useMesas(),options.useGardens()));
+            placed.add(new AeolianDesert(x,z,Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt,options.useMesas(),options.useGardens(),options.useGalleries()));
         }
         return java.util.List.copyOf(placed);
     }
@@ -382,6 +388,7 @@ final class ReliefZones {
         double offsetX=.32*Planet.point(center%W,center/W,seed^396);
         double offsetZ=.28*Planet.point(center%W,center/W,seed^397);
         centers.add(new Center(x(center),z(center),count,target));
+        for(int n=0;n<count;n++)continent[cells[n]]=(short)centers.size();
         if (edge!=null) edge.continent(cells,count,center,seed);
         for(int k=0;k<count;k++) {
             int i=cells[k];
