@@ -74,7 +74,7 @@ final class GlobeTile {
         return result;
     }
 
-    // 最多一像素半宽的谷线，沿实际主槽弯曲，避免小比例尺只显示一条白色山带。
+    // alpha.105 在正射投影中估算谷横截面宽度，不让高纬、扇面展开和整像素取整吃掉细谷。
     static double passShade(Planet planet,int x,int z,int scale) {
         if(planet==null || !planet.options().valley().passes())return 0;
         var site=HangingValleys.at(planet.valleys(),x,z);
@@ -83,7 +83,13 @@ final class GlobeTile {
         double a=site.along(x,z)/r.scale();
         if(a< -560 || a>3180)return 0;
         double delta=Math.abs(site.across(x,z)-r.axis(site,a*r.scale(),0));
-        double radius=Math.min(235*r.scale(),Math.max(54*r.scale(),scale*1.35));
+        // 东西向在高纬压缩；屏幕上一格像素可覆盖更多经度。上限限制在谷肩内，
+        // 不能把小陆块整面山壁染成水道。缩放到实测地表时完全退去。
+        double k=r.scale();
+        if(delta>=365*k)return 0;
+        double east=Math.cos(Math.PI*.5*z/planet.pole());
+        double projected=Math.hypot(site.dz()*east,site.dx())*r.fan().acrossDistance(a*k,1);
+        double radius=Math.min(365*k,Math.max(54*k,scale*1.48/Math.max(.35,projected)));
         return .64*PeakHeight.fade(a,-560,-185)*(1-PeakHeight.fade(a,2770,3180))
                 *(1-PeakHeight.fade(delta,0,radius))*PeakHeight.fade(scale,12,48);
     }
