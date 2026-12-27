@@ -13,6 +13,8 @@ final class ReliefZones {
     static final int MIN_CELLS=100;
     private final int pole;
     private final long seed;
+    long seed(){return seed;}
+    int pole(){return pole;}
     private final TerrainOptions options;
     private final float[] distance=new float[N], equatorSide=new float[N], coast=new float[N];
     private final EarthLayout earth;

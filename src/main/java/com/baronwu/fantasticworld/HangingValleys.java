@@ -48,15 +48,21 @@ final class HangingValleys {
             var f=fan();
             return z+(f==null?(int)Math.round(u*dz+v*dx):f.project(u,v,dz,dx));
         }
+        // alpha.105 仅跨换日线的山组在另一侧使用同一份局部坐标。
+        int relativeX(int a) {
+            int u=a-x;
+            int shift=relief==null?0:relief.wrap();
+            return shift!=0 && Math.abs(u-shift)<Math.abs(u)?u-shift:u;
+        }
         double along(int a,int b) {
             var f=fan();
-            double p=(a-x)*dx+(b-z)*dz;
-            return f==null?p:f.along(p,(b-z)*dx-(a-x)*dz);
+            double p=relativeX(a)*dx+(b-z)*dz;
+            return f==null?p:f.along(p,(b-z)*dx-relativeX(a)*dz);
         }
         double across(int a,int b) {
             var f=fan();
-            double q=(b-z)*dx-(a-x)*dz;
-            return f==null?q:f.across((a-x)*dx+(b-z)*dz,q);
+            double q=(b-z)*dx-relativeX(a)*dz;
+            return f==null?q:f.across(relativeX(a)*dx+(b-z)*dz,q);
         }
         double noise(double u,double v,long salt) {return Planet.noise(u,v,seed^salt);}
     }
@@ -178,7 +184,7 @@ final class HangingValleys {
             var s=sites.get(i);
             if(s.divided()) {
                 double k=s.divide().scale();
-                if(Math.abs(x-s.x)>5400*k || Math.abs(z-s.z)>5400*k)continue;
+                if(Math.abs(s.relativeX(x))>5400*k || Math.abs(z-s.z)>5400*k)continue;
                 double u=s.along(x,z);
                 if(u> -3400*k && u<4300*k && Math.abs(s.across(x,z))<3150*k)return s;
                 continue;

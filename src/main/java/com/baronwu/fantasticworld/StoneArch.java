@@ -115,25 +115,75 @@ final class StoneArch {
         var occupied=new boolean[zones.centers().size()+1];
         occupied[0]=true;
         for(var s:result)occupied[zones.continent(s.x(),s.z())]=true;
-        for(double k:new double[]{.84,.68,.54,.45,.38}) {
+        assign(choices,result,zones,earth,pole,rift,occupied,false,false);
+        // 狭长海岬的出口有时须沿岸折转。只为前一轮未找到山口的大陆分配候选和排序。
+        for(boolean shore:new boolean[]{false,true}) {
+            boolean missing=false;
+            for(boolean present:occupied)if(!present){missing=true;break;}
+            if(!missing)return;
+            var narrow=coastalSites(zones,earth,pole,occupied,shore);
+            assign(narrow,result,zones,earth,pole,rift,occupied,true,shore);
+        }
+    }
+
+    private static List<Choice> coastalSites(ReliefZones zones,EarthLayout earth,int pole,boolean[] occupied,boolean shore) {
+        // 小陆块的整格候选可能正好落在海湾内，或在旧的 2200 格经线排除带中。
+        // 只细查漏掉的大陆，在原网格每格选四个位置。优先迎山面、背后有台面的位置。
+        var narrow=new ArrayList<Choice>();
+        int turns=shore?11:4;
+        int step=Math.clamp(pole/96,80,500);
+        for(int i=0;i<ReliefZones.N;i++) {
+            int cx=(int)Math.round(((i%256+.5)/64-2)*pole),cz=(int)Math.round(((i/256+.5)/64-1)*pole);
+            if(occupied[zones.continent(cx,cz)])continue;
+            for(int ix=-1;ix<=1;ix+=2)for(int iz=-1;iz<=1;iz+=2) {
+                int x=cx+ix*pole/256,z=cz+iz*pole/256;
+                if(Math.abs(z)>.734*pole || zones.aspect(x,z)<.22)continue;
+                double edge=zones.edge().inside(x,z);
+                if(edge< -850 || edge>1800 || earth.margin(x,z)<.024)continue;
+                double normal=Math.atan2(zones.edge().inside(x,z-step)-zones.edge().inside(x,z+step),
+                        zones.edge().inside(x-step,z)-zones.edge().inside(x+step,z));
+                long key=zones.seed()^((long)x<<32)^Integer.toUnsignedLong(z);
+                for(int t=-turns;t<=turns;t++) {
+                    double angle=normal+(shore?.275:.34)*t;
+                    var s=new Site(key,x,z,Math.cos(angle),Math.sin(angle),1380,207,false,false,
+                            false,true,zones.apronTransition(),true,zones.options().valley(),zones.options().plateau().height(),null);
+                    double score=zones.aspect(x,z)-.00032*Math.abs(edge-420)-.08*Math.abs(t);
+                    narrow.add(new Choice(s,score));
+                }
+            }
+        }
+        narrow.sort(Comparator.comparingDouble(Choice::score).reversed());
+        return narrow;
+    }
+
+    private static void assign(List<Choice> choices,List<Site> result,ReliefZones zones,EarthLayout earth,
+                               int pole,IcecrownRift rift,boolean[] occupied,boolean compact,boolean shore) {
+        for(double k:compact?new double[]{.54,.45,.38,.32,.28,.24}:new double[]{.84,.68,.54,.45,.38}) {
             next:for(var c:choices) {
                 var s=c.site();
                 int id=zones.continent(s.x(),s.z());
                 if(occupied[id] || zones.aspect(s.x(),s.z())<.22)continue;
-                if(Math.abs(s.x())+5310*k>=2*pole || Math.abs(s.z())+5310*k>=pole)continue;
+                // alpha.105 换日线两侧在同一洪泛区域内。用最短经向距离排重，
+                // 限制小地图不能让山组覆盖自己的另一侧。
+                if(5310*k>=2*pole || Math.abs(s.z())+5310*k>=pole)continue;
                 for(var other:result)
-                    if(Math.hypot(other.x()-s.x(),other.z()-s.z())<5350*(k+other.divide().scale()))continue next;
-                if(zones.edge().inside(s.x(-2170*k,0),s.z(-2170*k,0))< -120
+                    if(Math.hypot(Math.IEEEremainder(other.x()-s.x(),4.*pole),other.z()-s.z())
+                            <5350*(k+other.divide().scale()))continue next;
+                if(zones.edge().inside(s.x(-2170*k,0),s.z(-2170*k,0))<(shore?-620:compact?-380:-120)
                         || zones.edge().inside(s.x(3490*k,0),s.z(3490*k,0))> -180)continue;
                 var fan=ValleyFan.plan(s,k);
                 // 扇形低地在汇流后收窄。180 格步长比最窄的一段湖岸保护带小。
                 for(int u=-3060;u<=3420;u+=180) {
                     int radius=u< -2160?900:u<0?2160:u<1800?1620:u<2340?1080:540;
+                    // 地峡只检查湖、主脊、三条谷心和出口，岸外的翼尖按本地海陆遮罩处理。
+                    if(shore)radius=Math.min(radius,u< -2160?540:u<1800?1260:540);
+                    else if(compact)radius=Math.min(radius,u< -2160?720:u<1800?1440:900);
                     for(int v=-radius;v<=radius;v+=180) {
                         int x=s.x()+fan.project(u*k,v*k,s.dx(),-s.dz());
                         int z=s.z()+fan.project(u*k,v*k,s.dz(),s.dx());
-                        if(u>=-1800 && u<=0 && zones.aspect(x,z)<(v==0?.06:-.06))continue next;
-                        if(earth.margin(x,z)<.009 || zones.fjord(x,z)>.12 || rift.weight(x,z)>0)continue next;
+                        double aspect=shore?(v==0?.02:-.19):(v==0?.06:-.06);
+                        if(u>=(shore?-900:compact?-1080:-1800) && u<=0 && zones.aspect(x,z)<aspect)continue next;
+                        if(earth.margin(x,z)<(shore?.003:.009) || zones.fjord(x,z)>.12 || rift.weight(x,z)>0)continue next;
                     }
                 }
                 result.add(new Site(s.seed(),s.x(),s.z(),s.dx(),s.dz(),4300*k,s.bed(),s.lake(),
