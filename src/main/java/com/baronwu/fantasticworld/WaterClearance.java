@@ -21,14 +21,17 @@ public final class WaterClearance {
     static boolean intersects(Planet p,BoundingBox box) {
         if(box.maxY()<64 || !p.options().valley().passes())return false;
         for(var site:p.valleys()) {
+            if(!site.divided() || !site.valleyScale().passes())continue;
             var r=site.divide();
             // 只检查山前融水范围。地下矿井和留足净空的桥梁仍可生成。
             int reach=(int)Math.ceil(4100*r.scale());
-            if(!box.intersects(site.x()-reach,site.z()-reach,site.x()+reach,site.z()+reach)
+            int middle=box.getCenter().getX();
+            int origin=middle-site.relativeX(middle);
+            if(!box.intersects(origin-reach,site.z()-reach,origin+reach,site.z()+reach)
                     || box.minY()>r.head()+18)continue;
             // 每三格复核一列并包含两端。两格水平缓冲吸收取整误差与薄墙边的侧向进水。
-            int x1=Math.min(box.maxX()+2,site.x()+reach),z1=Math.min(box.maxZ()+2,site.z()+reach);
-            for(int x=Math.max(box.minX()-2,site.x()-reach);;x=Math.min(x1,x+3)) {
+            int x1=Math.min(box.maxX()+2,origin+reach),z1=Math.min(box.maxZ()+2,site.z()+reach);
+            for(int x=Math.max(box.minX()-2,origin-reach);;x=Math.min(x1,x+3)) {
                 for(int z=Math.max(box.minZ()-2,site.z()-reach);;z=Math.min(z1,z+3)) {
                     double a=site.along(x,z)/r.scale();
                     if(a>=0 && a<3310) {
