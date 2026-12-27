@@ -46,7 +46,26 @@ record ValleyRunoff(double left,double right,double shelf,double share) {
 
     // 两道唇线的间距沿横向变化。只依赖固定横坐标，岸坡剖面和水帘反算不会错开。
     double bench(Site s,double b) {
-        return shelf+3.5*s.noise(b/23,0,10305)+1.7*s.noise(b/9,0,10306);
+        double span=shelf+3.5*s.noise(b/23,0,10305)+1.7*s.noise(b/9,0,10306);
+        if(!s.valleyScale().passes())return span;
+        // alpha.105 外唇两翼向潭面伸出，主帘退入深处。小山组留四格实宽，
+        // 斜向取整后也要能分辨两帘之间的浅槽。不能用随顺流距离摆动的河心。
+        var r=s.divide();
+        double side=b-r.center(s,CascadeValley.FINAL,0);
+        double wing=fade(Math.abs(side),21,65)*(1-fade(Math.abs(side),84,135));
+        double reach=(side<0)==(left>right)?15:7;
+        return Math.max(4/r.scale(),span+wing*reach);
+    }
+
+    // alpha.105 主帘在高岩槛下长落，侧帘先落入更低的岩池。只在分流岩带
+    // 过渡，保持同一股水横向平整。两级合计不变，河床、湿岩和水柱共用此比例。
+    double lowerShare(Site s,double b) {
+        if(!s.valleyScale().passes())return share;
+        var r=s.divide();
+        double side=b-r.center(s,CascadeValley.FINAL,0);
+        double main=.80+.4*(share-.64);
+        double wing=(side<0)==(left>right)?.49:.62;
+        return main+(wing-main)*fade(Math.abs(side),28,48);
     }
 
     // alpha.105 两段分汊共用横断面水位。副槽先从主河内分离，再平顺地回到主河。
