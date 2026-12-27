@@ -3,13 +3,14 @@ package com.baronwu.fantasticworld;
 import static com.baronwu.fantasticworld.PeakHeight.fade;
 
 /**
+ * alpha.104 gardens 与 mesas 均由 ReliefZones 固化，避免新旧世界切换后串用。
  * alpha.91 风蚀沙漠：独立局部地貌，仿 IcecrownRift 的「种子选址 + weight/lift」架构。
  * 选址在 ReliefZones 的气候网格上完成（炎热、干旱、内陆低地）；本记录只保存不可变几何。
  * weight/lift/corridor/crest 被 ReliefZones.lift、PlateauBiome.choose、AeolianSurface、TerrainLocator 读取，全程不读区块。
  * 形态参照莱格《风蚀沙漠》(BV15y4y1976J) 附件实测：块状残丘群、陡壁微平顶、深切沟壑、中央沙地走廊，
  * 而非平行雅丹垄脊（原图方向性各向异性仅 0.06）。
  */
-record AeolianDesert(int x, int z, double cos, double sin, double radius, double relief, double strength, long seed, boolean mesas) {
+record AeolianDesert(int x, int z, double cos, double sin, double radius, double relief, double strength, long seed, boolean mesas, boolean gardens) {
     // 选址纬度上限 .34：SingleContinent.latitude 在此约 0.42，属炎热气候带；裂谷选址在 .45 以上的冷海岸，两者天然不重叠。
     static final double HOT_LAT=.34;
     // 干旱门槛：真实水汽影响 <0.30（MarineClimate 含内陆湖，比仅外海的网格步数更准）。
