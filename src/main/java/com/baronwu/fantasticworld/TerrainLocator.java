@@ -89,6 +89,7 @@ final class TerrainLocator {
         }
         Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null,crystal=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
+        float fallsPitch=-13f;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
             // 维护提示：定位点必须经过山组投影。移动瀑布口时同步核对 CascadeValley 的落差位置，避免传送到旧河段。
@@ -131,6 +132,7 @@ final class TerrainLocator {
                     shoulder=route(site,"slope",0,step-150,step+20,"沿河下行到第一段跌水");
                     if(name.isEmpty() || name.equals("falls"))falls=flow==null?route(site,"falls",0,end+338,end,"从潭边回望汇流后的大瀑布"):
                             fallsView(site);
+                    if(name.equals("falls"))fallsPitch=fallsPitch(site,falls);
                     plain=route(site,"plain",0,3310,end,"从平原回望汇流瀑布和雪山");
                 }
                 continue;
@@ -219,7 +221,8 @@ final class TerrainLocator {
             if(!name.isEmpty()){
                 // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
                 float pitch=switch(t.name()) {
-                    case "plateau","lake","plain","falls","upper","desert" -> -13f;
+                    case "plateau","lake","plain","upper","desert" -> -13f;
+                    case "falls" -> fallsPitch;
                     case "front" -> -32f;
                     case "peak" -> -49f;
                     case "ridge","grove" -> ridge==null?20f:-5f;
@@ -358,6 +361,14 @@ final class TerrainLocator {
         return blocked;
     }
 
+    // alpha.105 以潭面和上唇的视角中点取景，避免百格主帘仍用矮瀑的 13 度仰角。
+    static float fallsPitch(HangingValleys.Site s,Target t) {
+        if(!s.valleyScale().passes())return -13f;
+        double distance=Math.hypot(t.x-t.lookX,t.z-t.lookZ);
+        double height=(s.divide().head()-91)*CascadeValley.last(s);
+        return (float)(-.5*Math.toDegrees(Math.atan2(height,distance)));
+    }
+
     // alpha.103 大弯会使沿河 145 格的点偏到瀑口侧后方。改在真实方块坐标中
     // 逆着水流看向瀑唇，优先选择面向潭水、能看见下段水帘的岸边。
     static Target fallsView(HangingValleys.Site s) {
@@ -368,6 +379,12 @@ final class TerrainLocator {
         int level=CascadeValley.water(r,s,lip+42,r.center(s,lip+42,0)).level();
         Target best=null;
         double score=Double.POSITIVE_INFINITY;
+        // alpha.105 高瀑后退取景，视线应落在外帘。若瞄准上唇下方的岩石，
+        // 会把中间岩台算成挡住整面水帘的障碍，误选侧后的河岸。
+        boolean tall=s.valleyScale().passes();
+        double preferred=tall?Math.clamp((r.head()-91)*CascadeValley.last(s)*.9,92,140):80;
+        double outer=tall?lip+r.runoff().bench(s,b)+1:lip;
+        int fx=s.x(outer*k,b*k),fz=s.z(outer*k,b*k);
         // 距离以方块计，兼顾水帘全高和普通视距。只在 /bfw locate 或 go falls 时扫描。
         for(int distance:new int[]{82,72,92,60,105,52,116,130,142})for(int i=0;i<=24;i++) {
             double angle=Math.atan2(s.dz(),s.dx())+(i%2==0?1:-1)*((i+1)/2)*.088;
@@ -375,11 +392,12 @@ final class TerrainLocator {
             int z=tz+(int)Math.round(distance*Math.sin(angle));
             var bank=CliffProfile.at(s,x,z);
             if(bank==null || bank.shore()<1.15 || bank.floor()<level-8 || bank.floor()>level+13)continue;
-            double cost=obstruction(s,x,z,bank.floor()+2,tx,tz,level+29,distance,2,score);
+            double sight=tall?Math.hypot(x-fx,z-fz):distance;
+            double cost=obstruction(s,x,z,bank.floor()+2,fx,fz,level+29,sight,2,score);
             // 从岸边面向水体，少选隔着大片森林或侧脊的落点。
             var near=CliffProfile.at(s,x-(int)Math.round(5*Math.cos(angle)),z-(int)Math.round(5*Math.sin(angle)));
             if(near==null || !near.waterBasin())cost+=3;
-            cost+=.052*Math.abs(distance-80)+.04*i+.75*Math.max(0,level-2-bank.floor());
+            cost+=.052*Math.abs(distance-preferred)+.04*i+.75*Math.max(0,level-2-bank.floor());
             if(cost>=score)continue;
             best=new Target("falls",x,z,0,"从近岸回望两级瀑布和深潭",tx,tz);
             score=cost;
