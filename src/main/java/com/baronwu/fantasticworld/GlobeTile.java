@@ -55,6 +55,9 @@ final class GlobeTile {
                         double slope=(left*.6+above[i]*.4-h)/Math.max(36,scale*.7);
                         rgb=tone(rgb,1+.23*Math.tanh(slope));
                     }
+                    // alpha.105 中远景给真实谷底加地势阴影。选点海拔、水深与群系不借用邻像素。
+                    if(h==bed && h>=sea && scale>12)
+                        rgb=blend(rgb,0x366d61,passShade(AtlasSettings.active.planet(),x,z,scale));
                 } else {
                     double temp=climate.temperature().compute(new DensityFunction.SinglePointContext(x,y,z));
                     var biome=layer==AtlasRelief.Layer.BIOMES && h>=sea?biomes.sample(x,y,z):null;
@@ -69,6 +72,20 @@ final class GlobeTile {
             }
         }
         return result;
+    }
+
+    // 最多一像素半宽的谷线，沿实际主槽弯曲，避免小比例尺只显示一条白色山带。
+    static double passShade(Planet planet,int x,int z,int scale) {
+        if(planet==null || !planet.options().valley().passes())return 0;
+        var site=HangingValleys.at(planet.valleys(),x,z);
+        if(site==null || !site.divided())return 0;
+        var r=site.divide();
+        double a=site.along(x,z)/r.scale();
+        if(a< -560 || a>3180)return 0;
+        double delta=Math.abs(site.across(x,z)-r.axis(site,a*r.scale(),0));
+        double radius=Math.min(235*r.scale(),Math.max(54*r.scale(),scale*1.35));
+        return .64*PeakHeight.fade(a,-560,-185)*(1-PeakHeight.fade(a,2770,3180))
+                *(1-PeakHeight.fade(delta,0,radius))*PeakHeight.fade(scale,12,48);
     }
 
     static int terrain(int height,double polar) {
