@@ -30,6 +30,10 @@ public final class PassAndGalleryCheck {
         double k=r.scale(),b=r.center(s,CascadeValley.FINAL,0);
         double lip=CascadeValley.lip(r,s,b);
         check(lip+10<CascadeValley.lip(r,s,b-94) && lip+10<CascadeValley.lip(r,s,b+94),"convex lip");
+        // alpha.105 小谷口也保留至少四格岩槛，主帘和两翼不能再齐平。
+        var flow=r.runoff();
+        check(flow.bench(s,b)*k>=3.9999,"vanished bench");
+        check(flow.lowerShare(s,b)>flow.lowerShare(s,b-64) && flow.lowerShare(s,b)>flow.lowerShare(s,b+64),"flat wings");
         var top=Meltwater.at(r,s,lip+.01,b);
         var base=Meltwater.at(r,s,lip+r.runoff().bench(s,b)+.01,b);
         int drop=top.fall()-base.level();
@@ -130,7 +134,54 @@ public final class PassAndGalleryCheck {
         if(pole==32000)desert(p);
     }
 
+    // alpha.105 来自扩展抽样的两个漏谷种子。核对陆岸的小山组、实地谷底和预览是否一致。
+    private static void coast(long seed,int pole) {
+        var p=Planet.create(seed,new Geography(true,pole,1,1,1,1,1,1),TerrainOptions.DEFAULT);
+        var ids=new HashSet<Integer>();
+        boolean small=false;
+        for(var site:p.valleys()) {
+            ids.add(p.zones().continent(site.x(),site.z()));
+            var ridge=site.divide();
+            double k=ridge.scale();
+            if(k>.321)continue;
+            small=true;
+            double b=ridge.center(site,1400,0);
+            int x=site.x(1400*k,b*k),z=site.z(1400*k,b*k);
+            var cliff=CliffProfile.at(site,x,z);
+            check(cliff!=null && cliff.waterBasin() && cliff.floor()<cliff.waterline(),"dry coast "+seed);
+            check(GlobeTile.passShade(p,x,z,84)>.4,"missing coastal valley "+seed);
+        }
+        check(small && ids.size()==p.zones().centers().size(),"incomplete coast "+seed);
+    }
+
+    // alpha.105 对照新世界 487361 的水帘和紧邻它的干岩缝。岩脚抬高时不得截断下落水或堵住观景点。
+    private static void plungePool() {
+        var p=Planet.create(487361,Geography.DEFAULT,TerrainOptions.DEFAULT);
+        var site=p.valleys().getFirst();
+        var rock=CliffProfile.at(site,3171,891);
+        var pool=CliffProfile.at(site,3187,886);
+        check(rock.shore()>1 && rock.floor()>pool.waterline()+28,"flat rock between falls");
+        check(pool.waterBasin() && pool.floor()<pool.waterline(),"filled plunge pool");
+        var view=TerrainLocator.fallsView(site);
+        var bank=CliffProfile.at(site,view.x(),view.z());
+        check(bank.shore()>1 && Math.abs(bank.floor()-pool.waterline())<12,"wet viewpoint");
+        float pitch=TerrainLocator.fallsPitch(site,view);
+        check(pitch< -17 && pitch> -45,"missed upper curtain");
+    }
+
     public static void main(String[] args) {
+        plungePool();
+        coast(-5259302054055421030L,16000);
+        coast(6328070692593786835L,32000);
+        // alpha.105 同一板块的凹处比凸缘积雪厚，陡壁不应无限堆高。
+        int[] h=new int[9];
+        for(int x=-32;x<=32;x++) {
+            h[4]=-20;
+            int hollow=SnowFold.layers(487361,x,11,h,4,3);
+            h[4]=20;
+            int crest=SnowFold.layers(487361,x,11,h,4,3);
+            check(hollow>crest && hollow<=8 && crest>=1,"snow profile");
+        }
         var test=new PassAndGalleryCheck();
         for(long seed:new long[]{0,1,2,20261227,-74,6900566537316211981L})
             for(int pole:new int[]{16000,32000})test.sample(seed,pole);
