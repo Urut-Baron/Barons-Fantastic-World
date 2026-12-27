@@ -163,6 +163,9 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
             var w=at(r,s,a,b);
+            // alpha.103 植被生成完再定位露岩。只换已有实心岩石，不能在悬崖空气里垒石柱。
+            if(finish && r.runoff()!=null && a>2420 && a<2700 && w!=null && w.bank>.69)
+                changed|=CascadeRock.paint(world,s,r,pos,x,z,a,b,w);
             if(w==null || w.bank>1.12)continue;
             // 两道外侧小径全程在岸上。主径在右支汇口处只跨一次溪，给水面留两格净空。
             if(finish && s.cascading() && a>1720 && a<2200 && w.bank<=1.12

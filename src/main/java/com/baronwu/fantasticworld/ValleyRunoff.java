@@ -60,6 +60,26 @@ record ValleyRunoff(double left,double right,double shelf,double share) {
         return Math.min(main,secondary);
     }
 
+    // alpha.103 槽内一条偏向岸边的硬岩肋，在两级瀑口宽窄不同，切出不等宽的水帘。
+    // 河心四格不动。岩肋在小潭内退入水下，避免把水帘下方又封成一道坝。
+    double ledge(Site s,double first,double second,double d,double bank) {
+        if(bank>=1.9 || Math.abs(d)<4 || Math.abs(d)>101)return bank;
+        double side=left>right?-1:1;
+        double along=fade(first,-40,-6)*(1-fade(second,6,38));
+        double crag=s.noise(first/13,d/7,10318);
+        double offset=12.4+2.6*Math.sin(first/9)+1.7*crag;
+        double width=5.8+1.3*crag+2*fade(first,0,shelf);
+        double divide=1-fade(Math.abs(side*d-offset),1.4,width);
+        double tooth=1-fade(Math.abs(side*d+19+4*crag),1,8);
+        double bar=1.83*divide+1.35*tooth*fade(first,-9,9);
+        double shelter=fade(Math.abs(d),4,8);
+        bank=Math.max(bank,along*bar*shelter);
+        // 外缘水舌绕过岩趾，潭边散落的石滩避开下落水柱。
+        double rim=fade(second,7,19)*(1-fade(second,34,65));
+        double toes=fade(crag+.33*s.noise(second/6,d/5,10319),.13,.75);
+        return Math.max(bank,1.84*rim*toes*fade(Math.abs(d),9,23));
+    }
+
     // 横向伸进深潭的岩趾。保住正冲水帘的深水区，只把已存在的岸坡推入水边。
     double shoal(Site s,double run,double d,double bank) {
         double flood=fade(run,18,41)*(1-fade(run,93,139));

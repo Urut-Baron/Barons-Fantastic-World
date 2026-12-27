@@ -53,7 +53,11 @@ final class CascadeValley {
 
     static double lip(AlpineDivide r,Site s,double b) {
         double d=b-r.center(s,FINAL,0);
-        return FINAL+14*Math.sin(d/47+r.phase())+6*s.noise(d/29,1,8202);
+        double edge=FINAL+14*Math.sin(d/47+r.phase())+6*s.noise(d/29,1,8202);
+        // alpha.103 瀑唇切穿长短不同的节理。跌水前后都用固定的横坐标，防止斜瀑回折。
+        if(r.runoff()==null || Math.abs(d)>220)return edge;
+        double joint=5.8*Math.sin(d/13+r.phase())+3.7*s.noise(d/8,1,10316)+1.5*s.noise(d/4,1,10317);
+        return edge+joint*(1-fade(Math.abs(d),129,220));
     }
 
     static boolean spillway(double a,Meltwater w) {
@@ -111,19 +115,24 @@ final class CascadeValley {
             double split=fade(last,-68,-26)*(1-fade(tail,9,60));
             bank+=split*(channel-bank);
         }
+        // alpha.103 岩肋只推开岸线，真正的岩体由同一列河床生成，不能往帘中悬空塞石块。
+        if(flowPlan!=null && last> -58 && tail<74)
+            bank=flowPlan.ledge(s,last,tail,d,bank);
         double nearest=Math.abs(first)<Math.abs(tail)?first:tail;
         if(flowPlan!=null)bank=flowPlan.shoal(s,nearest,d,bank);
         if(bank>=2)return null;
         boolean below=last>=0;
         double y=line(r,s,a,below,first);
         double step=first>=0 && first*r.scale()<1.85 ? first(s) : below && last*r.scale()<2.15 ? last(s) : 0;
-        if(flowPlan!=null && below) {
+        if(flowPlan!=null && below && tail<12) {
             // 以总落差反推岩台水位；两唇间距在最小山组中也要大于帘厚。
             if(tail<0)y+=flowPlan.share()*last(s)*(r.head()-91);
             double distance=tail<0?last:tail;
             double fraction=tail<0?1-flowPlan.share():flowPlan.share();
             // 缝隙留薄水，水量集中的槽心加厚。随横向岩性错落，避免整面等厚水墙。
-            double thickness=2.25+1.5*(1-Math.min(bank,1))+.52*s.noise(b/9,1,10310);
+            double thickness=2.15+2.25*(1-Math.min(bank,1))+.78*s.noise(b/7,1,10310);
+            // 第一帘厚度小于岩台的实际投影长度，最窄山组也要留一段能见天光的浅槽。
+            if(tail<0)thickness=Math.min(thickness,Math.max(1.8,shelf*r.scale()-1));
             step=distance*r.scale()<thickness?fraction*last(s):0;
         }
         // 维护提示：这里存水帘顶端的绝对高度，零表示没有水帘。Meltwater.place 从下游水面向上补齐落差。
