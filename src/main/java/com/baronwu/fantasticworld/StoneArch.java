@@ -115,39 +115,52 @@ final class StoneArch {
         var occupied=new boolean[zones.centers().size()+1];
         occupied[0]=true;
         for(var s:result)occupied[zones.continent(s.x(),s.z())]=true;
-        assign(choices,result,zones,earth,pole,rift,occupied,false,false);
+        assign(choices,result,zones,earth,pole,rift,occupied,Pass.NORMAL);
         // 狭长海岬的出口有时须沿岸折转。只为前一轮未找到山口的大陆分配候选和排序。
-        for(boolean shore:new boolean[]{false,true}) {
+        for(var pass:List.of(Pass.COMPACT,Pass.SHORE,Pass.INLET)) {
             boolean missing=false;
             for(boolean present:occupied)if(!present){missing=true;break;}
             if(!missing)return;
-            var narrow=coastalSites(zones,earth,pole,occupied,shore);
-            assign(narrow,result,zones,earth,pole,rift,occupied,true,shore);
+            var narrow=coastalSites(zones,earth,pole,occupied,pass);
+            assign(narrow,result,zones,earth,pole,rift,occupied,pass);
         }
     }
 
-    private static List<Choice> coastalSites(ReliefZones zones,EarthLayout earth,int pole,boolean[] occupied,boolean shore) {
+    // alpha.105 先保留宽谷。海岸仍有空缺时才细分候选格，把短谷沿狭长陆岸转向。
+    // 冷岸最小比例为 1:5，主河和岩台仍需在方块网格上保留可辨的宽度。
+    private enum Pass {
+        NORMAL(.84,.68,.54,.45,.38), COMPACT(.54,.45,.38,.32,.28,.24),
+        SHORE(.54,.45,.38,.32,.28,.24), INLET(.32,.28,.24,.22,.20);
+        final double[] scales;
+        Pass(double... scales){this.scales=scales;}
+    }
+
+    private static List<Choice> coastalSites(ReliefZones zones,EarthLayout earth,int pole,boolean[] occupied,Pass pass) {
         // 小陆块的整格候选可能正好落在海湾内，或在旧的 2200 格经线排除带中。
         // 只细查漏掉的大陆，在原网格每格选四个位置。优先迎山面、背后有台面的位置。
         var narrow=new ArrayList<Choice>();
-        int turns=shore?11:4;
+        boolean inlet=pass==Pass.INLET,shore=inlet || pass==Pass.SHORE;
+        int turns=inlet?20:shore?11:4;
+        int limit=inlet?3:1,denom=inlet?512:256;
         int step=Math.clamp(pole/96,80,500);
         for(int i=0;i<ReliefZones.N;i++) {
             int cx=(int)Math.round(((i%256+.5)/64-2)*pole),cz=(int)Math.round(((i/256+.5)/64-1)*pole);
             if(occupied[zones.continent(cx,cz)])continue;
-            for(int ix=-1;ix<=1;ix+=2)for(int iz=-1;iz<=1;iz+=2) {
-                int x=cx+ix*pole/256,z=cz+iz*pole/256;
-                if(Math.abs(z)>.734*pole || zones.aspect(x,z)<.22)continue;
+            for(int ix=-limit;ix<=limit;ix+=2)for(int iz=-limit;iz<=limit;iz+=2) {
+                int x=cx+ix*pole/denom,z=cz+iz*pole/denom;
+                // 高纬陆桥可延伸到冰盖过渡带，极区内部仍排除。不跨海峡借用别的大陆。
+                if(Math.abs(z)>(inlet?.78:.734)*pole || zones.aspect(x,z)<.22 || occupied[zones.continent(x,z)])continue;
                 double edge=zones.edge().inside(x,z);
-                if(edge< -850 || edge>1800 || earth.margin(x,z)<.024)continue;
+                if(edge< -850 || edge>1800 || earth.margin(x,z)<(inlet?.014:.024))continue;
                 double normal=Math.atan2(zones.edge().inside(x,z-step)-zones.edge().inside(x,z+step),
                         zones.edge().inside(x-step,z)-zones.edge().inside(x+step,z));
                 long key=zones.seed()^((long)x<<32)^Integer.toUnsignedLong(z);
                 for(int t=-turns;t<=turns;t++) {
-                    double angle=normal+(shore?.275:.34)*t;
+                    double angle=normal+(inlet?Math.PI/20:shore?.275:.34)*t;
                     var s=new Site(key,x,z,Math.cos(angle),Math.sin(angle),1380,207,false,false,
                             false,true,zones.apronTransition(),true,zones.options().valley(),zones.options().plateau().height(),null);
                     double score=zones.aspect(x,z)-.00032*Math.abs(edge-420)-.08*Math.abs(t);
+                    if(inlet)score+=3*earth.margin(x,z)-zones.fjord(x,z);
                     narrow.add(new Choice(s,score));
                 }
             }
@@ -157,8 +170,9 @@ final class StoneArch {
     }
 
     private static void assign(List<Choice> choices,List<Site> result,ReliefZones zones,EarthLayout earth,
-                               int pole,IcecrownRift rift,boolean[] occupied,boolean compact,boolean shore) {
-        for(double k:compact?new double[]{.54,.45,.38,.32,.28,.24}:new double[]{.84,.68,.54,.45,.38}) {
+                               int pole,IcecrownRift rift,boolean[] occupied,Pass pass) {
+        boolean compact=pass!=Pass.NORMAL,inlet=pass==Pass.INLET,shore=inlet || pass==Pass.SHORE;
+        for(double k:pass.scales) {
             next:for(var c:choices) {
                 var s=c.site();
                 int id=zones.continent(s.x(),s.z());
@@ -169,8 +183,10 @@ final class StoneArch {
                 for(var other:result)
                     if(Math.hypot(Math.IEEEremainder(other.x()-s.x(),4.*pole),other.z()-s.z())
                             <5350*(k+other.divide().scale()))continue next;
-                if(zones.edge().inside(s.x(-2170*k,0),s.z(-2170*k,0))<(shore?-620:compact?-380:-120)
-                        || zones.edge().inside(s.x(3490*k,0),s.z(3490*k,0))> -180)continue;
+                double back=zones.edge().inside(s.x(-2170*k,0),s.z(-2170*k,0));
+                double plain=zones.edge().inside(s.x(3490*k,0),s.z(3490*k,0));
+                if(back<(shore?-620:compact?-380:-120) || plain> -180)continue;
+                if(inlet && (plain>=back || zones.fjord(s.x(),s.z())>.65))continue;
                 var fan=ValleyFan.plan(s,k);
                 // 扇形低地在汇流后收窄。180 格步长比最窄的一段湖岸保护带小。
                 for(int u=-3060;u<=3420;u+=180) {
@@ -183,7 +199,11 @@ final class StoneArch {
                         int z=s.z()+fan.project(u*k,v*k,s.dz(),s.dx());
                         double aspect=shore?(v==0?.02:-.19):(v==0?.06:-.06);
                         if(u>=(shore?-900:compact?-1080:-1800) && u<=0 && zones.aspect(x,z)<aspect)continue next;
-                        if(earth.margin(x,z)<(shore?.003:.009) || zones.fjord(x,z)>.12 || rift.weight(x,z)>0)continue next;
+                        // 峡湾权重表示沿岸起伏，并非水深。短谷允许扇翼接入峡湾山肩，
+                        // 但保留陆地余量、冰冠与峡湾陡壁。主脊中心的约束比翼端更严。
+                        boolean ridge=Math.abs(v)<=180 && u>=-1080 && u<=0;
+                        double maxFjord=inlet?(ridge?.70:.98):.12;
+                        if(earth.margin(x,z)<(shore?.003:.009) || zones.fjord(x,z)>maxFjord || rift.weight(x,z)>0)continue next;
                     }
                 }
                 result.add(new Site(s.seed(),s.x(),s.z(),s.dx(),s.dz(),4300*k,s.bed(),s.lake(),

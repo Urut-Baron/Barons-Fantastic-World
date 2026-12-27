@@ -186,7 +186,11 @@ final class HangingValleys {
                 double k=s.divide().scale();
                 if(Math.abs(s.relativeX(x))>5400*k || Math.abs(z-s.z)>5400*k)continue;
                 double u=s.along(x,z);
-                if(u> -3400*k && u<4300*k && Math.abs(s.across(x,z))<3150*k)return s;
+                // alpha.105 绝对方块取整误差不能跟着短谷缩小。小扇面按反投影的
+                // 顺流 1.6、横向 2 格误差保留边缘，避免漏掉已投影的翼尖。旧山组不扩边。
+                boolean narrow=k<.38 && s.valleyScale().passes();
+                double pad=narrow?1.6:0;
+                if(u> -3400*k-pad && u<4300*k+pad && Math.abs(s.across(x,z))<3150*k+(narrow?2:0))return s;
                 continue;
             }
             if(Math.abs(x-s.x)>s.length+1200 || Math.abs(z-s.z)>s.length+1200)continue;
