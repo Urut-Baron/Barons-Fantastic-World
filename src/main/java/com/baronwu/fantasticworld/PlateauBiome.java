@@ -79,10 +79,18 @@ public final class PlateauBiome {
         return AtlasBiomes.scaledRegion(source,sampler,x,y,z);
     }
 
-    public static Holder<Biome> choose(int x,int y,int z,Holder<Biome> original) {
-        int h=QuartPos.toBlock(y);
-        Planet planet=AtlasSettings.active.planet();
-        if (planet==null || planet.zones()==null) return original;
+    // alpha.104 外层群系注入器可能在原版采样返回之后再次替换地表。只复核新版风蚀区，
+    // 不能重跑山地规则，更不能在其他维度、旧存档或已选好风蚀群系的列做二次改写。
+    public static Holder<Biome> afterRegion(int x,int y,int z,Holder<Biome> original) {
+        var planet=AtlasSettings.active.planet();
+        if(planet==null || planet.zones()==null || !planet.options().useGardens()
+                || QuartPos.toBlock(y)<56 || original.is(DESERT))return original;
+        var selected=desertChoice(planet,x,QuartPos.toBlock(y),z,original);
+        return selected==null?original:selected;
+    }
+
+    // 没命中风蚀区时返回 null，由调用者决定是否继续匹配山地。
+    private static Holder<Biome> desertChoice(Planet planet,int x,int h,int z,Holder<Biome> original) {
         // alpha.91 风蚀沙漠是独立地貌，不受 plateauPeaks 门控。足迹内只替换地表群系，
         // 保留洞穴群系；权重阈值 .30 让群系边界略宽于地形过渡带，避免崖脚露出原群系草色。
         // alpha.92 第三方群系按 biomeOverrideWeight 覆盖，默认 4 保证「有沙漠地形必有沙漠群系」。
@@ -96,6 +104,15 @@ public final class PlateauBiome {
             var lookup=original.unwrapLookup();
             if(lookup!=null)return lookup.get(desertKey(planet.options().aeolianBiome())).<Holder<Biome>>map(b->b).orElse(original);
         }
+        return null;
+    }
+
+    public static Holder<Biome> choose(int x,int y,int z,Holder<Biome> original) {
+        int h=QuartPos.toBlock(y);
+        Planet planet=AtlasSettings.active.planet();
+        if (planet==null || planet.zones()==null) return original;
+        var desert=desertChoice(planet,x,h,z,original);
+        if(desert!=null)return desert;
         if (!planet.zones().plateauPeaks()) return original;
         // 先处理真正处于雪线以上的山坡，再交给旧的台面和群系模组规则。
         // 高度只算一次。保留地下和洞穴群系；不再让暖草甸延伸到积雪中间。

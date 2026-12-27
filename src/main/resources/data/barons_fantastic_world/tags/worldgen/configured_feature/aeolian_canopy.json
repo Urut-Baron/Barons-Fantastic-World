@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "biomesoplenty:sparse_acacia_tree", "required": false },
+    { "id": "natures_spirit:palo_verde_tree", "required": false }
+  ]
+}

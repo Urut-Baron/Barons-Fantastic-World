@@ -1,0 +1,6 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "regions_unexplored:tree/saguaro_cactus", "required": false }
+  ]
+}

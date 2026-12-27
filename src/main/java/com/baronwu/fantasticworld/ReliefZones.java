@@ -36,6 +36,7 @@ final class ReliefZones {
     double apronTransition() {return naturalFoothills ? options.transition() : 0;}
     private final java.util.List<Ravine.Route> routes;
     java.util.List<Ravine.Route> routes() {return routes;}
+    // alpha.104 将林地版本随每片沙漠传给剖面，预览与实地均不读取其他世界的开关。
     // alpha.91 风蚀沙漠选址结果；alpha.93 改为多斑块，按气候网格在每个炎热干旱内陆斑块中心各一片。
     private final java.util.List<AeolianDesert> aeolian;
     java.util.List<AeolianDesert> aeolian() {return aeolian;}
@@ -189,7 +190,7 @@ final class ReliefZones {
         double angle=Math.TAU*Planet.point(anchor%W,anchor/W,seed^0xAE1L);
         long salt=seed^((long)x(anchor)<<32)^Integer.toUnsignedLong(z(anchor));
         return java.util.List.of(new AeolianDesert(x(anchor),z(anchor),Math.cos(angle),Math.sin(angle),
-                radius,relief,band.weight(),salt,options.useMesas()));
+                radius,relief,band.weight(),salt,options.useMesas(),options.useGardens()));
     }
 
     /**
@@ -255,7 +256,7 @@ final class ReliefZones {
             if(!fits)continue;
             double angle=Math.TAU*Planet.point(i%W,i/W,seed^0xAE1L);
             long salt=seed^((long)x<<32)^Integer.toUnsignedLong(z);
-            placed.add(new AeolianDesert(x,z,Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt,options.useMesas()));
+            placed.add(new AeolianDesert(x,z,Math.cos(angle),Math.sin(angle),radius,relief,band.weight(),salt,options.useMesas(),options.useGardens()));
         }
         return java.util.List.copyOf(placed);
     }

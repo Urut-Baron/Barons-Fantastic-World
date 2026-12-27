@@ -1,6 +1,7 @@
 package com.baronwu.fantasticworld;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.worldgen.features.TreeFeatures;
 import net.minecraft.tags.BlockTags;
@@ -19,7 +20,7 @@ import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConf
 /**
  * alpha.91 风蚀沙漠地表装饰：沙地走廊、红沙丘顶、装饰雪斑、绿洲水池与植被。
  * 读 AtlasSettings.active.planet().zones().aeolian()；经 biome_modifier 挂在 TOP_LAYER_MODIFICATION（原版薄雪之后）。
- * alpha.102 自有群系按实际外露面铺沉积层，老世界继续由 bandlands 负责。
+ * alpha.104 林地版先铺岩层、沙面、苔斑，再交给 AeolianGarden 填入植物。
  */
 final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
     private static final int RADIUS=6, SIDE=16+2*RADIUS;
@@ -55,6 +56,7 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
         }
         var p=new BlockPos.MutableBlockPos();
         boolean changed=false;
+        var garden=planet.options().useGardens()?new AeolianGarden():null;
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             // alpha.93 多斑块：每列只由主导沙漠装饰，重叠区不双重叠加。
             var desert=planet.zones().dominant(x,z);
@@ -69,7 +71,7 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                 if(world.getBiome(p.set(x,y,z)).is(PlateauBiome.DESERT)) {
                     int step=Math.max(Math.max(Math.abs(y-heights[idx-1]),Math.abs(y-heights[idx+1])),
                             Math.max(Math.abs(y-heights[idx-SIDE]),Math.abs(y-heights[idx+SIDE])));
-                    changed|=mesa(ctx,world,planet,desert,p,x,y,z,step);
+                    changed|=mesa(ctx,world,planet,desert,p,x,y,z,step,garden);
                 }
                 continue;
             }
@@ -124,6 +126,7 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
             changed|=ledges(world,planet.zones(),x0,z0,p);
         }
         changed|=oases(ctx,world,planet.zones(),deserts,x0,z0,p);
+        if(garden!=null)changed|=garden.finish(ctx);
         return changed;
     }
 
@@ -146,9 +149,31 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                 || s.is(Blocks.RED_SANDSTONE) || AlpineSurface.natural(s);
     }
 
+    // alpha.104 洞穴有时把檐口切成两三格的悬空薄片。只沿六面相接的天然岩土找支撑，
+    // 最多探八格，接到大块岩体、植物、矿石或其他模组方块立即保留。只读邻列，不越区块写。
+    private static final Direction[] FACES=Direction.values();
+    private static boolean loose(WorldGenLevel world,BlockPos.MutableBlockPos p,int x,int y,int z) {
+        long[] seen=new long[8];
+        seen[0]=BlockPos.asLong(x,y,z);
+        int size=1;
+        for(int i=0;i<size;i++)for(var face:FACES) {
+            p.set(seen[i]).move(face);
+            var block=world.getBlockState(p);
+            if(block.isAir())continue;
+            if(!substrate(block) || AlpineFeatures.foreign(block))return false;
+            long next=p.asLong();
+            int j=0;
+            while(j<size && seen[j]!=next)j++;
+            if(j<size)continue;
+            if(size==seen.length)return false;
+            seen[size++]=next;
+        }
+        return true;
+    }
+
     // 用实际暴露面而非剖面内部着色，避开矿石、树干和结构砖。只扫描谷底之上的风蚀段。
     private static boolean mesa(FeaturePlaceContext<?> ctx,WorldGenLevel world,Planet planet,AeolianDesert d,
-                                BlockPos.MutableBlockPos p,int x,int top,int z,int step) {
+                                BlockPos.MutableBlockPos p,int x,int top,int z,int step,AeolianGarden garden) {
         long seed=d.seed();
         var section=AeolianMesa.section(d,planet,x,z);
         if(section==null)return false;
@@ -161,18 +186,29 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
         boolean road=distance<4+1.5*Planet.noise(x/21.,z/21.,seed^0xAE36L);
         for(int y=top;y>=lo;y--) {
             var old=world.getBlockState(p.set(x,y,z));
-            if(!substrate(old))continue;
-            boolean sky=world.isEmptyBlock(p.setY(y+1));
-            // alpha.102 原版洞穴可能在密度成形后切断檐尖。只删风蚀段内六面皆空的单块，
-            // 斜向相触不算支撑，有侧向连接的横檐、拱顶和洞壁都保留。只写本列。
-            if(sky && world.isEmptyBlock(p.set(x,y-1,z))
-                    && world.isEmptyBlock(p.set(x-1,y,z)) && world.isEmptyBlock(p.set(x+1,y,z))
-                    && world.isEmptyBlock(p.set(x,y,z-1)) && world.isEmptyBlock(p.set(x,y,z+1))) {
+            if(!substrate(old) || garden!=null && AlpineFeatures.foreign(old))continue;
+            var above=world.getBlockState(p.setY(y+1));
+            // alpha.104 保留其他模组已种下的植物和根部方块，不让陶瓦封住根系。
+            if(garden!=null && !above.isAir() && (above.is(BlockTags.LOGS)
+                    || above.getBlock() instanceof net.minecraft.world.level.block.BushBlock
+                    || above.is(Blocks.CACTUS) || AlpineFeatures.foreign(above)))continue;
+            boolean sky=above.isAir();
+            // 旧版只判孤立单块。新版仅对下方两格内见空气的薄檐继续检查连通性。
+            if(sky && (garden!=null
+                    ? (world.isEmptyBlock(p.set(x,y-1,z)) || world.isEmptyBlock(p.set(x,y-2,z)))
+                        && loose(world,p,x,y,z)
+                    : world.isEmptyBlock(p.set(x,y-1,z))
+                        && world.isEmptyBlock(p.set(x-1,y,z)) && world.isEmptyBlock(p.set(x+1,y,z))
+                        && world.isEmptyBlock(p.set(x,y,z-1)) && world.isEmptyBlock(p.set(x,y,z+1)))) {
                 changed|=world.setBlock(p.set(x,y,z),Blocks.AIR.defaultBlockState(),2);
                 continue;
             }
             boolean shelf=sky && (y==top ? step<=1 : Math.abs(y-floor)<=2);
             if(shelf && world.getBlockState(p.set(x,y-1,z)).isSolid()) {
+                if(garden!=null) {
+                    changed|=garden.surface(world,d,section,x,y,z,y<top,road);
+                    continue;
+                }
                 boolean low=y<=floor+3;
                 boolean grass=low && !road && patch<-.21;
                 var cap=grass ? Blocks.GRASS_BLOCK : !road && patch>(low?.44:.24) ? Blocks.RED_SAND : Blocks.SAND;
@@ -192,6 +228,14 @@ final class AeolianSurface extends Feature<NoneFeatureConfiguration> {
                     || world.isEmptyBlock(p.set(x+1,y,z)) || world.isEmptyBlock(p.set(x,y,z-1))
                     || world.isEmptyBlock(p.set(x,y,z+1))) {
                 var layer=sediment(y,section.shift());
+                // alpha.104 残台顶面下的两层硬壳随沙面弯折。陡缘用砂岩承托，
+                // 让浅色帽檐下露出连续的红边，也不会在悬空位置撒下会坠落的沙。
+                if(garden!=null && section.table()>section.top() && y>floor+3) {
+                    double depth=section.floor()+section.table()-y;
+                    if(depth>=0 && depth<1.7)
+                        layer=(patch>.22?Blocks.RED_SANDSTONE:Blocks.SANDSTONE).defaultBlockState();
+                    else if(depth>=1.7 && depth<3.5)layer=Blocks.RED_TERRACOTTA.defaultBlockState();
+                }
                 if(!old.equals(layer))changed|=world.setBlock(p.set(x,y,z),layer,2);
             }
         }
