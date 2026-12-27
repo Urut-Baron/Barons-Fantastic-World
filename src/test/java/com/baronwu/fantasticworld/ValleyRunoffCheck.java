@@ -70,6 +70,7 @@ public final class ValleyRunoffCheck {
                 var t=TerrainLocator.fallsView(s);
                 var c=CliffProfile.at(s,t.x(),t.z());
                 check(c!=null && !c.waterBasin(),"wet lookout "+s.seed()+" "+t);
+                check(Math.hypot(t.x()-t.lookX(),t.z()-t.lookZ())<=144,"distant bank "+s.seed()+" "+t);
                 double b=r.center(s,CascadeValley.FINAL,0);
                 double lip=CascadeValley.lip(r,s,b);
                 var top=Meltwater.at(r,s,lip,b);
