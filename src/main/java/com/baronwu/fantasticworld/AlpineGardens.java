@@ -37,6 +37,9 @@ final class AlpineGardens {
         for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
             int idx=(z-z0+pad)*side+x-x0+pad;
             double slope=SlopeCover.slope(heights,idx,side);
+            // alpha.105 先处理两座瀑潭边的湿台，坡度大于一的石壁只允许垂挂。
+            if(s.valleyScale().passes() && a0>410 && a0<2790)
+                changed|=spray(ctx.level(),s,x,z,slope,heights,idx,side);
             if(slope>1.02)continue;
             int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
             if(s.rim() && world.getBlockState(p.set(x,y,z)).is(Blocks.SNOW))y--;
@@ -87,6 +90,54 @@ final class AlpineGardens {
             var plant=(!grass || ledge) && species<.22?Blocks.MOSS_CARPET:species<-.35?Blocks.DANDELION:
                     species<0?Blocks.AZURE_BLUET:species<.42?Blocks.OXEYE_DAISY:Blocks.ALLIUM;
             if(plant.defaultBlockState().canSurvive(world,p))changed|=world.setBlock(p,plant.defaultBlockState(),2);
+        }
+        return changed;
+    }
+
+    // 水雾在岩壁两侧沉降。只触及已有天然表层，避开预定水槽、路面与已有植物。
+    private static boolean spray(net.minecraft.world.level.WorldGenLevel world,Site s,int x,int z,
+                                 double slope,int[] heights,int idx,int stride) {
+        var r=s.divide();
+        double k=r.scale(),a=s.along(x,z)/k,b=s.across(x,z)/k;
+        int arm=r.arm(s,a,b);
+        if(!r.runoff().wet(arm) || r.clearing(s,a*k,b*k))return false;
+        boolean main=a>2200;
+        double run=main?a-CascadeValley.lip(r,s,b):a-CascadeValley.upper(arm);
+        double d=Math.abs(b-r.center(s,a,arm));
+        if(run< -55 || run>(main?182:114) || d>(main?171:94))return false;
+        var w=CascadeValley.water(r,s,a,b);
+        if(w!=null && w.bank()<1.08)return false;
+        int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+        var base=new BlockPos(x,y,z);
+        var old=world.getBlockState(base);
+        if(!world.isEmptyBlock(base.above()) || !(old.is(Blocks.STONE) || old.is(Blocks.GRASS_BLOCK)
+                || old.is(Blocks.DIRT) || old.is(Blocks.ANDESITE) || old.is(Blocks.TUFF)
+                || old.is(Blocks.MOSSY_COBBLESTONE) || old.is(Blocks.GRAVEL)))return false;
+        double patch=s.noise(x/12.,z/14.,10504)+.38*s.noise(x/4.,z/5.,10505);
+        if(patch<-.24+.48*fade(Math.abs(run-24),42,151))return false;
+        boolean changed=world.setBlock(base,Blocks.MOSS_BLOCK.defaultBlockState(),2);
+        double roll=Planet.point(x,z,s.seed()^10506);
+        if(roll>-.08) {
+            var cap=roll>.94?Blocks.FLOWERING_AZALEA:roll>.79?Blocks.AZALEA:
+                    roll>.37?Blocks.FERN:Blocks.MOSS_CARPET;
+            if(cap.defaultBlockState().canSurvive(world,base.above()))
+                changed|=world.setBlock(base.above(),cap.defaultBlockState(),2);
+        }
+        // 贴住陡壁下垂，整串限制在当前区块内，不能跨帘搭桥或悬空起藤。
+        if(slope<1 || roll>-.66)return changed;
+        for(var dir:net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            int dx=dir.getStepX(),dz=dir.getStepZ();
+            if(heights[idx+dx+dz*stride]>y-4 || (x>>4)!=((x+dx)>>4) || (z>>4)!=((z+dz)>>4))continue;
+            var vine=Blocks.VINE.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.VineBlock.getPropertyForFace(dir.getOpposite()),true);
+            var anchor=base.relative(dir);
+            int length=5+(int)Math.round(7*fade(patch,-.3,.9));
+            for(int i=0;i<length;i++) {
+                var at=anchor.below(i);
+                if(!world.isEmptyBlock(at) || !vine.canSurvive(world,at))break;
+                changed|=world.setBlock(at,vine,2);
+            }
+            break;
         }
         return changed;
     }
