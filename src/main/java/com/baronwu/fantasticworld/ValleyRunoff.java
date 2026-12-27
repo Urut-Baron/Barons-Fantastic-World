@@ -1,0 +1,70 @@
+package com.baronwu.fantasticworld;
+
+import static com.baronwu.fantasticworld.HangingValleys.Site;
+import static com.baronwu.fantasticworld.PeakHeight.fade;
+
+/**
+ * alpha.103 每个山组只算一次支谷来水与下游岩槛。使用实地扇面、坡向和种子，旧版山组不创建本对象。
+ * CascadeValley 用同一份参数求岸坡和水面。三条徒步通道不随水量移动。
+ */
+record ValleyRunoff(double left,double right,double shelf,double share) {
+    static ValleyRunoff plan(Site s,ReliefZones zones,ValleyFan fan) {
+        // 约 12–21 格的短岩台让第一道水帘流进浅槽，再由外唇落到深潭。
+        // 第二落差占总量的 55–73%，两段之和保持原本的下游高度。
+        return new ValleyRunoff(supply(s,zones,fan,-1),supply(s,zones,fan,1),
+                16.5+4.5*Planet.point(5,1,s.seed()^10301),.64+.09*Planet.point(6,1,s.seed()^10301));
+    }
+
+    private static double supply(Site s,ReliefZones zones,ValleyFan fan,int side) {
+        // 估计两侧冰斗的积雪补给。取谷头三个位置的背阴度和盆地权重（此时出水路线还未初始化），
+        // 叠加与山组同种子的局部降水差异。这里只近似常流条件，不做逐方块水文模拟。
+        double catchment=0;
+        for(int j=-1;j<=1;j++) {
+            double u=-695*fan.scale(),v=(side*1110+168*j)*fan.scale();
+            int x=s.x()+fan.project(u,v,s.dx(),-s.dz());
+            int z=s.z()+fan.project(u,v,s.dz(),s.dx());
+            catchment+=(.52-zones.aspect(x,z))*.21+.12*zones.basin(x,z);
+        }
+        double rain=s.noise(-.76,side*1.18,10302);
+        return .76*rain+catchment/3+.24*(fan.scale()-.77);
+    }
+
+    boolean wet(int arm) {return arm==0 || (arm<0?left:right)>0;}
+    int count() {return 1+(wet(-1)?1:0)+(wet(1)?1:0);}
+
+    double width(Site s,double a,int arm,double old) {
+        // 支谷按实际来水量收窄。汇合前切回同一断面，避免近邻河心互换时突然收口。
+        double volume=arm==0?1:.62+.28*Math.clamp(arm<0?left:right,0,1);
+        double merge=fade(a,1080,1380);
+        double downstream=1-(3-count())*.105*fade(a,1250,2160);
+        double scale=(volume+merge*(1-volume))*downstream;
+        // 约 50–160 格一次的浅滩和深槽，汇流期三支共用一份扰动。
+        double cross=arm*(1-merge);
+        double grain=.17*s.noise(a/97,cross,10303)+.09*s.noise(a/37,cross,10304);
+        return Math.max(8,old*scale*(1+grain));
+    }
+
+    // 两道唇线的间距沿横向变化。只依赖固定横坐标，岸坡剖面和水帘反算不会错开。
+    double bench(Site s,double b) {
+        return shelf+3.5*s.noise(b/23,0,10305)+1.7*s.noise(b/9,0,10306);
+    }
+
+    double channel(Site s,double d,double broad,double rock) {
+        // 岩嘴在水量充足的一侧留下副槽。主槽即使在最窄的谷组也要留数格连续水面。
+        double scale=.72+.1*count();
+        double main=Math.abs(d)/(scale*(28+5*broad+4*rock));
+        double supply=d<0?left:right;
+        if(supply<=0)return main;
+        double distance=59+12*supply+3*s.noise(d/41,0,10307);
+        double secondary=Math.abs(Math.abs(d)-distance)/(11+6*supply+2*broad+2*rock);
+        return Math.min(main,secondary);
+    }
+
+    // 横向伸进深潭的岩趾。保住正冲水帘的深水区，只把已存在的岸坡推入水边。
+    double shoal(Site s,double run,double d,double bank) {
+        double flood=fade(run,18,41)*(1-fade(run,93,139));
+        if(flood==0 || bank<.39 || bank>1.5)return bank;
+        double bar=s.noise(run/16,d/10,10308)+.46*s.noise(run/7,d/5,10309);
+        return bank+flood*fade(bank,.39,.72)*(1-fade(bank,1.09,1.5))*.46*fade(bar,.12,.86);
+    }
+}

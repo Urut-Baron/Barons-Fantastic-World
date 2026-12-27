@@ -115,9 +115,19 @@ final class TerrainLocator {
                 if(site.cascading()) {
                     int step=CascadeValley.upper(0),end=CascadeValley.FINAL;
                     upper=route(site,"upper",0,step+235,step,"从下游回望主谷上瀑");
-                    merge=route(site,"merge",-1,2160,1970,"从左岸望向汇流口");
+                    // alpha.103 保留旧命令，按实际有水的支谷安排汇流视点。独流时改看河湾。
+                    var flow=r.runoff();
+                    if(flow==null)merge=route(site,"merge",-1,2160,1970,"从左岸望向汇流口");
+                    else {
+                        int arm=flow.wet(-1)?-1:flow.wet(1)?1:0;
+                        int bend=arm<0?1650:2010;
+                        merge=route(site,"merge",arm,bend+126,bend,arm==0?"从干谷尽头回望主河湾":"从岸边回望支流汇入口");
+                        if(!flow.wet(-1))left=route(site,"left",-1,85,397,"左侧干谷与山路");
+                        if(!flow.wet(1))right=route(site,"right",1,85,397,"右侧干谷与山路");
+                    }
                     shoulder=route(site,"slope",0,step-150,step+20,"沿河下行到第一段跌水");
-                    falls=route(site,"falls",0,end+338,end,"从潭边回望汇流后的大瀑布");
+                    falls=flow==null?route(site,"falls",0,end+338,end,"从潭边回望汇流后的大瀑布"):
+                            fallsView(site);
                     plain=route(site,"plain",0,3310,end,"从平原回望汇流瀑布和雪山");
                 }
                 continue;
@@ -343,6 +353,25 @@ final class TerrainLocator {
             if(blocked>=best)break;
         }
         return blocked;
+    }
+
+    // 沿主槽外缘找近岸，避免从旧远端步道隔着山脚看不到瀑布。
+    static Target fallsView(HangingValleys.Site s) {
+        var r=s.divide();
+        double k=r.scale(),end=CascadeValley.FINAL,b=r.center(s,end,0);
+        double lip=CascadeValley.lip(r,s,b);
+        for(int ahead=145;ahead<=214;ahead+=12) {
+            double u=(lip+ahead)*k;
+            for(int d=38;d<120;d+=4)for(int side:new int[]{1,-1}) {
+                double v=r.axis(s,u,0)+side*d*k;
+                // 扇形投影后要用方块整数坐标再查一次，给岸线取整和水更新留出余量。
+                var bank=CliffProfile.at(s,s.x(u,v),s.z(u,v));
+                double level=r.profile(s,u,r.axis(s,u,0)).waterline();
+                if(bank==null || bank.shore()<1.26 || bank.floor()<level+1 || bank.floor()>level+10)continue;
+                return target(s,"falls",u,v,lip*k,b*k,"从近岸回望两级瀑布和深潭");
+            }
+        }
+        return route(s,"falls",0,end+260,end,"回望主河两级瀑布");
     }
 
     private static Target route(HangingValleys.Site s,String name,int arm,double a,double look,String text) {

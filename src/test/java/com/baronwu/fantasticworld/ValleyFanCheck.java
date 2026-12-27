@@ -45,11 +45,15 @@ public final class ValleyFanCheck {
             check(Math.abs(u-a*k)<1.6 && Math.abs(v-b*k)<2,"projection drift");
             check(s.x(u,v)==x && s.z(u,v)==z,"round trip");
         }
-        // 定位器取整到方块中心后，湖岸到主瀑之间三条路线必须仍落在同一条水系中。
+        // alpha.103 对投影取整后的实地方块验水。干谷在汇口前不应凭空填水。
         for(int arm=-1;arm<=1;arm++)for(int a=-470;a<=3100;a+=13) {
             double v=r.axis(s,a*k,arm);
             int x=s.x(a*k,v),z=s.z(a*k,v);
             var c=CliffProfile.at(s,x,z);
+            if(r.runoff()!=null && !r.runoff().wet(arm)) {
+                if(a<1100)check(c!=null && !c.waterBasin(),"wet dry valley");
+                continue;
+            }
             check(c!=null && c.waterBasin() && c.floor()<c.waterline(),"dry channel");
         }
     }
