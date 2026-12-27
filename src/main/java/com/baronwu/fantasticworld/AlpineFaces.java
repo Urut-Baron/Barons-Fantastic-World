@@ -50,10 +50,12 @@ final class AlpineFaces {
     private record Crown(Peak peak,Rib[] ribs) {
         // alpha.101 先铺完整的多面峰体，再让有宽度的岩肋沿母坡起伏。
         // 肋的中心线在中段弯曲分支，头尾收入母岩，远看没有矩形竖片或一圈小齿。
-        double crest(double a,double b,double dx,double dz,double width,double floor) {
+        double crest(double a,double b,double dx,double dz,double width,double floor,boolean sharp) {
             double along=a-peak.a(),across=(b-peak.b()-along*peak.lean())/width;
             double distance=Math.hypot(along,across);
-            if(peak.height()-.55*distance<=floor)return floor;
+            // alpha.105 尖顶只加在峰心及宽岩肋，外缘回到同一条鞍道。削去峰腰的圆弧感。
+            double apex=peak.height()+(sharp?43*Math.max(0,1-distance/104):0);
+            if(apex-.55*distance<=floor)return floor;
             double warp=fade(distance,12,186);
             double u=(along+.55*dx*warp)*(along<0?1.12:.88);
             double v=across+.56*dz*warp;
@@ -61,7 +63,7 @@ final class AlpineFaces {
             double facet=Math.max(Math.abs(u)+.35*Math.abs(v),Math.abs(v)+.41*Math.abs(u));
             // 顶端前四十格收尖，以下用近似恒定坡度展开。峰腰不再向外二次扩张。
             double slope=.64*run+.20*facet+23*(1-Math.exp(-run/36));
-            double body=peak.height()-slope;
+            double body=apex-slope;
             if(body+72<=floor)return floor;
             double relief=0;
             for(var rib:ribs) {
@@ -71,14 +73,14 @@ final class AlpineFaces {
                 double fork=rib.fork*(t-rib.tooth);
                 double axis=cross-fork*fade(t,65,344);
                 // 根部比中脊宽，分叉也保留厚度。用最大值防止交点叠成石柱。
-                double half=32+.135*t;
+                double half=sharp?42+.15*t:32+.135*t;
                 double spine=1-fade(Math.abs(axis),0,half);
                 double branch=(1-fade(Math.abs(cross+.78*fork),0,.8*half))*fade(t,155,344);
                 double wave=.80+.20*Math.sin((t-rib.tooth)/79);
                 double attached=Math.max(spine,.78*branch)*wave*fade(t,0,122)*(1-fade(t,346,689));
-                relief=Math.max(relief,(rib.prominence+11)*attached);
+                relief=Math.max(relief,(rib.prominence+(sharp?29:11))*attached);
             }
-            return Math.max(floor,Math.min(body+relief,peak.height()-.55*distance));
+            return Math.max(floor,Math.min(body+relief,apex-.55*distance));
         }
 
         double relief(double a,double b,double dx,double dz,double width,double floor) {
@@ -107,7 +109,7 @@ final class AlpineFaces {
             double dz=27*s.noise(a/107,b/167,8605)+8*s.noise(a/42,b/51,8606);
             // alpha.89 峰顶留尖，中腰向左右和迎谷面展开。保留原来的九条刃脊、肩峰和背侧鞍道。
             for(var crown:crowns) {
-                if(s.crests())h=crown.crest(a,b,dx,dz,r.width(),h);
+                if(s.crests())h=crown.crest(a,b,dx,dz,r.width(),h,s.valleyScale().passes());
                 else if(!s.watersheds())h=crown.relief(a,b,dx,dz,r.width(),h);
                 else {
                     var peak=crown.peak();

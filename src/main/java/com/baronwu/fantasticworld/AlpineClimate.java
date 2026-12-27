@@ -96,7 +96,9 @@ final class AlpineClimate {
                 // alpha.101 凸肋和有厚度的迎风壁露出成片岩层，背风雪沟和最高峰冠不剥雪。
                 double sweep=.73*scarp+.50*rib+.24*groove+.14*wind-.34*hollow-.17*shade;
                 double shoulder=fade(high,10,180)*(1-fade(high,580,741));
-                if(slope>.55 && sweep>1.03-.29*shoulder+.20*shelter)
+                // alpha.105 高处只让迎风凸棱露出整片岩面，保留雪沟和鞍部的白色覆层。
+                double blade=s.valleyScale().passes()?.16*fade(high,235,545)*fade(slope,.65,1.26):0;
+                if(slope>.55 && sweep>1.03-.29*shoulder+.20*shelter-blade)
                     return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
             }
             boolean wall=bare>.91+.28*shelter+retention && slope>(s.watersheds()?.74:.68) && high<733;
