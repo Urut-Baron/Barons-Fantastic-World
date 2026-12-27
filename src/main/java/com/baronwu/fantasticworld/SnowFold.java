@@ -21,6 +21,16 @@ final class SnowFold {
         return Math.clamp((int)Math.round(4+1.42*sum+2.4*wave),1,8);
     }
 
+    // alpha.105 低地可能只有一小段雪岸，四格间隔的针叶林采样会漏掉它。
+    // 先查本区块调色板。无雪低地不读邻区块，不启动山地补植。
+    static boolean present(net.minecraft.world.level.chunk.ChunkAccess chunk) {
+        for(int i=chunk.getHighestFilledSectionIndex();i>=0;i--) {
+            var section=chunk.getSection(i);
+            if(!section.hasOnlyAir() && section.maybeHas(b->b.is(Blocks.SNOW) || b.is(Blocks.SNOW_BLOCK)))return true;
+        }
+        return false;
+    }
+
     static boolean place(WorldGenLevel world,Planet planet,int x0,int z0,int[] h,int stride) {
         var pos=new BlockPos.MutableBlockPos();
         boolean changed=false;
@@ -32,7 +42,9 @@ final class SnowFold {
             var ground=world.getBlockState(pos.setY(y));
             var above=world.getBlockState(pos.setY(y+1));
             boolean dust=above.is(Blocks.SNOW);
-            if(!ground.is(Blocks.SNOW_BLOCK) && !(dust && ground.is(Blocks.GRASS_BLOCK)))continue;
+            // 草地之外只增厚原有薄雪，不向裸露的泥土或灰化土扩张雪线。
+            if(!ground.is(Blocks.SNOW_BLOCK) && !(dust && (ground.is(Blocks.GRASS_BLOCK)
+                    || ground.is(Blocks.DIRT) || ground.is(Blocks.COARSE_DIRT) || ground.is(Blocks.PODZOL))))continue;
             if(!dust && !above.isAir())continue;
             if(ValleyWeather.warm(planet,x,y,z))continue;
             int n=layers(planet.seed(),x,z,h,(z-z0+pad)*stride+x-x0+pad,stride);
