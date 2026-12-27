@@ -59,9 +59,14 @@ final class CascadeValley {
         if(r.runoff()==null || Math.abs(d)>220)return edge;
         double joint=5.8*Math.sin(d/13+r.phase())+3.7*s.noise(d/8,1,10316)+1.5*s.noise(d/4,1,10317);
         // 急流中心向上游冲退约 32 格，两边的岩肩向潭面包拢。两级共用同一条凹弧。
-        if(s.valleyScale().passes())
-            edge=FINAL-32*(1-fade(Math.abs(d),0,98))+6*Math.sin(d/36+r.phase())+4*s.noise(d/31,1,8202);
-        return edge+joint*(1-fade(Math.abs(d),129,220));
+        double active=1-fade(Math.abs(d),129,220);
+        if(s.valleyScale().passes()) {
+            // 节理合成振幅限在八格内，避免一侧的随机尖角抵消凹弧。边缘连续接回旧山肩。
+            double recess=FINAL-32*(1-fade(Math.abs(d),0,98))
+                    +.43*joint+2.1*Math.sin(d/36+r.phase())+1.1*s.noise(d/31,1,8202);
+            return edge+active*(recess-edge);
+        }
+        return edge+joint*active;
     }
 
     static boolean spillway(double a,Meltwater w) {

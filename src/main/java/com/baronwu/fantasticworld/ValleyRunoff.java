@@ -72,6 +72,12 @@ record ValleyRunoff(double left,double right,double shelf,double share) {
         double scale=.72+.1*count();
         double main=Math.abs(d)/(scale*(28+5*broad+4*rock));
         double supply=d<0?left:right;
+        // alpha.105 两条支谷都干涸时，从上潭较湿一岸的低缺口溢出一帘窄水。
+        // 从同一上潭取水，随崖面裂隙稍偏，退入消能潭后自然消失，不接通干谷。
+        if(s.valleyScale().passes() && count()==1 && (d<0)==(left>right)) {
+            double crack=48+4*rock+2*s.noise(d/15,0,10507);
+            return Math.min(main,Math.abs(Math.abs(d)-crack)/(6.5+1.1*broad));
+        }
         if(supply<=0)return main;
         double distance=59+12*supply+3*s.noise(d/41,0,10307);
         double secondary=Math.abs(Math.abs(d)-distance)/(11+6*supply+2*broad+2*rock);
