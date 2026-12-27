@@ -4,7 +4,7 @@ import java.util.Properties;
 
 /**
  * alpha.104 从真实世界开关建立成对样区。固定旧岩台的抬升与 3D 剖面指纹，
- * 让配置缺键、显式回退和新版默认值的测试独立于客户端。
+ * 由 Gradle check 检查新旧配置、岩帽宽度、树与仙人掌落点以及檐下苔藓。
  */
 public final class AeolianGardensCheck {
     private static void check(boolean ok,String message) {if(!ok)throw new AssertionError(message);}
@@ -38,6 +38,7 @@ public final class AeolianGardensCheck {
         }
         check(hash==-111804304927107548L,"alpha.103 layout changed "+hash);
     }
+
     private static void landforms(long seed) {
         var next=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
         var old=Planet.create(seed,Geography.DEFAULT,oldLayout());
@@ -61,11 +62,71 @@ public final class AeolianGardensCheck {
         check(wide>prior*1.12 && ledges>100 && ledges>=edges*.9,"missing broad caps or shelves");
     }
 
+    private static void vegetation(long seed) {
+        var world=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
+        var d=world.zones().aeolian().getFirst();
+        int caps=0,giants=0,shorts=0,trees=0,shade=0,open=0,low=0;
+        for(int z=d.z()-300;z<d.z()+300;z+=2)for(int x=d.x()-300;x<d.x()+300;x+=2) {
+            var c=AeolianMesa.section(d,world,x,z);
+            if(c==null || c.blend()<1)continue;
+            int floor=(int)Math.floor(c.floor()),top=(int)Math.floor(c.floor()+Math.max(c.top(),c.table()));
+            boolean path=Math.abs(AeolianMesa.offset(d,x,z))<4;
+            var p=AeolianGarden.sample(d,c,x,top,z,false,path);
+            if(path)check(p.plant()==AeolianGarden.Plant.NONE && p.cover()==AeolianGarden.Cover.SAND,"blocked road");
+            if(p.plant()==AeolianGarden.Plant.CANOPY)trees++;
+            if(p.plant()==AeolianGarden.Plant.CACTUS)shorts++;
+            if(c.table()>c.top() && top>floor+3) {
+                caps++;
+                if(p.plant()==AeolianGarden.Plant.SAGUARO)giants++;
+                check(p.plant()!=AeolianGarden.Plant.CANOPY,"tree on cap");
+            }
+            if(!path && top==floor) {
+                low++;
+                if(p.cover()==AeolianGarden.Cover.MOSS)open++;
+                var under=AeolianGarden.sample(d,c,x,floor,z,true,false);
+                if(under.cover()==AeolianGarden.Cover.MOSS)shade++;
+                check(under.plant()!=AeolianGarden.Plant.SAGUARO,"giant under roof");
+            }
+            if(p.plant()==AeolianGarden.Plant.CACTUS || p.plant()==AeolianGarden.Plant.SAGUARO)
+                check(p.cover()==AeolianGarden.Cover.SAND || p.cover()==AeolianGarden.Cover.RED,"unsupported cactus");
+        }
+        check(caps>0 && giants>10 && shorts>100 && trees>100,"missing canopy or cacti");
+        check(shade>open && open>low*.08 && open<low*.50,"lost shade gradient");
+        System.out.printf("seed %d: giant sites %d/%d, other cacti %d, canopy %d, open/shaded moss %d/%d of %d%n",
+                seed,giants,caps,shorts,trees,open,shade,low);
+    }
+
+    // 跨区块的巨柱也要留出侧枝。逐格检查同一片残台，不能只检查区块内的间距。
+    private static void spacing() {
+        var world=Planet.create(0,Geography.DEFAULT,TerrainOptions.DEFAULT);
+        var d=world.zones().aeolian().getFirst();
+        int size=192,count=0;
+        var sites=new boolean[size*size];
+        for(int j=0;j<size;j++)for(int i=0;i<size;i++) {
+            int x=11536-size/2+i,z=-1744-size/2+j;
+            var c=AeolianMesa.section(d,world,x,z);
+            if(c==null || c.table()<=c.top())continue;
+            int y=(int)Math.floor(c.floor()+c.table());
+            if(AeolianGarden.sample(d,c,x,y,z,false,false).plant()!=AeolianGarden.Plant.SAGUARO)continue;
+            for(int dz=-6;dz<=0;dz++)for(int dx=-6;dx<=6;dx++) {
+                if(j+dz<0 || i+dx<0 || i+dx>=size || dx*dx+dz*dz>36)continue;
+                check(!sites[(j+dz)*size+i+dx],"adjacent giants "+x+" "+z);
+            }
+            sites[j*size+i]=true;
+            count++;
+        }
+        check(count>6,"missing giant sample");
+    }
+
     public static void main(String[] args) {
         var saved=AtlasSettings.active;
         try {
             legacy();
-            for(long seed:new long[]{0,1,2,6900566537316211981L})landforms(seed);
+            spacing();
+            for(long seed:new long[]{0,1,2,6900566537316211981L}) {
+                landforms(seed);
+                vegetation(seed);
+            }
         } finally {
             AtlasSettings.active=saved;
         }
