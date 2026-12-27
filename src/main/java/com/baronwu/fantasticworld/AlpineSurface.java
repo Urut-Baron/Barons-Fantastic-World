@@ -162,6 +162,9 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
         }
         if(planet!=null && zones!=null && planet.options().valley().crests() && flora!=null)
             changed|=HighlandFlora.understory(world,planet,site,x0,z0,heights,SIDE);
+        // alpha.105 最后才铺细雪，不参与树木选址。所有主世界露天雪坡都用相同的薄层过渡。
+        if(planet!=null && planet.options().valley().passes())
+            changed|=SnowFold.place(world,planet,x0,z0,heights,SIDE);
         return changed;
     }
 
