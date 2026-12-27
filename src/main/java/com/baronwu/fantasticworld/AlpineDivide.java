@@ -95,7 +95,8 @@ record AlpineDivide(double scale,double table,double head,double rise,double wid
         // 水帘在局部坐标内垂直下落，瀑唇附近暂时收住横向漂移，避免边汊错开。
         if(s.cascading()) {
             double offset=a-CascadeValley.FINAL;
-            a=CascadeValley.FINAL+offset*fade(Math.abs(offset),25,127);
+            // alpha.105 内凹瀑唇向上游延伸，整段岩槛的河心不横移，出潭后再恢复弯曲。
+            a=CascadeValley.FINAL+offset*(s.valleyScale().passes()?fade(Math.abs(offset),66,181):fade(Math.abs(offset),25,127));
         }
         double axis=separate(s,a,arm);
         if(s.watersheds() && a>0)axis+=RiverPlain.bend(s,a,phase);

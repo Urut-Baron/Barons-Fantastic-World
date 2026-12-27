@@ -24,7 +24,8 @@ final class CascadeValley {
 
     // 新谷将大部分落差分给连续纵坡，保留支流的独立上瀑和汇流后的下瀑。
     static double first(Site s){return s.watersheds()?.066:FIRST;}
-    static double last(Site s){return s.watersheds()?.098:LAST;}
+    // alpha.105 把纵坡的部分落差留给主瀑。总高差不变，默认台面下两帘合计约百格。
+    static double last(Site s){return s.valleyScale().passes()?.218:s.watersheds()?.098:LAST;}
     private static double base(AlpineDivide r,Site s,double a) {
         double progress=MountainValley.descent(a/AlpineDivide.PLAIN);
         double grade=(r.head()-91)*(1-first(s)-last(s));
@@ -57,6 +58,9 @@ final class CascadeValley {
         // alpha.103 瀑唇切穿长短不同的节理。跌水前后都用固定的横坐标，防止斜瀑回折。
         if(r.runoff()==null || Math.abs(d)>220)return edge;
         double joint=5.8*Math.sin(d/13+r.phase())+3.7*s.noise(d/8,1,10316)+1.5*s.noise(d/4,1,10317);
+        // 急流中心向上游冲退约 32 格，两边的岩肩向潭面包拢。两级共用同一条凹弧。
+        if(s.valleyScale().passes())
+            edge=FINAL-32*(1-fade(Math.abs(d),0,98))+6*Math.sin(d/36+r.phase())+4*s.noise(d/31,1,8202);
         return edge+joint*(1-fade(Math.abs(d),129,220));
     }
 
@@ -118,6 +122,9 @@ final class CascadeValley {
         // alpha.103 岩肋只推开岸线，真正的岩体由同一列河床生成，不能往帘中悬空塞石块。
         if(flowPlan!=null && last> -58 && tail<74)
             bank=flowPlan.ledge(s,last,tail,d,bank);
+        // alpha.105 宽河在汇流末段和出潭后绕过冲积岛。保持主河心与两侧步道不动。
+        if(s.valleyScale().passes() && arm==0 && a>2180 && a<3040)
+            bank=flowPlan.braid(s,a,d,width,bank);
         double nearest=Math.abs(first)<Math.abs(tail)?first:tail;
         if(flowPlan!=null)bank=flowPlan.shoal(s,nearest,d,bank);
         if(bank>=2)return null;
@@ -259,6 +266,12 @@ final class CascadeValley {
                 double rock=flowPlan.wet(side)?1:.36;
                 double back=1-fade(a,2545,2635);
                 buttress*=rock*(.52+.4*back+.31*s.noise(a/29,b/21,10314));
+                // 峡口两壁高低错开，外侧留出缓坡观景道，潭面向下游敞开。
+                if(s.valleyScale().passes()) {
+                    double wall=fade(d,69,120)*(1-fade(d,138,195));
+                    double arc=1-fade(Math.abs(a-2530-.52*d),31,172);
+                    buttress+=wall*arc*fade(path,8,45)*(54+19*grain+14*s.noise(a/38,b/31,10502));
+                }
             }
         }
         // alpha.101 支峰越过旧草甸起点，必须从冰槽过渡区开始参与混合，不能在旧边界切出竖墙。

@@ -11,6 +11,8 @@ final class RiverPlain {
         // 让长弯上有短曲流，汇合后同用主河的相位。上游冰槽和谷尾保持原位置。
         double wave=73*Math.sin(a/194+phase)+33*Math.sin(a/97+.47*phase)
                 +27*s.noise(a/158,phase,8900);
+        // alpha.105 主弯上叠一段偏心反弯。用位置而不是高度驱动，纵坡仍单调下行。
+        if(s.valleyScale().passes())wave+=46*Math.sin(a/126+.8*phase)+19*s.noise(a/92,phase,10501);
         return wave*fade(a,0,447)*(1-fade(a,2700,3160));
     }
 

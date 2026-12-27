@@ -49,6 +49,24 @@ record ValleyRunoff(double left,double right,double shelf,double share) {
         return shelf+3.5*s.noise(b/23,0,10305)+1.7*s.noise(b/9,0,10306);
     }
 
+    // alpha.105 两段分汊共用横断面水位。副槽先从主河内分离，再平顺地回到主河。
+    // 岛心始终偏离主线，窄支流和瀑布上下的消能潭不额外开槽。
+    double braid(Site s,double a,double d,double width,double bank) {
+        double side=left>right?-1:1;
+        boolean upper=a<2500;
+        double t=(a-(upper?2275:2875))/(upper?95:136);
+        if(Math.abs(t)>=1 || width<=22)return bank;
+        double split=(1-t*t)*(1-t*t)*fade(width,22,29);
+        double lateral=d*(upper?side:-side);
+        double noise=s.noise(a/42,side,10503);
+        double offset=width*(.48+1.17*split)+4*noise;
+        double branch=Math.abs(lateral-offset)/(width*(.42+.08*noise));
+        double channel=Math.min(bank,branch);
+        double bar=1-fade(Math.abs(lateral-.54*offset),.065*width,.39*width);
+        double island=1.64*bar*fade(split,.28,.83);
+        return Math.max(bank+(channel-bank)*fade(split,0,.32),island);
+    }
+
     double channel(Site s,double d,double broad,double rock) {
         // 岩嘴在水量充足的一侧留下副槽。主槽即使在最窄的谷组也要留数格连续水面。
         double scale=.72+.1*count();
