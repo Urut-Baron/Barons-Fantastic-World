@@ -79,7 +79,7 @@ final class AeolianMesa {
     // 每 64 格一个候选。位置偏移 16 格，岩帽可跨单元，实际检索包含最近的相邻单元。
     // alpha.104 最大长轴半径 36 格，连同轮廓扰动和偏移不会触及第二个相邻单元。
     static final int CELL=64;
-    record Site(int x,int z,double cos,double sin,double radius,double depth,double height,boolean arch) {}
+    record Site(int x,int z,double cos,double sin,double radius,double depth,double height,boolean arch,boolean mine) {}
     record Footprint(double height,double radial,double opening,boolean arch,Site mine) {}
 
     // 按地貌实例隔离相邻场地，避免旧版按格号缓存时可能在不同斑块间串用。
@@ -153,7 +153,21 @@ final class AeolianMesa {
                 break;
             }
         }
-        return new Site(x,z,ca,sa,radius,depth,height,arch);
+        // alpha.105 不能把主崖的坡脚当矿道地面。沿短向从岩心检查到两端露天，
+        // 包括两侧支架；不通过的残台保持实心，不用装饰阶段清空建筑和矿脉。
+        boolean mine=d.galleries() && !arch && radius>=18 && height>=30 && point(x,z,d.seed()^10523)>.16;
+        if(mine) {
+            boolean east=Math.abs(sa)>Math.abs(ca);
+            int reach=(int)Math.ceil(Math.min(radius,depth/Math.max(Math.abs(sa),Math.abs(ca))))+3;
+            scan:for(int t=-reach;t<=reach;t++)for(int side=-2;side<=2;side+=2) {
+                int px=x+(east?t:side),pz=z+(east?side:t);
+                if(bank(d,px,pz,Math.abs(offset(d,px,pz)))> -17 || d.weight(px,pz)<.95) {
+                    mine=false;
+                    break scan;
+                }
+            }
+        }
+        return new Site(x,z,ca,sa,radius,depth,height,arch,mine);
     }
 
     private static Footprint footprint(AeolianDesert d,int x,int z) {
@@ -199,8 +213,7 @@ final class AeolianMesa {
         // alpha.105 在足够厚的残台底部保留五格宽的双向矿廊。开口先进入密度，
         // 后面的装饰只往空气里放支架，不能凿掉矿石、模组生态或结构方块。
         Site mine=null;
-        if(d.galleries() && !a.arch && a.radius>=18 && a.height>=30
-                && point(a.x,a.z,d.seed()^10523)>.16 && Math.abs(AeolianMine.cross(a,dx,dz))<=2) {
+        if(a.mine && Math.abs(AeolianMine.cross(a,dx,dz))<=2) {
             mine=a;
             opening=5.5/height;
         }
