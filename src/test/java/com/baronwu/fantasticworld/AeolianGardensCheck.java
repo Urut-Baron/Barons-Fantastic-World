@@ -38,10 +38,34 @@ public final class AeolianGardensCheck {
         }
         check(hash==-111804304927107548L,"alpha.103 layout changed "+hash);
     }
+    private static void landforms(long seed) {
+        var next=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
+        var old=Planet.create(seed,Geography.DEFAULT,oldLayout());
+        var a=next.zones().aeolian().getFirst();
+        var b=old.zones().aeolian().getFirst();
+        check(a.x()==b.x() && a.z()==b.z() && a.gardens() && !b.gardens(),"desert moved");
+        int wide=0,prior=0,edges=0,ledges=0;
+        for(int z=a.z()-500;z<a.z()+500;z+=4)for(int x=a.x()-500;x<a.x()+500;x+=4) {
+            if(a.weight(x,z)<.95)continue;
+            var shape=AeolianMesa.sample(a,x,z);
+            var before=AeolianMesa.sample(b,x,z);
+            if(shape.table()>0)wide++;
+            if(before.table()>0)prior++;
+            // 阶地长在底崖和上壁之间。检查岩面外伸且中间高度带不是细窄的装饰线。
+            if(shape.edge()>6 && shape.edge()<shape.bench()+4 && shape.table()==0) {
+                edges++;
+                if(shape.wall()>25 && shape.wall()<58)ledges++;
+            }
+        }
+        System.out.printf("seed %d: cap columns %d -> %d, middle shelves %d/%d%n",seed,prior,wide,ledges,edges);
+        check(wide>prior*1.12 && ledges>100 && ledges>=edges*.9,"missing broad caps or shelves");
+    }
+
     public static void main(String[] args) {
         var saved=AtlasSettings.active;
         try {
             legacy();
+            for(long seed:new long[]{0,1,2,6900566537316211981L})landforms(seed);
         } finally {
             AtlasSettings.active=saved;
         }
