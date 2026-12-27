@@ -119,6 +119,14 @@ public final class PassAndGalleryCheck {
         centers+=p.zones().centers().size();covered+=ids.size();
         System.out.printf("%d/%d old=%d new=%d covered=%d/%d%n",seed,pole,old.valleys().size(),p.valleys().size(),ids.size(),p.zones().centers().size());
         if(seed==0 && pole==16000)check(ids.size()==3 && old.valleys().size()==1,"two missing passes");
+        if(seed==20261227 && pole==32000) {
+            // 来自独立测试世界的神殿。预选在 Y64，实际贴地后移动到 Y157，旧判定漏过潭沿。
+            var temple=new BoundingBox(11344,64,2832,11364,78,2852);
+            check(!WaterClearance.intersects(p,temple),"fixed underground box");
+            check(WaterClearance.intersects(p,temple,true),"moving pyramid on pool");
+            check(WaterClearance.intersects(p,new BoundingBox(11344,157,2832,11364,171,2852)),"final pyramid");
+            check(!WaterClearance.intersects(p,new BoundingBox(0,64,0,20,78,20),true),"unrelated land");
+        }
         if(pole==32000)desert(p);
     }
 
