@@ -1,32 +1,78 @@
-#只影响 BFW 群系中玩家附近的野生宝可梦。单人改本机，联机改服务端。
-#总放行率和群系放行率均为 0 到 100 的整数，100 保持原频率，0 关闭。
-#两项相乘。例如总放行率 50、风蚀沙漠 40，沙漠放行 20% 的有效尝试。
-# Default: 100
-# Range: 0 ~ 100
+# BFW × 方块宝可梦    Minecraft 1.21.1 / NeoForge
+# 单机放在游戏实例的 config 目录，联机放在服务端。修改后重启。
+# 只影响 BFW 六个群系里玩家附近的野生宝可梦。每项可填 0 到 100 的整数。
+# 0 禁用，100 全部放行。游戏仍决定刷新间隔、数量上限和抽中哪一只。
+#
+# 以冰冠峰脊为例，找到 [species.ice_crown]，改动其中已有的行。
+#   add = ["pikachu=50", "eevee"]       新增地面候选。皮卡丘放行一半，伊布全部放行。
+#   addWater = ["magikarp=80"]           新增水中候选，需要有合适水体。
+#   rates = ["snover=30", "glalie=0"]   雪笠怪放行三成，禁用冰鬼护。保留其他设置请只改对应项。
+#   otherPercent = 0                     只保留 rates、add、addWater 三行明确写出的物种。
+# 英文名见同目录 bfw-cobblemon-names.txt，大小写不限。只写名字等于 100。
+# 在同一栏内重复时最后一项生效。一个群系内同种的概率按 addWater、add、rates 顺序优先。
+#
+# 四项相乘。总概率 100% × 群系 50% × 全局物种 100% × 群系内物种 40% = 放行 20%。
 globalPercent = 100
+# 全 BFW 范围按种类调节，例如 ["pikachu=50", "eevee=0"]。空列表默认全部放行。
+speciesPercent = []
 
 [biomePercent]
-	#高原草甸
-	# Default: 100
-	# Range: 0 ~ 100
-	plateau = 100
-	#绿水河甸
-	# Default: 100
-	# Range: 0 ~ 100
-	greenwater = 100
-	#冷杉廊谷
-	# Default: 100
-	# Range: 0 ~ 100
-	fir_gallery = 100
-	#裂谷岩壁
-	# Default: 100
-	# Range: 0 ~ 100
-	rift_schist = 100
-	#冰冠峰脊
-	# Default: 100
-	# Range: 0 ~ 100
-	ice_crown = 100
-	#风蚀沙漠
-	# Default: 100
-	# Range: 0 ~ 100
-	aeolian_desert = 100
+# 冰冠峰脊
+ice_crown = 100
+# 高原草甸
+plateau = 100
+# 绿水河甸
+greenwater = 100
+# 冷杉廊谷
+fir_gallery = 100
+# 裂谷岩壁
+rift_schist = 100
+# 风蚀沙漠
+aeolian_desert = 100
+
+# 每个群系都参考原版群系的野外生成规则。rates 预填了部分物种，完整候选见英文名索引。
+# 在已有群系规则外新增一种，请把英文名写入 add 或 addWater。
+
+# 冰冠峰脊    参考 snowy_slopes、frozen_peaks、jagged_peaks
+# 下方依次为雪笠怪、暴雪王、雪童子、冰鬼护、狃拉、雪吞虫、
+# 雪绒蛾、信使鸟、几何雪花、冰宝、冰岩怪、迷你冰。
+[species.ice_crown]
+otherPercent = 100
+rates = ["snover=100", "abomasnow=100", "snorunt=100", "glalie=100", "sneasel=100", "snom=100", "frosmoth=100", "delibird=100", "cryogonal=100", "bergmite=100", "avalugg=100", "vanillite=100"]
+add = []
+addWater = []
+
+# 高原草甸    参考 meadow、plains
+[species.plateau]
+otherPercent = 100
+rates = ["wooloo=100", "mareep=100", "tauros=100", "deerling=100", "eevee=100", "skiddo=100", "gogoat=100"]
+add = []
+addWater = []
+
+# 绿水河甸    参考 river、plains
+[species.greenwater]
+otherPercent = 100
+rates = ["magikarp=100", "goldeen=100", "psyduck=100", "buizel=100", "deerling=100", "wooloo=100"]
+add = []
+addWater = []
+
+# 冷杉廊谷    参考 taiga、old_growth_spruce_taiga
+[species.fir_gallery]
+otherPercent = 100
+rates = ["teddiursa=100", "ursaring=100", "deerling=100", "sneasel=100", "snover=100", "rockruff=100"]
+add = []
+addWater = []
+
+# 裂谷岩壁    参考 windswept_hills、stony_peaks
+[species.rift_schist]
+otherPercent = 100
+rates = ["geodude=100", "onix=100", "roggenrola=100", "machop=100", "rockruff=100", "axew=100"]
+add = []
+addWater = []
+
+# 风蚀沙漠    参考 desert、badlands
+[species.aeolian_desert]
+otherPercent = 100
+rates = ["sandshrew=100", "sandile=100", "cacnea=100", "trapinch=100", "geodude=100", "onix=100"]
+add = []
+addWater = []

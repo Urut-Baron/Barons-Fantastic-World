@@ -9,22 +9,21 @@ import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * alpha.106 在不装 Cobblemon 的检查进程中核对群系、译名和生态条件。
+ * alpha.107 在不装 Cobblemon 的检查进程中核对群系、译名和生态条件。
  * 只读 BFW 资源，验证不同命名空间不会因路径相同而共用生成概率。
  */
 public final class CobblemonHabitatCheck {
     public static void main(String[] args) throws IOException {
-        Map<String, String> primary = Map.of("plateau", "grassland", "greenwater", "river",
-                "fir_gallery", "forest", "rift_schist", "mountain", "ice_crown", "snowy",
+        Map<String, String> primary = Map.of("plateau", "meadow", "greenwater", "river",
+                "fir_gallery", "taiga", "rift_schist", "windswept_hills", "ice_crown", "snowy_slopes",
                 "aeolian_desert", "desert");
         if (primary.size() != CobblemonHabitat.values().length) throw new AssertionError("coverage");
         for (var entry : primary.entrySet()) {
             String path = entry.getKey();
-            String tag = "is_" + entry.getValue();
+            String reference = entry.getValue();
             var habitat = CobblemonHabitat.find(ResourceLocation.parse("barons_fantastic_world:" + path));
-            if (habitat == null || !habitat.matches(ResourceLocation.parse("cobblemon:" + tag))
-                    || habitat.matches(ResourceLocation.parse("other:" + tag))
-                    || habitat.matches(ResourceLocation.parse("cobblemon:is_ocean"))
+            if (habitat == null || !habitat.references.contains(ResourceLocation.parse("minecraft:" + reference))
+                    || habitat.references.stream().anyMatch(id -> !"minecraft".equals(id.getNamespace()))
                     || CobblemonHabitat.find(ResourceLocation.parse("minecraft:" + path)) != null
                     || CobblemonHabitat.find(ResourceLocation.parse("other:" + path)) != null
                     || CobblemonHabitatCheck.class.getResource("/data/barons_fantastic_world/worldgen/biome/"

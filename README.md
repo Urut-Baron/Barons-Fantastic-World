@@ -4,6 +4,18 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+## alpha.107　按英文名控制野生宝可梦
+
+安装方块宝可梦后，进入世界一次，在游戏实例的 `config/bfw-cobblemon.toml` 里搜索 `[species.ice_crown]` 即可调整冰冠峰脊。联机使用服务器上的文件，改完重启。英文名可在同目录的 `bfw-cobblemon-names.txt` 中搜索。
+
+- 默认继承原版雪坡、冰封山峰、尖峭山峰的野外候选。配置里先列出雪笠怪、暴雪王、雪童子等代表物种，其他候选仍可生成。地点、时段、天气等要求继续生效。
+- 在已有的 `rates` 列表里把 `"snover=100"` 改成 `"snover=30"`，就会放行约三成已被选中的雪笠怪。填 0 禁止该种。要在六个群系中统一调节，用文件顶部的 `speciesPercent`。
+- 另加一种地面候选可以填 `add = ["pikachu=50", "eevee"]`，水中候选可填 `addWater = ["magikarp"]`。如果只要皮卡丘和伊布，把这一节的 `otherPercent` 设为 0，同时清空 `rates` 和 `addWater`。
+
+从 alpha.106 升级保留原总值和各群系值，不需要重建世界。未安装方块宝可梦时跳过兼容逻辑。
+
+[可直接使用的配置](docs/examples/bfw-cobblemon.toml) · [字段说明](docs/worldgen-design.md#species-107) · [验证记录](docs/verification.md#checks-107)
+
 ## alpha.106　加快新区块查高，支持方块宝可梦
 
 - 河流和结构规划密集查询主世界高度时，减少同一个噪声格中没有用到的计算。存档布局和已经生成的区块保持原样。补全风蚀沙漠的中英文名称。
