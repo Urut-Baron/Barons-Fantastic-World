@@ -1,0 +1,32 @@
+#只影响 BFW 群系中玩家附近的野生宝可梦。单人改本机，联机改服务端。
+#总放行率和群系放行率均为 0 到 100 的整数，100 保持原频率，0 关闭。
+#两项相乘。例如总放行率 50、风蚀沙漠 40，沙漠放行 20% 的有效尝试。
+# Default: 100
+# Range: 0 ~ 100
+globalPercent = 100
+
+[biomePercent]
+	#高原草甸
+	# Default: 100
+	# Range: 0 ~ 100
+	plateau = 100
+	#绿水河甸
+	# Default: 100
+	# Range: 0 ~ 100
+	greenwater = 100
+	#冷杉廊谷
+	# Default: 100
+	# Range: 0 ~ 100
+	fir_gallery = 100
+	#裂谷岩壁
+	# Default: 100
+	# Range: 0 ~ 100
+	rift_schist = 100
+	#冰冠峰脊
+	# Default: 100
+	# Range: 0 ~ 100
+	ice_crown = 100
+	#风蚀沙漠
+	# Default: 100
+	# Range: 0 ~ 100
+	aeolian_desert = 100

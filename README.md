@@ -4,6 +4,14 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+## alpha.106　加快新区块查高，支持方块宝可梦
+
+- 河流和结构规划密集查询主世界高度时，减少同一个噪声格中没有用到的计算。存档布局和已经生成的区块保持原样。补全风蚀沙漠的中英文名称。
+- 可选安装方块宝可梦（实测 Cobblemon NeoForge 1.8.4）和它的依赖。高原草甸、绿水河甸、冷杉廊谷、裂谷岩壁、冰冠峰脊和风蚀沙漠会按环境接入野外生成池。已有世界也能使用。
+- 两个模组同时启用后，单人在游戏实例里、联机在服务端的 `config/bfw-cobblemon.toml` 调整概率。总放行率 `globalPercent` 和 `[biomePercent]` 下的六个值均可填 0 到 100 的整数，默认全部 100。比如总值填 50、`aeolian_desert` 填 40，风蚀沙漠中符合条件的野生宝可梦有 20% 通过。改完重启游戏或服务器。
+
+[配置样例](docs/examples/bfw-cobblemon.toml) · [配置项和适用范围](docs/worldgen-design.md#cobblemon-106) · [性能与混装验证](docs/verification.md#checks-106)
+
 ## alpha.105　雪山谷口、双级瀑布与沙漠矿廊
 
 - 新世界在山脉朝向低地的一面补选谷口，地球仪中远景沿实际主河标出走向。峰顶更尖，雪坡有深浅不同的积雪，冰舌露出破碎的蓝冰。
