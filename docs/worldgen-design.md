@@ -931,3 +931,44 @@ HangingValleys 用已有台缘、山带与谷底权重挑选相距 1050～4400 �
 将总值和落点的群系值分别除以 100 再相乘。值越小，放行越少。任意一项为 0 即拦截，均为 100 时放行全部符合条件的事件。概率针对每个玩家附近自然生成的野生个体。时段、地面、水体、稀有度、数量上限与生成间隔仍由 Cobblemon 管理，因此这个值无法保证每分钟出现的数量。
 
 `CobblemonPoolMixin` 在世界池建立索引前按 `CobblemonHabitat` 补充显式群系 ID，正条件、排除条件、组合条件和权重条件采用相同映射。只处理世界池中的个体和群体条目，跳过钓鱼。重建时保留已有 ID 并去重。不会新增公共群系标签或借此引入果树、矿石。放行事件只针对 `PlayerSpawner` 生成的野生个体，原版和其他模组的群系不扣减概率。未安装 Cobblemon 时无需 Kotlin 或这份配置。
+
+<a id="species-107"></a>
+
+## alpha.107　按物种配置方块宝可梦
+
+### 默认候选怎么选
+
+`CobblemonHabitat` 指定各群系的参考环境。世界池建立索引时，`CobblemonSpawns` 使用当前服务器注册表中对应原版群系的 ID 和标签，处理原有的单体和群体规则，跳过钓鱼。BFW 群系仍保留自身标签，个别群系的候选可能与参考群系有差别。这项兼容不改全局标签、地形和其他模组的地物生成。
+
+| BFW 配置节 | 原版参考群系 |
+| --- | --- |
+| 冰冠峰脊 `[species.ice_crown]` | `minecraft:snowy_slopes`、`minecraft:frozen_peaks`、`minecraft:jagged_peaks` |
+| 高原草甸 `[species.plateau]` | `minecraft:meadow`、`minecraft:plains` |
+| 绿水河甸 `[species.greenwater]` | `minecraft:river`、`minecraft:plains` |
+| 冷杉廊谷 `[species.fir_gallery]` | `minecraft:taiga`、`minecraft:old_growth_spruce_taiga` |
+| 裂谷岩壁 `[species.rift_schist]` | `minecraft:windswept_hills`、`minecraft:stony_peaks` |
+| 风蚀沙漠 `[species.aeolian_desert]` | `minecraft:desert`、`minecraft:badlands` |
+
+单人修改实例的 `config/bfw-cobblemon.toml`，多人修改服务端配置。建议停服或退出游戏后编辑，重启时重新读取。直接沿用旧文件即可，NeoForge 会补齐新增字段。进入世界后自动生成 `config/bfw-cobblemon-names.txt`，前半段列出当前版本已实现的英文 ID，后半段列出各群系通过群系预筛选的原生单体候选。索引会重建，修改它不会改变生成规则。
+
+### 如何编辑
+
+下表的百分比均为 0 至 100 的整数，0 拦截，100 全部放行。物种列表使用英文名和半角引号。只写名字等价于 100，忽略大小写、空格、连字符和常见标点。例如 `"Mr. Mime=30"` 也可以写成 `"mrmime=30"`。找不到的物种、非法整数或越界值会写入日志并跳过。重复项以最后一项为准。
+
+| 字段 | 默认 | 用法 |
+| --- | --- | --- |
+| `globalPercent` | 100 | 影响全部六个 BFW 群系 |
+| `biomePercent.<群系>` | 100 | 只影响落点群系 |
+| 顶层 `speciesPercent` | 空列表 | 例如 `["snover=0"]` 在六个 BFW 群系禁用雪笠怪，未列出的按 100 |
+| 每节 `otherPercent` | 100 | 本节没有列名的种类按此值放行。设成 0 即启用名单限制 |
+| 每节 `rates` | 代表物种各 100 | 调原有候选。删掉一项会回到 `otherPercent`，彻底禁用应填 0 |
+| 每节 `add` | 空列表 | 提供新的地面候选，适合原来不在该群系出现的物种 |
+| 每节 `addWater` | 空列表 | 提供新的水中候选，需要合适的水下空间，熔岩排除在外 |
+
+总值、群系值、顶层物种值与群系内物种值分别除以 100 后相乘。本节内同一物种只使用一个值，优先顺序是 `addWater`、`add`、`rates`、`otherPercent`。例如总值为 100、冰冠峰脊为 80、全局雪笠怪为 50、冰冠峰脊内雪笠怪为 50 时，结果为 20%。这表示已经满足生成条件并被抽中的野生个体通过的概率。刷新间隔、上限和其他物种的权重也会影响实际数量。
+
+### 单独添加与原生规则
+
+只想改变原有宝可梦的频率时用 `rates`。在 `add` 或 `addWater` 里手动指定的物种使用普通池、权重 1、等级 5 到 30 的独立条目。它们不要求原物种在这个群系已有野外条目，可能让原本极稀有的物种变常见。仅对玩家附近的自然选择生效，保留 Cobblemon 选址、数量上限和事件。相同物种与位置类型的原生单体条目会让位给手填规则。禁用项在抽选前过滤，群体生成最终还会对每个野生个体检查概率。
+
+[完整示例](examples/bfw-cobblemon.toml) · [验证范围](verification.md#checks-107)
