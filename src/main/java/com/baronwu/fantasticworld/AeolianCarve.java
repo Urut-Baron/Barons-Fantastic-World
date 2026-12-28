@@ -20,6 +20,15 @@ public record AeolianCarve(DensityFunction argument) implements DensityFunction 
     }
 
     @Override public void fillArray(double[] values, ContextProvider provider) {
+        // alpha.106 单列查高只读每层同一个槽。跳过其余列，保留原版角点插值、含水层与高度判定。
+        if (provider instanceof HeightColumn.Target target && argument instanceof ColumnLift) {
+            HeightColumn column = target.bfw$heightColumn();
+            if (column != null && values.length == column.length()) {
+                for (int i = column.offset(); i < values.length; i += column.stride())
+                    values[i] = compute(provider.forIndex(i));
+                return;
+            }
+        }
         argument.fillArray(values, provider);
         for (int i = 0; i < values.length; i++) {
             FunctionContext p = provider.forIndex(i);

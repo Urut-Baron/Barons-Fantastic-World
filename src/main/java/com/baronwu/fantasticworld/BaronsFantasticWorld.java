@@ -4,14 +4,27 @@ import com.mojang.serialization.MapCodec;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+/**
+ * 注册 BFW 地形、网络和可选兼容。模组构造时确定依赖，公共初始化完成后再接入外部事件。
+ * 地形选项从 AtlasSettings 加载，宝可梦生成率由服务端独立读取。
+ */
 @Mod(BaronsFantasticWorld.ID)
 public final class BaronsFantasticWorld {
     public static final String ID = "barons_fantastic_world";
 
-    public BaronsFantasticWorld(IEventBus modBus) {
+    public BaronsFantasticWorld(IEventBus modBus, ModContainer container) {
+        // alpha.106 每个游戏进程只订阅一次。返回标题再进世界时不能重复扣减概率。
+        if (ModList.get().isLoaded("cobblemon")) {
+            var config = new CobblemonConfig(container);
+            modBus.addListener((FMLCommonSetupEvent event) ->
+                    event.enqueueWork(() -> CobblemonSpawns.listen(config)));
+        }
         AtlasSettings.preview();
         modBus.addListener(AtlasProtocol::register);
         modBus.addListener(ValleyWeather::register);
