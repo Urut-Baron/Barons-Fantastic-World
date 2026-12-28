@@ -16,12 +16,16 @@ neoForge {
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
 repositories {
+    mavenCentral { content { includeGroup 'org.jetbrains.kotlin' } }
     maven {
         url = 'https://api.modrinth.com/maven'
         content { includeGroup 'maven.modrinth' }
     }
 }
 dependencies {
+    // alpha.106 只在编译时解析 Cobblemon 1.8.4 NeoForge，不捆绑它或 Kotlin。
+    compileOnly('maven.modrinth:cobblemon:xsVHrAsY') { transitive = false }
+    compileOnly('org.jetbrains.kotlin:kotlin-stdlib:2.4.21') { transitive = false }
     compileOnly 'maven.modrinth:terrablender:6e8GCrLb'
     runtimeOnly 'maven.modrinth:terrablender:6e8GCrLb'
 }
@@ -29,7 +33,7 @@ dependencies {
 // 独立场景检查带有 main 入口，交给 JavaExec 运行。将来添加的 JUnit 测试仍由 test 运行。
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 tasks.named('test') { failOnNoDiscoveredTests = false }
-['EarthLayoutCheck', 'GlobeViewCheck', 'ReliefZonesCheck', 'PlateauEdgeCheck', 'SlopeCoverCheck', 'HangingValleyCheck', 'CliffDetailCheck', 'RavineCheck', 'StoneArchCheck', 'MountainApronCheck', 'MountainValleyCheck', 'AlpineDivideCheck', 'CascadeValleyCheck', 'ValleyRunoffCheck', 'PassAndGalleryCheck', 'ValleyFanCheck', 'AlpineMassifCheck', 'AlpineBeltCheck', 'AlpineFacesCheck', 'AlpineSaddlesCheck', 'AlpineValleyCheck', 'AlpineWatershedCheck', 'AlpineRimCheck', 'AlpineFrontCheck', 'AlpineCrestCheck', 'AeolianDesertCheck', 'AeolianCarveCheck', 'AeolianStructureCheck', 'AeolianMesaCheck', 'AeolianGardensCheck', 'BiomeOverrideCheck', 'SnowRangeCheck', 'TerrainScaleCheck', 'HeightColumnCheck'].each { checkName ->
+['EarthLayoutCheck', 'GlobeViewCheck', 'ReliefZonesCheck', 'PlateauEdgeCheck', 'SlopeCoverCheck', 'HangingValleyCheck', 'CliffDetailCheck', 'RavineCheck', 'StoneArchCheck', 'MountainApronCheck', 'MountainValleyCheck', 'AlpineDivideCheck', 'CascadeValleyCheck', 'ValleyRunoffCheck', 'PassAndGalleryCheck', 'ValleyFanCheck', 'AlpineMassifCheck', 'AlpineBeltCheck', 'AlpineFacesCheck', 'AlpineSaddlesCheck', 'AlpineValleyCheck', 'AlpineWatershedCheck', 'AlpineRimCheck', 'AlpineFrontCheck', 'AlpineCrestCheck', 'AeolianDesertCheck', 'AeolianCarveCheck', 'AeolianStructureCheck', 'AeolianMesaCheck', 'AeolianGardensCheck', 'BiomeOverrideCheck', 'SnowRangeCheck', 'TerrainScaleCheck', 'HeightColumnCheck', 'CobblemonHabitatCheck'].each { checkName ->
     def probe = tasks.register("run${checkName}", JavaExec) {
         dependsOn testClasses
         // 场景检查引用 Minecraft 运行时类；test 配置只有 TerraBlender，补上主运行时类路径。
