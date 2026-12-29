@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="cobbleconfig"
+version="1.0.0"
+displayName="方块宝可梦配置 · Cobblemon Config Desk"
+authors="Baron"
+description="通过主页管理方块宝可梦的生成、稀有度、初始伙伴与物种规则。支持备份与还原。"
+
+[[dependencies.cobbleconfig]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.cobbleconfig]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.cobbleconfig]]
+modId="cobblemon"
+type="optional"
+versionRange="[1.8.4,1.9)"
+ordering="AFTER"
+side="BOTH"

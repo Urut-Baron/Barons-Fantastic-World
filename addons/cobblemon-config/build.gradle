@@ -1,0 +1,69 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+version = '1.21.1-1.0.0'
+group = 'com.baronwu.cobbleconfig'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = '21.1.267'
+    mods { cobbleconfig { sourceSet sourceSets.main } }
+    runs { client { client() } }
+}
+
+repositories {
+    mavenCentral { content { includeGroup 'org.jetbrains.kotlin' } }
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+configurations { devMods }
+dependencies {
+    // 只在有方块宝可梦时加载接口，发行包不包含它和 Kotlin。
+    compileOnly('maven.modrinth:cobblemon:xsVHrAsY') { transitive = false }
+    compileOnly('org.jetbrains.kotlin:kotlin-stdlib:2.4.21') { transitive = false }
+    devMods('maven.modrinth:cobblemon:xsVHrAsY') { transitive = false }
+    devMods('maven.modrinth:ordsPcFz:9ZlVvei8') { transitive = false }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('test') { failOnNoDiscoveredTests = false }
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+tasks.register('deskCheck', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.main.runtimeClasspath
+    mainClass = 'com.baronwu.cobbleconfig.DeskCheck'
+}
+tasks.named('check') { dependsOn deskCheck }
+
+if (project.hasProperty('deskQA') || project.hasProperty('deskServerQA')) {
+    if (project.hasProperty('deskQA')) sourceSets.main.java.srcDir('src/qa/java')
+    if (project.hasProperty('deskServerQA')) {
+        sourceSets.main.java.srcDir('src/gameTest/java')
+        sourceSets.main.resources.srcDir('build/probe-resources')
+    }
+    neoForge.runs {
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('run-qa')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'cobbleconfig'
+            jvmArgument '-Xmx4g'
+            jvmArgument '-XX:ActiveProcessorCount=4'
+        }
+        uiCheck {
+            type = 'client'
+            gameDirectory = file('run-qa')
+            jvmArgument '-Xmx5g'
+            jvmArgument '-XX:ActiveProcessorCount=4'
+            programArguments.addAll('--width', '854', '--height', '480')
+        }
+    }
+    tasks.register('prepareQaMods', Copy) {
+        from configurations.devMods
+        into file('run-qa/mods')
+    }
+    tasks.matching { it.name in ['runUiCheck', 'runGameTestServer'] }.configureEach { dependsOn 'prepareQaMods' }
+    // 验证入口严禁打包，正常构建根本不编译此源集。
+    tasks.named('jar') { exclude '**/MenuCheck*.class', '**/SpawnCheck*.class', 'data/cobbleconfig/structure/probe.nbt' }
+}
