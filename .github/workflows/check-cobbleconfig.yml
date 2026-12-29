@@ -1,0 +1,70 @@
+name: Cobblemon Config Desk
+on:
+  push:
+    branches: [gpt/verify-cobbleconfig-100]
+permissions:
+  contents: read
+jobs:
+  menu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Build and inspect independent jar
+        run: |
+          p=addons/cobblemon-config
+          bash ./gradlew --no-daemon --max-workers=2 -p "$p" build
+          jar tf "$p"/build/libs/*.jar > entries
+          grep -q 'cobbleconfig/DeskScreen.class' entries
+          ! grep -E 'MenuCheck|DeskCheck|^com/cobblemon/|^kotlin/|fantasticworld/' entries
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobblemon-Config-Desk-1.0.0
+          path: addons/cobblemon-config/build/libs/*.jar
+          if-no-files-found: error
+      - name: Launch Minecraft and exercise each editor
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+          ALSOFT_DRIVERS: "null"
+        run: |
+          p=addons/cobblemon-config
+          r="$p"/run-qa
+          mkdir -p "$r"/config/cobblemon
+          printf 'onboardAccessibility:false\nlang:zh_cn\nguiScale:2\n' > "$r"/options.txt
+          echo first > "$r"/desk-check.mode
+          echo '{"allowStarterOnJoin":true,"promptStarterOnceOnly":true,"useConfigStarters":false,"starters":[{"name":"Kanto","order":1,"displayName":"cobblemon.starterselection.category.kanto","pokemon":["eevee level=5"],"randomStarter":false}]}' > "$r"/config/cobblemon/starters.json
+          timeout 650 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 -p "$p" -PdeskQA runUiCheck
+          test -f "$r"/desk-pass.txt
+      - name: Restart and check integration with BFW
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+          ALSOFT_DRIVERS: "null"
+        run: |
+          p=addons/cobblemon-config
+          r="$p"/run-qa
+          bash ./gradlew --no-daemon --max-workers=2 jar
+          cp build/libs/barons-fantastic-world-*.jar "$r"/mods/
+          mv "$r"/desk-pass.txt "$r"/first.txt
+          echo restart > "$r"/desk-check.mode
+          timeout 500 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 -p "$p" -PdeskQA runUiCheck
+          test -f "$r"/desk-pass.txt
+      - name: Missing dependency screen
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+          ALSOFT_DRIVERS: "null"
+        run: |
+          p=addons/cobblemon-config
+          r="$p"/run-qa
+          mv "$r"/mods "$r"/disabled
+          mv "$r"/desk-pass.txt "$r"/restart.txt
+          timeout 350 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 -p "$p" -PdeskQA runUiCheck -x prepareQaMods
+          test -f "$r"/desk-pass.txt
