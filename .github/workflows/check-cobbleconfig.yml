@@ -41,7 +41,6 @@ jobs:
           mkdir -p "$r"/config/cobblemon
           printf 'onboardAccessibility:false\nlang:zh_cn\nguiScale:2\n' > "$r"/options.txt
           echo first > "$r"/desk-check.mode
-          echo '{"allowStarterOnJoin":true,"promptStarterOnceOnly":true,"useConfigStarters":false,"starters":[{"name":"Kanto","order":1,"displayName":"cobblemon.starterselection.category.kanto","pokemon":["eevee level=5"],"randomStarter":false}]}' > "$r"/config/cobblemon/starters.json
           timeout 650 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 -p "$p" -PdeskQA runUiCheck
           test -f "$r"/desk-pass.txt
       - name: Restart and check integration with BFW
@@ -68,3 +67,25 @@ jobs:
           mv "$r"/desk-pass.txt "$r"/restart.txt
           timeout 350 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 -p "$p" -PdeskQA runUiCheck -x prepareQaMods
           test -f "$r"/desk-pass.txt
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Check Cobblemon spawn events
+        run: |
+          p=addons/cobblemon-config
+          (cd "$p" && python3 src/gameTest/template.py)
+          mkdir -p "$p"/run-qa/config/cobbleconfig
+          echo '{"rules":{"*":{"vulpix":0},"minecraft:snowy_slopes":{"vulpix@alola":100}}}' > "$p"/run-qa/config/cobbleconfig/spawn-rules.json
+          bash ./gradlew --no-daemon --max-workers=2 -p "$p" -PdeskServerQA runGameTestServer
+          test -f "$p"/run-qa/config/cobbleconfig/spawn-rules.json

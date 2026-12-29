@@ -35,6 +35,13 @@ public final class MenuCheck {
         require(b.active, "disabled " + key);
         b.onPress();
     }
+    private static void activate() {
+        if (Minecraft.getInstance().screen instanceof net.minecraft.client.gui.screens.ConfirmScreen)
+            click("启用并打开");
+        var s = Minecraft.getInstance().screen;
+        if (s instanceof DeskScreen home) throw new AssertionError("open failed " + home.notice);
+        require(s instanceof Editor, "open editor " + s.getClass());
+    }
     private static void input(String value) {
         Minecraft.getInstance().screen.children().stream().filter(EditBox.class::isInstance)
                 .map(EditBox.class::cast).findFirst().orElseThrow().setValue(value);
@@ -70,13 +77,17 @@ public final class MenuCheck {
                     if (Files.readString(FLAG).strip().equals("restart")) {
                         require(Cobblemon.INSTANCE.getConfig().getShinyRate() == 1379, "restart shinyRate");
                         require(CobbleConfig.rules.rate("minecraft:snowy_slopes", "vulpix", "alola") == 37, "rules reload");
+                        require(Cobblemon.INSTANCE.getConfig().getExportStarterConfig(), "starter on");
+                        require(Cobblemon.INSTANCE.getConfig().getExportSpawnConfig(), "spawner on");
+                        require(com.cobblemon.mod.common.api.spawning.BestSpawner.INSTANCE.getConfig()
+                                .getWorldBuckets().get("rare") == 1.75f, "spawner reloaded");
                         click("BFW 群系补充");
                         require(mc.screen.getClass().getName().endsWith("CobblemonScreen"), "BFW bridge");
                         pass("restart + BFW");
                         return;
                     }
                     require(!find("BFW 群系补充").active, "standalone");
-                    click("常规设置");
+                    click("常规设置"); activate();
                     input("shinyRate");
                     click("异色概率");
                 }
@@ -90,7 +101,7 @@ public final class MenuCheck {
                     var f = CobbleConfig.config(Kind.MAIN);
                     require(f.hasBackup() && f.open().get("shinyRate").getAsFloat() == 1379, "write main");
                     click("返回");
-                    click("生成权重");
+                    click("生成权重"); activate();
                     input("worldBuckets.rare");
                     click("稀有");
                     input("1.75");
@@ -99,7 +110,7 @@ public final class MenuCheck {
                     require(CobbleConfig.config(Kind.POOL).open().getAsJsonObject("worldBuckets").get("rare")
                             .getAsDouble() == 1.75, "weight");
                     click("返回");
-                    click("初始伙伴");
+                    click("初始伙伴"); activate();
                     click("使用本文件");
                     input("Kanto #1");
                     click("1");
@@ -113,7 +124,7 @@ public final class MenuCheck {
                             && json.getAsJsonArray("starters").get(0).getAsJsonObject().getAsJsonArray("pokemon")
                             .get(0).getAsString().equals("vulpix alolan level=10"), "starter");
                     click("返回");
-                    click("物种与形态");
+                    click("物种与形态"); activate();
                     click("全部群系");
                     input("minecraft:snowy_slopes");
                     click("使用 ID");

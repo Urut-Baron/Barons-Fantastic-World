@@ -1,6 +1,6 @@
 package com.baronwu.cobbleconfig;
 
-import java.nio.file.Files;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import java.util.*;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -68,8 +68,18 @@ final class DeskScreen extends Page {
     private void open(Kind k) {
         var config = CobbleConfig.config(k);
         try {
-            if (!Files.exists(config.file) && k != Kind.MAIN && k != Kind.RULES) {
-                notice = k == Kind.POOL ? "在常规设置开启导出生成权重，再重启游戏" : "开启导出初始伙伴，重启并进入单机世界一次";
+            var export = Exports.check(config);
+            if (export != null) {
+                minecraft.setScreen(new ConfirmScreen(answer -> {
+                    minecraft.setScreen(this);
+                    if (!answer) return;
+                    try {
+                        export.enable();
+                        open(k);
+                    } catch (Exception e) {
+                        notice = e instanceof java.io.IOException ? e.getMessage() : "无法启用，请检查文件格式和权限";
+                    }
+                }, text("启用" + k.label + "配置？"), text(export.description()), text("启用并打开"), text("取消")));
                 return;
             }
             config.open();

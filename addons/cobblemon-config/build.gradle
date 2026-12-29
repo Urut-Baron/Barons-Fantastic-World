@@ -37,9 +37,20 @@ tasks.register('deskCheck', JavaExec) {
 }
 tasks.named('check') { dependsOn deskCheck }
 
-if (project.hasProperty('deskQA')) {
-    sourceSets.main.java.srcDir('src/qa/java')
+if (project.hasProperty('deskQA') || project.hasProperty('deskServerQA')) {
+    if (project.hasProperty('deskQA')) sourceSets.main.java.srcDir('src/qa/java')
+    if (project.hasProperty('deskServerQA')) {
+        sourceSets.main.java.srcDir('src/gameTest/java')
+        sourceSets.main.resources.srcDir('build/probe-resources')
+    }
     neoForge.runs {
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('run-qa')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'cobbleconfig'
+            jvmArgument '-Xmx4g'
+            jvmArgument '-XX:ActiveProcessorCount=4'
+        }
         uiCheck {
             type = 'client'
             gameDirectory = file('run-qa')
@@ -52,7 +63,7 @@ if (project.hasProperty('deskQA')) {
         from configurations.devMods
         into file('run-qa/mods')
     }
-    tasks.named('runUiCheck') { dependsOn 'prepareQaMods' }
+    tasks.matching { it.name in ['runUiCheck', 'runGameTestServer'] }.configureEach { dependsOn 'prepareQaMods' }
     // 验证入口严禁打包，正常构建根本不编译此源集。
-    tasks.named('jar') { exclude '**/MenuCheck*.class' }
+    tasks.named('jar') { exclude '**/MenuCheck*.class', '**/SpawnCheck*.class', 'data/cobbleconfig/structure/probe.nbt' }
 }

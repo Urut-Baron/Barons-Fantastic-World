@@ -68,6 +68,16 @@ final class ConfigFile {
         }
     }
 
+    void createMissing(byte[] bytes) throws IOException {
+        if (kind != Kind.POOL && kind != Kind.START) throw new IllegalStateException();
+        guard(file);
+        Checks.validate(kind, decode(bytes));
+        Files.createDirectories(file.getParent());
+        // 与游戏或外部工具同时创建时，让已存在的那份获胜。
+        try { Files.write(file, bytes, StandardOpenOption.CREATE_NEW); }
+        catch (FileAlreadyExistsException ignored) { guard(file); }
+    }
+
     JsonObject open() throws IOException {
         byte[] raw = read(file);
         JsonObject json = decode(raw);
