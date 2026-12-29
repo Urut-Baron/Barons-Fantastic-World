@@ -20,8 +20,10 @@ public final class BaronsFantasticWorld {
 
     public BaronsFantasticWorld(IEventBus modBus, ModContainer container) {
         // alpha.106 每个游戏进程只订阅一次。返回标题再进世界时不能重复扣减概率。
-        if (ModList.get().isLoaded("cobblemon")) {
-            var config = new CobblemonConfig(container);
+        var config = ModList.get().isLoaded("cobblemon") ? new CobblemonConfig(container) : null;
+        // alpha.108 客户端菜单在未安装时也能说明依赖。独立服务端不加载界面类。
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) CobblemonScreen.register(container, config);
+        if (config != null) {
             modBus.addListener((FMLCommonSetupEvent event) ->
                     event.enqueueWork(() -> CobblemonSpawns.listen(config)));
         }
@@ -60,6 +62,7 @@ public final class BaronsFantasticWorld {
             AtlasProtocol.start();
         });
         bus.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {
+            if (config != null) CobblemonSpawns.clear();
             AtlasSettings.active = AtlasSettings.DEFAULT;
             AtlasSpawn.clear();
             AtlasProtocol.stop();
