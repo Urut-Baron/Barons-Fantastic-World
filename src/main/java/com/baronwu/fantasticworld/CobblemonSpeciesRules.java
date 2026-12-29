@@ -12,7 +12,8 @@ import java.util.function.Consumer;
  * alpha.107 把可编辑的英文名列表编译为每个群系的只读表。仅在生成池加载时解析。
  * 显式新增的物种自带概率，未列出的原生物种使用 otherPercent。解析不依赖 Cobblemon 类。
  */
-record CobblemonSpeciesRules(int other, Map<String, Integer> rates, Set<String> land, Set<String> water) {
+record CobblemonSpeciesRules(int other, Map<String, Integer> rates, Set<String> land, Set<String> water,
+                              Map<String, CobblemonRule> custom) {
     static final int FULL = 100;
     // 总体、群系、全局物种、群系内物种各一次百分比，保留最小的非零组合。
     static final int SCALE = FULL * FULL * FULL * FULL;
@@ -56,11 +57,56 @@ record CobblemonSpeciesRules(int other, Map<String, Integer> rates, Set<String> 
         // 同一种有一个最终放行率。新增项覆盖 rates，同名水中设置最后生效。
         rates.putAll(land);
         rates.putAll(water);
-        return new CobblemonSpeciesRules(other, Map.copyOf(rates), Set.copyOf(land.keySet()), Set.copyOf(water.keySet()));
+        return new CobblemonSpeciesRules(other, Map.copyOf(rates), Set.copyOf(land.keySet()), Set.copyOf(water.keySet()), Map.of());
+    }
+
+    // alpha.108 白名单和已有禁用项不被新默认值覆盖。旧版预填的 100 仍允许补充地区形态。
+    CobblemonSpeciesRules advanced(Map<String, CobblemonRule> regional, Map<String, CobblemonRule> manual) {
+        var result = new HashMap<String, CobblemonRule>();
+        if (other > 0) regional.forEach((id, rule) -> {
+            String base = CobblemonForms.base(id);
+            if (!rates.containsKey(id) && rates.getOrDefault(base, FULL) == FULL
+                    && !land.contains(base) && !water.contains(base) && !manual.containsKey(base)) result.put(id, rule);
+        });
+        result.putAll(manual);
+        return new CobblemonSpeciesRules(other, rates, land, water, Map.copyOf(result));
+    }
+
+    CobblemonRule rule(String species) {
+        var exact = custom.get(species);
+        if (exact != null || rates.containsKey(species)) return exact;
+        return custom.get(CobblemonForms.base(species));
     }
 
     int percent(String species) {
-        return rates.getOrDefault(species, other);
+        var selected = rule(species);
+        if (selected != null) return selected.percent();
+        Integer exact = rates.get(species);
+        return exact != null ? exact : rates.getOrDefault(CobblemonForms.base(species), other);
+    }
+
+    static Map<String, CobblemonRule> rules(List<? extends String> entries, Set<String> registry, Consumer<String> warn) {
+        var result = new HashMap<String, CobblemonRule>();
+        for (String row : entries) {
+            try {
+                var rule = CobblemonRule.parse(row, registry);
+                if (result.put(rule.id(), rule) != null) warn.accept("重复设置，保留最后一项 " + row);
+            } catch (IllegalArgumentException error) {
+                warn.accept(error.getMessage() + "，跳过 " + row);
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    boolean listed(String id) {
+        return custom.containsKey(id) || rates.containsKey(id);
+    }
+
+    CobblemonRule editorRule(String id) {
+        if (custom.containsKey(id)) return custom.get(id);
+        var mode = land.contains(id) ? (water.contains(id) ? CobblemonRule.Mode.BOTH : CobblemonRule.Mode.LAND)
+                : water.contains(id) ? CobblemonRule.Mode.WATER : CobblemonRule.Mode.KEEP;
+        return CobblemonRule.simple(id, mode, listed(id) ? percent(id) : FULL);
     }
 
     int threshold(int global, int biome, int allBiomesSpecies, String species) {

@@ -39,5 +39,37 @@ enum CobblemonHabitat {
         this.references = Arrays.stream(biomes).map(ResourceLocation::withDefaultNamespace).toList();
     }
 
+    // alpha.108 普通池预设权重以常见幼体 3~5、进化型低于 1 为起点。传说、头目及异色保持原样。
+    List<String> regional() {
+        return switch (this) {
+            case ICE -> List.of(
+                    "vulpix@alola mode=land weight=4 level=5..30",
+                    "ninetales@alola mode=land weight=0.45 level=25..51",
+                    "sandshrew@alola mode=land weight=5 level=5..30",
+                    "sandslash@alola mode=land weight=0.6 level=22..48",
+                    "darumaka@galar mode=land weight=2 level=10..32");
+            case PLATEAU -> List.of(
+                    "ponyta@galar mode=land weight=3 level=8..35 time=day",
+                    "tauros@combat mode=land weight=2 level=15..40",
+                    "farfetchd@galar mode=land weight=2 level=10..32");
+            case RIVER -> List.of(
+                    "wooper@paldea mode=both weight=4 level=5..20",
+                    "slowpoke@galar mode=both weight=2 level=6..30",
+                    "tauros@aqua mode=land weight=1 level=15..40");
+            case FOREST -> List.of(
+                    "zorua@hisui mode=land weight=1 level=8..30 time=night",
+                    "zigzagoon@galar mode=land weight=4 level=5..20",
+                    "voltorb@hisui mode=land weight=2 level=8..28");
+            case CLIFF -> List.of(
+                    "geodude@alola mode=land weight=5 level=5..24",
+                    "growlithe@hisui mode=land weight=3 level=8..32",
+                    "sneasel@hisui mode=land weight=1 level=12..36");
+            case DESERT -> List.of(
+                    "diglett@alola mode=land weight=4 level=5..25",
+                    "meowth@alola mode=land weight=2 level=6..28 time=night",
+                    "tauros@blaze mode=land weight=1 level=15..40");
+        };
+    }
+
     static CobblemonHabitat find(ResourceLocation id) { return BY_ID.get(id); }
 }
