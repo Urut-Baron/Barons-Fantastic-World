@@ -372,6 +372,9 @@ final class CascadeValley {
             height=r.rim().join(s,r,a,b,height);
         }
         var w=a< -1090 ? Meltwater.at(r,s,a,b) : water(r,s,a,b,arm,offsetToRiver);
+        // alpha.109 谷肩和翼脊都定高后再接入高鞍。先塑山后铺水，避免新脊抬高河床。
+        if(s.valleyScale().traverse() && AlpineTraverse.inRange(a,b))
+            height=s.relief().massif().traverse.shape(s,r,a,b,d,height);
         if(w!=null)height=w.bed(s,a,height);
         else if(drape && s.saddles() && AlpineSaddles.inRange(a,b)) {
             // 雪枕只在侧缘略微隆起。老鞍道中心、裸岩和谷底不抬升，也不铲平鞍底。

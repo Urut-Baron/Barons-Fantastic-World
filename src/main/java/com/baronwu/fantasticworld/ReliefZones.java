@@ -614,6 +614,13 @@ final class ReliefZones {
                         if(options.valley().crests()) {
                             double crest=1-Math.abs(noise(x,z,123,10106)+.35*noise(x,z,247,10107));
                             chain+=PeakHeight.fade(zone.range,.50,.86)*(31+108*PeakHeight.fade(crest,.32,.97));
+                            // alpha.109 组间长脊沿斜向褶皱分出高低缺口，风蚀只在原强山带上部起作用。
+                            // 保住已有支撑线、海岸、台面和山带边界，不提高整条山系的上限。
+                            if(options.valley().traverse() && zone.range>.53) {
+                                double groove=AlpineRidges.chute(seed,x,z);
+                                double face=PeakHeight.fade(zone.range,.53,.85)*PeakHeight.fade(chain,398,620);
+                                chain=Math.max(support,chain-face*(67*groove+24*(1-crest)));
+                            }
                         }
                     }
                     ridge+=fadeIn*(intensity*chain-ridge);
