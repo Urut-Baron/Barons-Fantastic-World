@@ -25,7 +25,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal","desert"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal","desert","ascent","snowfield"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -89,6 +89,7 @@ final class TerrainLocator {
         }
         Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null,crystal=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
+        Target ascent=null,snowfield=null;
         float fallsPitch=-13f;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
@@ -101,6 +102,17 @@ final class TerrainLocator {
                 if(distance>=nearest || !inside(level,wrap,entry.x,entry.z))continue;
                 nearest=distance;
                 valley=entry;
+                // alpha.109 用同一山组的前山入口和高鞍观景位。附近另有旧山组时不能沿用上一次的点。
+                ascent=null;
+                snowfield=null;
+                if(site.valleyScale().traverse()) {
+                    var t=site.relief().massif().traverse;
+                    double start=AlpineTraverse.START,pass=AlpineTraverse.PASS;
+                    ascent=target(site,"ascent",k*start,k*t.ridge(site,r,start),k*(start-125),k*t.ridge(site,r,start-125),
+                            "沿前山草脊向上，经碎石缓坡进入高位雪鞍");
+                    snowfield=target(site,"snowfield",k*pass,k*t.ridge(site,r,pass),-1300*k,k*t.axis(-1300),
+                            "两峰之间的高位雪鞍，面向背坡弯曲岩带");
+                }
                 left=route(site,"left",-1,85,397,"面朝平原的左谷");
                 right=route(site,"right",1,85,397,"面朝平原的右谷");
                 shoulder=route(site,"slope",0,934,1277,"主谷中段，向下看湖口");
@@ -215,7 +227,7 @@ final class TerrainLocator {
             }
         }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,ascent,snowfield,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
@@ -227,6 +239,8 @@ final class TerrainLocator {
                     case "peak" -> -49f;
                     case "ridge","grove" -> ridge==null?20f:-5f;
                     case "saddle" -> 12f;
+                    case "ascent" -> -16f;
+                    case "snowfield" -> 8f;
                     case "crystal" -> -37f;
                     case "valley" -> ridge==null?-17f:14f;
                     default -> 15f;
