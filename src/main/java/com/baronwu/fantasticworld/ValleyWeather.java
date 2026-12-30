@@ -69,6 +69,36 @@ public final class ValleyWeather {
         }
     }
     private static volatile List<Area> client=List.of();
+
+    // alpha.109 复用已同步的谷地轮廓。只读本地数据，不从渲染线程取地形、种子或额外区块。
+    // BFW 草甸本身由群系资源定色，穿插的原生草坡在谷口渐变回各自的颜色。
+    public static int grass(BlockPos pos,int rgb) {
+        if(client.isEmpty() || pos.getY()<95)return rgb;
+        double amount=0;
+        for(var area:client) {
+            double k=area.fan.scale(),u=pos.getX()-area.x,v=pos.getZ()-area.z;
+            if(Math.abs(u)>4400*k || Math.abs(v)>4400*k)continue;
+            double p=u*area.dx+v*area.dz,q=v*area.dx-u*area.dz;
+            double a=area.fan.along(p,q)/k,b=area.fan.across(p,q)/k;
+            amount=Math.max(amount,meadow(a,b,pos.getY(),area.head,area.rise));
+        }
+        return tint(rgb,amount);
+    }
+
+    static double meadow(double a,double b,int y,double head,double rise) {
+        // 山腰以下保留冷暖层次，谷口逐渐降低薄荷色占比。上限留给碎石坡上零散的草。
+        double valley=fade(a,-1150,-350)*(1-fade(a,2030,3230))*(1-fade(Math.abs(b),1380,2160));
+        return valley*fade(y,95,265)*(1-fade(y,head+355*rise,head+507*rise));
+    }
+
+    static int tint(int rgb,double amount) {
+        int r=rgb>>16&255,g=rgb>>8&255,b=rgb&255;
+        // 非绿色的自定义草色交还原模组。其余留两成原色，林下和开阔地仍有差别。
+        if(amount<=0 || g<r || g<b)return rgb;
+        double t=.8*amount;
+        return (rgb&0xff000000) | ((int)Math.round(r+(169-r)*t)<<16)
+                | ((int)Math.round(g+(220-g)*t)<<8) | (int)Math.round(b+(170-b)*t);
+    }
     private record Sync(List<Area> areas) implements CustomPacketPayload {
         static final Type<Sync> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"valley_weather"));
         static final StreamCodec<RegistryFriendlyByteBuf,Sync> CODEC=StreamCodec.of(

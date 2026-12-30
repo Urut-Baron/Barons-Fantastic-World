@@ -4,6 +4,6 @@
   "package": "com.baronwu.fantasticworld.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["PlateauBiomeMixin", "DesertRegionMixin", "SurfaceSpawnMixin", "HeightQueryMixin", "NoiseColumnMixin", "WaterClearanceMixin", "ValleyFreezeMixin", "RiverFlowMixin", "LevelRainMixin", "ValleyRainMixin", "ShipJointMixin", "ShipRopeMixin", "CobblemonPoolMixin", "CobblemonWeightMixin"],
-  "client": ["VoyageCameraMixin", "ValleyRainClientMixin"],
+  "client": ["VoyageCameraMixin", "ValleyRainClientMixin", "MeadowClientMixin"],
   "injectors": {"defaultRequire": 1}
 }
