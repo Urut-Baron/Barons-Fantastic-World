@@ -42,6 +42,17 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
         return high+fade(a,PASS,-644)*(split-high);
     }
 
+    // alpha.109 林带沿脊两侧向上伸。林窗宽度在世界格计算，小山组也能容纳树冠外沿。
+    // 仅让补植选址避开开阔带，不把整段山脊换成小径材质，不清除原版和模组树木。
+    static boolean opening(Site s,double u,double v) {
+        if(!s.crests() || !s.valleyScale().traverse())return false;
+        var r=s.divide();
+        double k=r.scale(),a=u/k,b=v/k;
+        if(a< -850 || a>1090 || Math.abs(b)>1300)return false;
+        double gap=17+6*s.noise(a/140,b/111,10923)+3*s.noise(a/39,b/31,10924);
+        return Math.abs(b-s.relief().massif().traverse.ridge(s,r,a))*k<gap;
+    }
+
     // 雪鞍两端微降，侧壁由弧面过渡为陡面。雪面本身有浅风垄和起伏，不挖低处的河谷。
     private double field(Site s,AlpineDivide r,double a,double b,double old) {
         double x=(b-axis(a))/width(a),t=Math.abs(x);

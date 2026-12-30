@@ -53,7 +53,8 @@ final class AlpineFlora {
                     && StoneArch.clearing(site,site.along(x,z),site.across(x,z));
             if(mixed && site!=null) {
                 double u=site.along(x,z),v=site.across(x,z);
-                path|=MountainApron.open(site,u,v) || ConiferBelt.opening(u,v)>.5;
+                // alpha.109 与谷肩补林共用林窗，避免另一层树木重新封住上山方向。
+                path|=MountainApron.open(site,u,v) || ConiferBelt.opening(u,v)>.5 || AlpineTraverse.opening(site,u,v);
             }
             double chance=mixed ? .011*fade(t,-.13,.29) : (.042+.039*forest)*fade(t,-.53,-.14);
             if (!path && stable[k] && random.nextDouble()<chance*(1-fade(y,776,865))) {

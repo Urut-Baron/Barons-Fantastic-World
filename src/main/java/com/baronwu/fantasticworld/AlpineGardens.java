@@ -48,8 +48,7 @@ final class AlpineGardens {
             if(a< -2060 || a>2890 || Math.abs(b)>2010 || r.clearing(s,u,v))continue;
             if(s.crests() && a> -530 && a<485 && r.trailDistance(s,u,v)<8)continue;
             // alpha.109 登山脊最窄处留出视线和错步空间，两侧照常种树，不清除已有植物。
-            if(s.valleyScale().traverse() && a> -850 && a<1050
-                    && Math.abs(b-s.relief().massif().traverse.ridge(s,r,a))*k<5)continue;
+            if(AlpineTraverse.opening(s,u,v))continue;
             var soil=world.getBlockState(p.set(x,y,z));
             var above=world.getBlockState(p.setY(y+1));
             if(!above.isAir() && !above.is(Blocks.SNOW))continue;
