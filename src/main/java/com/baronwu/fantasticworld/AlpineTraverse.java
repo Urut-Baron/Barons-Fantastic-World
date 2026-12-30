@@ -45,13 +45,39 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
     // 雪鞍两端微降，侧壁由弧面过渡为陡面。雪面本身有浅风垄和起伏，不挖低处的河谷。
     private double field(Site s,AlpineDivide r,double a,double b,double old) {
         double x=(b-axis(a))/width(a),t=Math.abs(x);
-        if(t>=2.17 || a>=-788)return old;
+        if(t>=4.6 || a>=-788)return old;
+        // alpha.109 从鞍肩回望时，近坡要能框住远处的雪面。两岸的岩鼻长短不同，
+        // 向主峰渐收，不动峰心和高原冰湖的两股来水。
+        if(t>1 && a< -980) {
+            double along=fade(-a,980,1190)*(1-fade(-a,1470,1690));
+            double bank=fade(t,1,1.95)*(1-fade(t,3.12,4.6));
+            double center=side*x>0?-1364:-1185;
+            double rib=2.30+.32*s.noise(a/141,Math.signum(x),10915);
+            double crest=624-.57*Math.abs(a-center)-109*Math.abs(t-rib);
+            double wall=r.head()+r.rise()*(crest+22*AlpineSpur.flute(s,a,b));
+            old+=along*bank*Math.max(0,wall-old);
+        }
+        if(t>=2.17)return old;
         double blend=fade(a,BACK,-1435)*(1-fade(a,-905,-788))*(1-fade(t,.92,2.17));
         double drift=6*s.noise(a/129,b/104,10903)+1.7*s.noise(a/51,b/32,10904);
-        double bed=level-151*fade(-a,1030,1665)-38*fade(a,PASS,-788);
+        double bed=level-159*fade(-a,932,1658)-38*fade(a,PASS,-788);
         double turn=9*t*t+40*Math.pow(Math.max(0,t-.77),1.45);
         double surface=r.head()+r.rise()*(bed+turn+drift);
         return old+blend*(surface-old);
+    }
+
+    // 风吹雪间歇露出两列岩屑。分汊从一侧雪壁并入，末端变窄，不能画成平行轨道。
+    boolean debris(Site s,double a,double b) {
+        if(a<=-1555 || a>=-839 || Math.abs(b-middle)>296)return false;
+        double drift=side*(b-axis(a))/width(a);
+        double flow=fade(-a,839,1555);
+        double joint=s.noise(a/65,b/72,10916);
+        double grit=s.noise(a/5,b/4,10917)+.38*s.noise(a/17,b/15,10918);
+        double line=.39-.48*flow+.054*joint+.11*Math.sin(a/106);
+        double fork=line-.52-.44*(1-fade(flow,0,.47))+.21*fade(flow,.55,1);
+        double margin=fade(-a,839,1002)*(1-fade(-a,1382,1555));
+        double width=margin*(.105+.047*joint+.066*grit);
+        return Math.min(Math.abs(drift-line),1.23*Math.abs(drift-fork))<width;
     }
 
     // 雪脊下端仍是草顶前山。两次短回落让玩家站上小峰再过垭口，不铺等宽人工路。
@@ -60,7 +86,8 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
         double rolling=fade(r.scale(),.34,.83);
         double rise=t+.055*rolling*Math.sin(t*Math.TAU*3.1)*fade(t,0,.23)*(1-fade(t,.8,1));
         double crest=level+8;
-        double h=-38+(crest+38)*rise;
+        // 起点再向草谷缓降，避免在起点以下形成抬头的反坡。
+        double h=-38+(crest+38)*rise-.18*Math.max(0,a-START);
         double roll=rolling*(12*s.noise(a/158,0,10905)+4*s.noise(a/69,0,10906));
         return r.head()+r.rise()*(h+roll);
     }
@@ -88,6 +115,8 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
         double base=grade(s,r,a)-r.rise()*(relief-rib);
         // 最高处靠山一侧保留峰壁，脊线渐渐成为它的凸肩，不能从峰侧切一道长直沟。
         double wall=fade(-a,366,821)*fade(side*distance,21,99);
+        // 尾部的旧支峰偶尔比新山肩高，逐步将凸起移到两侧，避免出现切口。
+        if(a>510)base+=fade(a,510,START)*fade(t,17,133)*.7*Math.max(0,old-base);
         base+=wall*Math.max(0,old-base);
         return old+blend*(base-old);
     }
