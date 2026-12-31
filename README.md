@@ -4,6 +4,16 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+## alpha.109　从山谷草脊走进雪山
+
+新建默认世界，沿两条水系之间的分水脊翻过草坡和碎石肩，进入主副峰之间的高位雪鞍。雪原上有两条弯曲的暗岩带。最后一段主峰保留陡壁，登顶还要自己找路。山组沿用原有位置、宽高和峰距。
+
+- 允许指令时，`/bfw go ascent` 到附近山组的草脊入口，`/bfw go snowfield` 到雪鞍观景位。`/bfw go front` 和 `/bfw go peak` 仍可用于观察山形。附近山组由当前位置决定。
+- 复查种子 `487361`，默认赤道至极点 32,000 格。从 X1824 Z2282 向 Z 增大的方向沿脊走，终点在 X1865 Z4186。沿途需要普通跳跃。切到旁观模式可从上方核对路线。
+- 旧档缺少 `alpineTraverse` 会沿用旧山形，包括新探索区域。想体验新雪山请新建世界。草色可以在旧档变化，光影和资源包也会影响屏幕颜色。
+
+[同机位对照图](docs/BFW-alpha109-comparison.jpg) · [逐格路线与高度图](docs/BFW-alpha109-route.png) · [沿线坐标](docs/alpha109-route.tsv) · [生成规则](docs/worldgen-design.md#traverse-109) · [验证记录](docs/verification.md#checks-109)
+
 ## alpha.108　地区形态、群系生态与中文配置
 
 在主菜单点 **模组 → Baron’s Fantastic World → 配置**。启用方块宝可梦及其依赖后，可以在这里按群系搜索中文名、英文 ID 或地区。配置保存在游戏实例或服务器的 `config/bfw-cobblemon.toml`，原来的总值、群系值与英文名单继续有效。单机保存后重新进入世界，联机以服务器配置为准，改后重启服务器。无需新建存档。
