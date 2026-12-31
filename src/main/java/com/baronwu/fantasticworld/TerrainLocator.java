@@ -25,7 +25,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal","desert","ascent","snowfield"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal","desert","ascent","snowfield","tarn","valleylake"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -89,7 +89,7 @@ final class TerrainLocator {
         }
         Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null,crystal=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
-        Target ascent=null,snowfield=null;
+        Target ascent=null,snowfield=null,tarn=null,valleyLake=null;
         float fallsPitch=-13f;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
@@ -103,6 +103,13 @@ final class TerrainLocator {
                 nearest=distance;
                 valley=entry;
                 // alpha.109 用同一山组的前山入口和高鞍观景位。附近另有旧山组时不能沿用上一次的点。
+                // alpha.110 两个湖都从下游干岸看向雪峰，保留 lake 的高原旧落点。
+                tarn=valleyLake=null;
+                if(site.valleyScale().cirques()) {
+                    var group=site.relief().massif();
+                    tarn=shore(site,group.tarn,"tarn","雪线下的山腰小湖");
+                    valleyLake=shore(site,group.lowLake,"valleylake","从大湖下游望向雪山");
+                }
                 ascent=null;
                 snowfield=null;
                 if(site.valleyScale().traverse()) {
@@ -227,12 +234,13 @@ final class TerrainLocator {
             }
         }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,ascent,snowfield,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,ascent,snowfield,tarn,valleyLake,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
                 // alpha.72 高原离主峰约八百格，抬头 15 度让远山和近处林带同时入画。
                 float pitch=switch(t.name()) {
+                    case "tarn","valleylake" -> -6f;
                     case "plateau","lake","plain","upper","desert" -> -13f;
                     case "falls" -> fallsPitch;
                     case "front" -> -32f;
@@ -428,6 +436,11 @@ final class TerrainLocator {
     private static Target valleyPoint(HangingValleys.Site s,String name,double u,double look,String detail) {
         return target(s,name,u,MountainValley.track(s,u),look,MountainValley.axis(s,look),detail);
     }
+    private static Target shore(HangingValleys.Site s,AlpineLake lake,String name,String detail) {
+        double k=s.divide().scale(),a=lake.a()+1.19*lake.length();
+        return target(s,name,k*a,k*lake.axis(a),k*lake.a(),k*lake.b(),detail);
+    }
+
     private static Target target(HangingValleys.Site s,String name,double u,double v,double a,double b,String detail) {
         return new Target(name,s.x(u,v),s.z(u,v),0,detail,s.x(a,b),s.z(a,b));
     }
