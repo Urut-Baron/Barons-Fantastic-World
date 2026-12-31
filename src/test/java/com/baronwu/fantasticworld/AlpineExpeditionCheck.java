@@ -9,6 +9,7 @@ import static com.baronwu.fantasticworld.HangingValleys.Site;
  */
 public final class AlpineExpeditionCheck {
     private int groups,steps,raised,depth,deep,light,exposed,flow,centres;
+    private int arches,pillars,islands,streams;
     private double minimum=Double.POSITIVE_INFINITY;
     private static void check(boolean ok,String reason) {
         if(!ok)throw new AssertionError(reason);
@@ -18,6 +19,28 @@ public final class AlpineExpeditionCheck {
         var r=s.divide();
         var m=s.relief().massif();
         var t=m.traverse;
+        var wonders=m.landmarks(s);
+        if(wonders.arch()!=null) {
+            var arch=wonders.arch();
+            var centre=arch.column(s,arch.a()+13,arch.b());
+            check(centre!=null && centre.top()-centre.bottom()>=8,"thin arch");
+            arches++;
+        }
+        if(wonders.pillar()!=null)pillars++;
+        if(wonders.island()!=null)islands++;
+        int level=m.tarn.level(),drops=0;
+        for(int a=HangingFalls.START;a<=HangingFalls.END;a++) {
+            double b=HangingFalls.axis(s,a);
+            var w=Meltwater.at(r,s,a,b);
+            check(w!=null && w.level()<=level && w.bed(s,a,w.level())<w.level(),"dry spillway "+a);
+            if(level>w.level()) {
+                check(w.fall()==level,"incomplete waterfall "+a);
+                drops++;
+            }
+            level=w.level();
+        }
+        check(level==m.lowLake.level() && drops==3,"missing steps");
+        streams+=drops;
         double k=r.scale();
         for(int a=AlpineShoulder.START;a>=AlpineShoulder.PASS;a-=7) {
             double b=AlpineShoulder.ridge(s,r,a),v=t.ridge(s,r,a);
@@ -82,6 +105,8 @@ public final class AlpineExpeditionCheck {
         }
         System.out.printf("expedition groups=%d steps=%d separation=%.1f backdrop=%d deposits=%d flowing=%d flat=%d deep=%d light=%d exposed=%d%n",
                 test.groups,test.steps,test.minimum,test.centres,test.raised,test.flow,test.depth,test.deep,test.light,test.exposed);
+        System.out.printf("landmarks arches=%d pillars=%d islands=%d falls=%d%n",test.arches,test.pillars,test.islands,test.streams);
+        check(test.arches>0 && test.pillars>0 && test.islands>0 && test.streams==test.groups*3,"missing scenery");
         check(test.groups>=20 && test.steps>20000 && test.centres>120,"limited sampling");
         check(test.exposed>.97*test.depth && test.light>500 && test.deep>100,"missing redistribution");
         check(test.raised>test.flow && test.flow>50,"missing relief");

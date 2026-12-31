@@ -94,6 +94,8 @@ final class CascadeValley {
             var group=s.relief().massif();
             var lake=a<80?group.tarn:group.lowLake;
             var w=lake.basin(s,a,b,Math.abs(d));
+            // alpha.111 只有两湖之间的分水坡允许出现新瀑布。
+            if(s.valleyScale().expedition())w=HangingFalls.join(s,a,b,w);
             if(w!=null)return w;
         }
         var flowPlan=r.runoff();

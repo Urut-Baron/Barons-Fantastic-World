@@ -13,7 +13,10 @@ import static com.baronwu.fantasticworld.AlpineDivide.*;
  * alpha.81 融水剖面。按分水岭坐标定河床、湖岸与跌水，两次装饰都只写本区块。
  * 冰舌上游以雪为主，冰面渐露，下游转成开放水面。融化是沿程景观变化。
  */
-record Meltwater(double bank,int level,double depth,double frost,int fall,int liquid,AlpineLake lake) {
+record Meltwater(double bank,int level,double depth,double frost,int fall,int liquid,AlpineLake lake,boolean spill) {
+    Meltwater(double bank,int level,double depth,double frost,int fall,int liquid,AlpineLake lake) {
+        this(bank,level,depth,frost,fall,liquid,lake,false);
+    }
     // alpha.110 原有河流的构造与行为不变，只有新增湖盆携带独立岸形。
     Meltwater(double bank,int level,double depth,double frost,int fall,int liquid) {
         this(bank,level,depth,frost,fall,liquid,null);
@@ -31,6 +34,11 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
 
     double bed(Site s,double a,double ground) {
         if(lake!=null)return lake.bed(bank,depth,ground);
+        if(spill) {
+            // alpha.111 在台阶跌落之前先垒侧岸，水和岩槛一同落下。
+            double bed=level-depth+(depth+4)*fade(bank,.31,1.12);
+            return bed+(ground-bed)*fade(bank,1.16,2);
+        }
         if(!s.watersheds() || a<=-180)return bed(ground);
         // 右支汇合处的木桥保留两格净空。缓抬桥头，避免桥面与新低岸之间差两格。
         double ramp=fade(a,1710,1820)*(1-fade(a,2140,2230));
@@ -183,7 +191,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
             int y=(int)Math.floor(w.bed(s,a,w.level));
             // alpha.82 密度恰好过零和表面砾石规则可使实底低一两格。只跟随浅凹槽，
             // 深洞和别的模组已经铺好的水体都不填石。
-            if(w.lake!=null) {
+            if(w.lake!=null || w.spill) {
                 // alpha.111 原深洞保护会把水草和已有水源判为悬空，从而漏掉上方整列。
                 // 同一湖盆只在设计湖床下方三格内找实底，保留水草、矿石和已有的含水结构。
                 int bed=y;
@@ -217,7 +225,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
             }
             // 遇到其他模组挖出的深通道时不填悬空水源，保留原本的河床、结构和矿石。
             // 薄至一格的实心河床也能承水，不能越过它向下搜到洞里。
-            boolean supported=w.lake!=null || s.cascading() && ground.isSolid() || world.getBlockState(pos.set(x,y-1,z)).isSolid();
+            boolean supported=w.lake!=null || w.spill || s.cascading() && ground.isSolid() || world.getBlockState(pos.set(x,y-1,z)).isSolid();
             if(!supported) {
                 if(!s.cascading() || w.fall==0)continue;
                 // 瀑口由上游供水。潭下有洞时只放下降水柱，绝不凭空铺一层水源封洞。
@@ -241,12 +249,12 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
                 // 保留湖冰，只有溢流口接近瀑布的短水舌需要开放。
                 boolean outlet=finish && state.is(Blocks.ICE) && (s.cascading()
                         ? CascadeValley.spillway(a,w) : a>=FALL-7 && a<FALL && Math.abs(b-channel(r,s,a))<10);
-                if(finish && s.watersheds() && (a>=0 || w.lake!=null) && h<=w.level && w.bank<.97 && state.is(Blocks.ICE))outlet=true;
+                if(finish && s.watersheds() && (a>=0 || w.lake!=null || w.spill) && h<=w.level && w.bank<.97 && state.is(Blocks.ICE))outlet=true;
                 // 冷群系可在植被阶段用细雪回填冰槽，只在已规划的冰舌内部复原冰面。
                 boolean glacial=finish && s.cascading() && h<=w.level && w.frost>.36 && w.bank<.83
                         && (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.ICE));
                 // 仅在湖内复原未满的原版水，含水植物原样保留。
-                boolean pool=w.lake!=null && state.is(Blocks.WATER) && !state.getFluidState().isSource();
+                boolean pool=(w.lake!=null || w.spill && h<=w.level) && state.is(Blocks.WATER) && !state.getFluidState().isSource();
                 if(!pool && !outlet && !glacial && !state.isAir() && !(state.getBlock() instanceof BushBlock)
                         && !state.is(Blocks.SNOW) && !state.is(Blocks.MOSS_CARPET))continue;
                 double frost=w.frost+.17*patch+.1*w.bank;

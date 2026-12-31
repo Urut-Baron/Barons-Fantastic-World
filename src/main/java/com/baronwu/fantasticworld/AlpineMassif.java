@@ -19,6 +19,16 @@ final class AlpineMassif {
     // 山组第一次采样高鞍时生成一份不可变的选址结果。仅用本山组的几何，不读区块。
     private volatile AlpineSaddles passes;
     // 在地表装饰或定位时才查询副峰高度。不可在建山或鞍部采样中递归求峰顶。
+    // alpha.111 高度场建成后才选岩桥及孤峰。不可在 CascadeValley.profile 中触发。
+    private volatile AlpineLandmarks landmarks;
+    AlpineLandmarks landmarks(Site s) {
+        var result=landmarks;
+        if(result!=null)return result;
+        synchronized(this) {
+            if(landmarks==null)landmarks=AlpineLandmarks.plan(s);
+            return landmarks;
+        }
+    }
     private volatile IcePinnacle ice;
     IcePinnacle pinnacle(Site s) {
         var value=ice;
