@@ -77,7 +77,8 @@ final class AlpineClimate {
             double scar=.52*fade(steep,.46,1.64)+.33*windward-.23*Math.abs(flow)
                     +.25*s.noise(chute/43,a/96,11004)-.39*hollow-.17*shade+.13*grain+.10*wind;
             double cap=.32+.135*fade(high,237,582)+.21*fade(high,628,806)+.085*fade(excess,0,127)
-                    +.12*fade(steep,1.3,2.4);
+                    +.18*fade(steep,1.3,2.4)
+                    +.075*fade(high,238,365)*(1-fade(high,594,706));
             if(steep>.58 && scar>cap)return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
             double shelter=fade(hollow+.43*Math.abs(flow)+.26*shade,.02,.8);
             var pack=SnowDrift.snowfield((int)Math.round(734+excess),steep,hollow,shade,shelter,

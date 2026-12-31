@@ -127,7 +127,8 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
         double z=Math.abs(v+.18*u*shift);
         double block=(1-fade(x,reach*.65,reach+5))*(1-fade(z,Math.max(3,width*.28),width*.5+2));
         double fork=(1-fade(Math.abs(u+lean*v+6),3.5,9))*(1-fade(Math.abs(cross-offset-width*.88),3,width*.49+3));
-        double shape=Math.max(block,.67*fork)*(1-fade(Math.abs(u),23,32));
+        double edge=1-fade(Math.abs(cross-offset-width*.5),opening-3,opening);
+        double shape=edge*Math.max(block,.67*fork)*(1-fade(Math.abs(u),23,32));
         if(shape==0)return 0;
         double rough=1.5*s.noise(along/8,cross/9,11012)+.61*s.noise(along/4,cross/6,11013);
         return shape*(8+3*size+rough)*fade(a,-543,-425)*(1-fade(a,743,881));
