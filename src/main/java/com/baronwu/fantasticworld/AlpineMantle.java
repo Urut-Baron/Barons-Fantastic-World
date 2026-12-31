@@ -11,6 +11,8 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
 /** 一次处理一列。积雪、冰槽与岩性取不同尺度，陡壁深度按相邻裸露面延伸。 */
 record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate, NormalNoise drift,
                      NormalNoise folds, NormalNoise mass, NormalNoise veins, AlpineFlora flora) {
+    private static final AlpineSoil MEADOW=new AlpineSoil(4,.5,new SnowDrift(0,0,0,false));
+
     boolean paint(BlockPos.MutableBlockPos pos, int x,int y,int z, int[] heights,int k,int side,
                   double slope,double hollow,double crown,boolean dust,boolean detailed,boolean planted) {
         int foot=Math.min(Math.min(heights[k-1],heights[k+1]),Math.min(heights[k-side],heights[k+side]));
@@ -51,6 +53,28 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         if(zones!=null && zones.options().valley().snowBelts() && zones.snowy() && y>=210) {
             var site=HangingValleys.at(planet.valleys(),x,z);
             double excess=AlpineClimate.above(planet,site,x,y,z);
+            if(site!=null && site.valleyScale().cirques() && excess< -AlpineClimate.FRINGE) {
+                var r=site.divide();
+                double a=site.along(x,z)/r.scale(),b=site.across(x,z)/r.scale();
+                if(a> -745 && a<2510 && Math.abs(b)<1930) {
+                    double distance=Math.abs(b-r.center(site,a,r.arm(site,a,b)));
+                    var top=world.getBlockState(pos.set(x,y,z));
+                    if(distance>81 && AlpineSurface.mountainMaterial(top) && !top.is(Blocks.BLUE_ICE)
+                            && !top.is(Blocks.PACKED_ICE) && !top.is(Blocks.ICE)) {
+                        var t=site.relief().massif().traverse;
+                        double lateral=(b-t.ridge(site,r,a))*r.scale();
+                        if(AlpineTraverse.outcrop(site,a,lateral)>1.2)
+                            return flank(pos,x,y,z,face,slope,dust,planted,ROCK,site);
+                        double crest=1-fade(Math.abs(lateral),51,193);
+                        double limit=.89+.27*crest+.14*grain+.15*fade(-excess,22,125);
+                        if(face<=2 && slope<limit && y>r.head()-198) {
+                            var c=CliffProfile.at(site,x,z);
+                            if(c!=null && !c.waterBasin() && c.blend()>.93 && Math.abs(y-c.floor())<8)
+                                return flank(pos,x,y,z,face,slope,dust,planted,MEADOW,site);
+                        }
+                    }
+                }
+            }
             if(site!=null && site.crests() && y>site.divide().head()-173) {
                 double a=site.along(x,z)/site.divide().scale();
                 // alpha.109 谷脊缓坡留住草皮，其上走原来的融雪带。这里优先于通用高原
@@ -370,7 +394,8 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             } else if (d<cover+dirt) {
                 next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
             } else {
-                RockBody host=bands?beds.strata(h,valley):folded==null?beds.at(h):beds.outcrop(h);
+                RockBody host=bands?(planet.options().valley().cirques()?beds.formation(h):beds.strata(h,valley))
+                        :folded==null?beds.at(h):beds.outcrop(h);
                 if(debris && d<2)host=beds.seam()>.36?RockBody.TUFF:RockBody.DEEPSLATE;
                 next=rock(host,x,h,z,varied && d<=face+3,slope>.48 && d<=face+2);
             }
