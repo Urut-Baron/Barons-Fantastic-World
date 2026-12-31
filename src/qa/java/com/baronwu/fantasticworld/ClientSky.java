@@ -18,6 +18,7 @@ public class ClientSky {
     static boolean sent;
     static int ticks,scene,ready,xx,zz;
     static volatile boolean moved;
+    static long until;
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) throws Exception {
         var mc=Minecraft.getInstance();
         if(!sent && mc.screen instanceof TitleScreen && mc.getOverlay()==null){
@@ -25,7 +26,8 @@ public class ClientSky {
             var settings=new LevelSettings("BFW alpine",GameType.CREATIVE,false,Difficulty.PEACEFUL,true,
                     new GameRules(),WorldDataConfiguration.DEFAULT);
             mc.options.pauseOnLostFocus=false;
-            mc.options.renderDistance().set(7);
+            mc.smartCull=false;
+            mc.options.renderDistance().set(8);
             mc.options.simulationDistance().set(5);
             mc.createWorldOpenFlows().createFreshLevel("alpine112",settings,new WorldOptions(487361L,false,false),
                     WorldPresets::createNormalWorldDimensions,mc.screen);
@@ -34,12 +36,16 @@ public class ClientSky {
         if(ticks>90) {
             if(!moved || scene>=4)return;
             int chunks=0;
-            for(int i=-3;i<=3;i++)for(int j=-3;j<=3;j++)
+            for(int i=-4;i<=4;i++)for(int j=-4;j<=4;j++)
                 if(mc.level.getChunkSource().getChunk((xx>>4)+i,(zz>>4)+j,net.minecraft.world.level.chunk.status.ChunkStatus.FULL,false)!=null)chunks++;
             if(ticks%180==0)System.out.println("READY scene="+scene+" loaded="+chunks+" pos="+mc.player.blockPosition()+" render="+mc.levelRenderer.getSectionStatistics());
-            if(chunks>=39 && ready==1)mc.levelRenderer.allChanged();
+            if(chunks>=81 && ready==1) {
+                mc.levelRenderer.allChanged();
+                until=System.nanoTime()+35_000_000_000L;
+            }
+            if(ready==110)mc.levelRenderer.needsUpdate();
             if(mc.screen!=null || Math.abs(mc.player.getX()-xx)>3 || Math.abs(mc.player.getZ()-zz)>3
-                    || chunks<45 || ++ready<214)return;
+                    || chunks<81 || ++ready<320 || System.nanoTime()<until)return;
             moved=false;
             try(var shot=net.minecraft.client.Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                 shot.writeToFile(Path.of("view"+(scene+1)+".png"));
@@ -94,12 +100,12 @@ public class ClientSky {
         switch(index) {
             case 0 -> {
                 var bridge=m.landmarks(s).ice();
-                a=bridge.a()+100;b=r.center(s,a,0);u=bridge.a();v=bridge.b();
-                eye=bridge.deck()+3;pitch=4;
+                a=bridge.a()+83;b=r.center(s,a,0);u=bridge.a();v=bridge.b();
+                eye=bridge.deck()+4;pitch=8;
             }
             case 1 -> {
-                a=-272;b=1720;u=-185;v=1810;
-                eye=r.profile(s,a*k,b*k).floor()+39;pitch=32;
+                a=-256;b=1813;u=-207;v=1719;
+                eye=r.profile(s,a*k,b*k).floor()+32;pitch=31;
             }
             case 2 -> {
                 a=-196;b=1780;u=-310;v=1720;
@@ -107,8 +113,8 @@ public class ClientSky {
             }
             default -> {
                 var bridge=m.landmarks(s).ice();
-                a=bridge.a()+62;b=r.center(s,a,0);u=bridge.a();v=bridge.b();
-                eye=bridge.deck()-12;pitch=-10;
+                a=bridge.a()+55;b=r.center(s,a,0);u=bridge.a();v=bridge.b();
+                eye=bridge.deck()-15;pitch=-13;
             }
         }
         int x=s.x(a*k,b*k),z=s.z(a*k,b*k);

@@ -14,7 +14,8 @@ record IceBridge(double a,double b,double span,int deck,double radius) {
     double bend(double t) {return a+radius*.52*(1-t*t);}
     Slice column(Site s,double u,double v) {
         double t=(v-b)/span;
-        if(Math.abs(t)>1 || Math.abs(u-a)>radius*2)return null;
+        // 等于整跨端点时反投影可能多出一个浮点尾数，必须仍生成拱脚。
+        if(Math.abs(t)>1+1e-9 || Math.abs(u-a)>radius*2)return null;
         double edge=Math.abs(u-bend(t))/(radius*(.81+.41*t*t+.15*s.noise(u/26,v/34,11220)));
         if(edge>=1)return null;
         double crown=1-t*t,round=Math.sqrt(1-edge*edge);

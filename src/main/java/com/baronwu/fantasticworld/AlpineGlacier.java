@@ -54,7 +54,7 @@ final class AlpineGlacier {
         double side=v*t.side()>0?t.side():-t.side();
         double end=-734+57*side;
         double merge=fade(a,-1128,end);
-        double offset=(.83*t.halfGap()+26*bend)*(1-merge);
+        double offset=(.83*t.halfGap()+43*bend+21*s.noise(a/115,side,11214))*(1-merge);
         double lateral=Math.abs(side*v-offset)/(84-30*merge);
         double branch=fade(a,-1240,-1050)*(1-fade(lateral,.27,1.23))*(1-fade(a,end-37,end+63));
         double rim=branch*fade(a,end-223,end-119)*(1-fade(a,end-88,end-36));
@@ -99,6 +99,11 @@ final class AlpineGlacier {
         double shelter=fade(.49*f.lee+.65*hollow+.28*shade-.13*wind-.15*grain,-.14,.74);
         double cold=fade(excess,1,152);
         double hold=.78+.33*cold+.36*shelter+.24*fade(high,315,662)+.10*f.ice;
+        // alpha.112 宽峰肩在原有冰斗下方更陡。斜槽多留雪，凸肋仍露岩，硬上限不变。
+        if(s.valleyScale().snowfields() && high>240 && a<0) {
+            double chute=s.noise((b+.32*a+23*f.lee)/67,a/192,11213);
+            hold+=fade(high,240,431)*(.23+.19*chute);
+        }
         // 收缩的山组只给积雪缓冲一小段额外坡度，仍然按实际陡度切断积雪。
         hold+=.22*fade(r.rise()/r.scale(),1,1.82)*cold;
         double window=f.lip+.27*f.ice;
