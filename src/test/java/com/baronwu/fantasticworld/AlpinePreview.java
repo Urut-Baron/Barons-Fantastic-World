@@ -225,10 +225,19 @@ public final class AlpinePreview {
                 prev=row[i];row[i]=vtx;
             }
         }
+        // alpha.112 投影还原世界高度。350 格以上包含主峰山肩，555 格以上单看高处。
+        // 在树冠和悬空冰桥之前计数，避免把前景地物误记成远峰可见面积。
+        int shoulder=0,upper=0;
+        for(int n=0;n<depth.length;n++)if(Double.isFinite(depth[n])) {
+            double relative=camY+depth[n]*(tilt+(H*.5-n/W)*up/focal)-r.head();
+            if(relative>350)shoulder++;
+            if(relative>555)upper++;
+        }
         bridge();
         if(name.startsWith("forest"))for(int j=3;j<N-3;j++)for(int i=3;i<N-3;i++)
             if(grove[i+j*N]>0)forest(i,j,i+j*N);
-        System.out.printf("%s x=%.0f y=%.1f z=%.0f pitch=%.1f fov=%.1f%n",name,camX,camY,camZ,pitch,fov);
+        System.out.printf("%s x=%.0f y=%.1f z=%.0f pitch=%.1f fov=%.1f pixels350=%d pixels555=%d%n",
+                name,camX,camY,camZ,pitch,fov,shoulder,upper);
         ImageIO.write(img,"jpg",new File(name+".jpg"));
     }
 
