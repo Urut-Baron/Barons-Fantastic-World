@@ -100,7 +100,7 @@ final class AlpineShoulder {
         double h=(y-r.head())/r.rise();
         double bench=fade(h,93,208)*(1-fade(h,271,489))*fade(near,86,212);
         y=old+mix*(y-old);
-        if(bench<=0)return y;
+        if(bench<=0)return protectRim(r,old,y);
         double rise=(y-r.head())/r.rise();
         double tilt=.36*a+.30*b+1.86*sweep+16*(folds-.5)+.42*cut;
         double phase=(rise+tilt+14*ribs)/107;
@@ -108,7 +108,15 @@ final class AlpineShoulder {
         // 让同一冰斗中约四分之一的坡长承担主要落差，雪台顺着肋部的侧倾转弯。
         double shift=107*(fade(step,.35,.65)-step);
         double wall=fade(d,58,156)+(1-fade(d,58,156))*fade(-a,707,862);
-        return y+bench*wall*ring*r.rise()*(.49*shift+7*(folds-.5)+.28*cut);
+        y+=bench*wall*ring*r.rise()*(.49*shift+7*(folds-.5)+.28*cut);
+        return protectRim(r,old,y);
+    }
+
+    // 外翼岩面向谷头收束时，不能把原来的台缘分水岭一同压低。
+    // 以山组本身的高差在低肩回到原高度，避免出现截平的等高线。
+    private static double protectRim(AlpineDivide r,double old,double y) {
+        if(y>=old)return y;
+        return old+fade((y-r.head())/r.rise(),205,352)*(y-old);
     }
 
     // 雪原后缘由两峰向内延长。让天际线高过近鞍，峰间仍能看到弯曲冰碛和后坡。

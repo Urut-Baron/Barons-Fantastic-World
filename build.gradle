@@ -43,3 +43,18 @@ tasks.named('test') { failOnNoDiscoveredTests = false }
     }
     tasks.named('check') { dependsOn probe }
 }
+
+// alpha.111 显式运行 alpinePreview 才生成新旧两版同视角预览，普通构建不写入图片。
+def alpineViews = ['legacy', 'current'].collect { viewName ->
+    tasks.register("alpinePreview${viewName.capitalize()}", JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath + sourceSets.main.runtimeClasspath
+        mainClass = 'com.baronwu.fantasticworld.AlpinePreview'
+        args viewName
+        def output = layout.buildDirectory.dir('alpine-preview')
+        doFirst { output.get().asFile.mkdirs() }
+        workingDir = output.get().asFile
+        jvmArgs '-Xmx2g', '-Djava.awt.headless=true'
+    }
+}
+tasks.register('alpinePreview') { dependsOn alpineViews }

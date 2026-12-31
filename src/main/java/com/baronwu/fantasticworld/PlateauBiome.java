@@ -41,8 +41,11 @@ public final class PlateauBiome {
             double distance=lake.distance(a,b);
             if(distance>1.08)return null;
             // 给四格群系采样的抖动留一格余量，河道和高原冰湖不参与混色。
-            var water=Meltwater.at(r,site,a,b);
-            if(water==null || water.lake()!=lake || water.bank()>1.1)return null;
+            // 湖口的水床可以由溢流道接管，颜色仍以完整湖盆为准。否则四格群系
+            // 会在交汇处透出旧河流或林地的蓝色，远景沿水流出现一条变色带。
+            double d=Math.abs(b-r.center(site,a,r.arm(site,a,b)));
+            var water=lake.basin(site,a,b,d);
+            if(water==null || water.bank()>1.1)return null;
             return new LakeBand(lake.level(),(lake.high()?0:3)+(distance<.36?0:distance<.71?1:2));
         }
     }
