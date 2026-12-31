@@ -176,6 +176,9 @@ final class CascadeValley {
         // alpha.96 用原版八档水量表示出山缓坡。水流向下，LEVEL 从 0 增到 7 后落入下一格。
         // 只按距各自河心的横距错开水纹，用山组横坐标会让弯道的河心在缓坡上逆流。
         double frost=fade(-a,104,545);
+        // alpha.112 只改变上游冻结轮廓。瀑口、两湖及下游暖水沿用原来水位和流量。
+        if(s.valleyScale().snowfields() && a< -145 && a> -565)
+            frost=AlpineGlacier.tongue(s,a,b,bank,frost);
         if(!s.rim() || a<=-104 || fall!=0)
             return new Meltwater(bank,(int)Math.floor(y),depth,frost,fall,0);
         double flow=fade(a,-104,0)*fade(Math.abs(first)*r.scale(),3,21)*fade(Math.abs(last)*r.scale(),4,24);

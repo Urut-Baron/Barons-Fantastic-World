@@ -12,7 +12,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * alpha.111 用本山组已完成的高度场安放岩桥、孤峰、浮岛。只在装饰和预览时取用。
  * 不读取邻区块，也不能在高度计算里回调 plan。每个景观按本列绝对坐标裁切。
  */
-record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
+record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island,IceBridge ice) {
     record Column(int bottom,int top,boolean meadow,boolean snow) {}
     record Arch(double a,double b,double span,int y,int rise) {
         Column column(Site s,double u,double v) {
@@ -107,9 +107,11 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
     static AlpineLandmarks plan(Site s) {
         // 各自抽签。只有地形合适的山组才有岩桥，浮岛为约一成的偶遇。
         long key=s.seed()^11147;
-        return new AlpineLandmarks(Planet.point(0,0,key)<.22?bridge(s):null,
+        var rock=Planet.point(0,0,key)<.22?bridge(s):null;
+        return new AlpineLandmarks(rock,
                 Planet.point(1,0,key)<.13?column(s,false):null,
-                Planet.point(2,0,key)>.75?column(s,true):null);
+                Planet.point(2,0,key)>.75?column(s,true):null,
+                s.valleyScale().snowfields()?IceBridge.plan(s,rock):null);
     }
 
     private static boolean write(WorldGenLevel world,BlockPos.MutableBlockPos pos,Site s,int x,int z,
@@ -210,6 +212,19 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
                     && (a< -1090 || Math.min(Math.abs(b-s.relief().massif().traverse.ridge(s,s.divide(),a)),
                     Math.abs(b-AlpineShoulder.ridge(s,s.divide(),a)))*k>18))
                 changed|=cornice(world,pos,s,pole,x,z,heights,(z-z0+pad)*stride+x-x0+pad,stride);
+            // alpha.112 只写本列地面上方的空气。蓝冰心、浮冰外壳和薄雪与安山岩拱分开。
+            if(ice!=null) {
+                var slice=ice.column(s,a,b);
+                if(slice!=null) {
+                    int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+                    for(int h=Math.max(y,slice.bottom());h<=slice.top();h++) {
+                        if(!world.isEmptyBlock(pos.set(x,h,z)))continue;
+                        var block=h>=slice.snow()?Blocks.SNOW_BLOCK:
+                                h<slice.bottom()+2 || h>=slice.snow()-1?Blocks.PACKED_ICE:Blocks.BLUE_ICE;
+                        changed|=world.setBlock(pos,block.defaultBlockState(),2);
+                    }
+                }
+            }
             Column c=arch==null?null:arch.column(s,a,b);
             if(c==null && pillar!=null)c=pillar.column(s,a,b);
             if(c==null && island!=null)c=island.column(s,a,b);
