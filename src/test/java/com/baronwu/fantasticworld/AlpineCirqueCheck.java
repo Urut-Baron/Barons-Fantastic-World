@@ -110,9 +110,13 @@ public final class AlpineCirqueCheck {
         var legacy=TerrainOptions.read(props,true);
         check(legacy.valley().traverse() && !legacy.valley().cirques(),"old save");
         check(TerrainOptions.read(props,false).valley().cirques(),"new save");
+        // alpha.111 此项校验的是 .110 的旧档外观。新版本分坡度检查，不使用全山白色下限。
+        TerrainOptions.DEFAULT.write(props);
+        props.remove("alpineExpedition");
+        var cirques=TerrainOptions.read(props,true);
         for(long seed:new long[]{487361,0,20261230,12029}) {
             var previous=Planet.create(seed,Geography.DEFAULT,legacy);
-            var current=Planet.create(seed,Geography.DEFAULT,TerrainOptions.DEFAULT);
+            var current=Planet.create(seed,Geography.DEFAULT,cirques);
             for(int i=0;i<current.valleys().size();i++) {
                 var s=current.valleys().get(i);
                 var old=previous.valleys().get(i);

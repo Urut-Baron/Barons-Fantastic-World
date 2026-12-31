@@ -4,6 +4,16 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+## alpha.111　两条登山脊、风积雪与悬湖瀑布
+
+从山谷仰望，远处的雪岭衔接主峰和侧峰，近处仍能看到峰间低鞍。缓坡和背风侧堆起雪包，冰舌从上方的雪原向下延伸，陡壁露出成片岩石。沿浅薄荷色草脊上行，穿过树林、花坡和错开的岩簇，可以从两侧走到不同的雪鞍。直上主峰仍有落差。部分山组还能遇到天然岩桥、顶上长树的岩柱和少见的浮岛。
+
+开启指令后可用 `/bfw go ascent` 或 `/bfw go ascent2` 前往两处起点。`/bfw go snowfield` 前往高位雪原。`/bfw go tarn` 和 `/bfw go valleylake` 分别前往山腰小湖和山谷大湖。两湖落差足够时有三段瀑布和中间的水潭。原有高原冰湖仍用 `/bfw go lake`。
+
+**完整体验请使用默认设置新建世界。** 旧世界缺少 `alpineExpedition` 时，探索新区块会沿用旧山形及群系。修补湖水漏列的逻辑只在生成时运行，不会重写已经保存的区块或远景缓存。新湖的六种水色写入群系，远景实际颜色还受渲染器和光影影响。
+
+[新旧山形对照](docs/BFW-alpha111-comparison.jpg) · [游戏近景](docs/BFW-alpha111-client.jpg) · [双脊实测路线](docs/BFW-alpha111-routes.jpg) · [沿线坐标](docs/alpha111-routes.tsv) · [冰雪方块剖面](docs/BFW-alpha111-snow.png) · [岩桥与跌水剖面](docs/BFW-alpha111-bridge.png) · [生成规则](docs/worldgen-design.md#expedition-111) · [验证记录](docs/verification.md#checks-111)
+
 ## alpha.110　宽雪肩、岩脊与两级湖泊
 
 用默认世界类型新建世界。新山形沿用原山组的宽高、峰距与八个峰位，展开雪肩并让积雪沿沟下伸。天然岩层随海拔成片更替。草脊上的厚岩块偶尔伸到脊心，顺着浅薄荷色草坡可以绕过去。步行段在雪鞍结束，最后登主峰仍需选路。

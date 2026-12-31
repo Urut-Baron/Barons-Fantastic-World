@@ -65,6 +65,9 @@ final class AlpineClimate {
         var r=s.divide();
         double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
         double high=(y-r.head())/Math.max(.05,r.rise());
+        // alpha.111 同等海拔的陡壁和缓坡分别控制。零度线以下保留原有融雪与草根。
+        if(s.valleyScale().expedition() && excess>=0)
+            return AlpineGlacier.surface(s,r,a,b,high,excess,slope,hollow,shade,grain,wind,face);
         // alpha.110 在山组坐标里比较陡度，避免小大陆把同一雪肩整片判成岩墙。
         // 冰舌、薄雪和低位融雪仍走原生成路径，山腰以上沿长沟连续堆雪。
         if(s.valleyScale().cirques() && excess>0 && high>104 && a<675) {

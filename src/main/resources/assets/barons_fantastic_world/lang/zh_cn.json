@@ -1,6 +1,12 @@
 {
   "generator.barons_fantastic_world.icecrown": "冰冠裂谷",
   "biome.barons_fantastic_world.plateau": "高原草甸",
+  "biome.barons_fantastic_world.tarn_deep": "冰斗湖",
+  "biome.barons_fantastic_world.tarn": "冰斗湖",
+  "biome.barons_fantastic_world.tarn_shore": "冰斗湖",
+  "biome.barons_fantastic_world.glacial_lake_deep": "冰川谷湖",
+  "biome.barons_fantastic_world.glacial_lake": "冰川谷湖",
+  "biome.barons_fantastic_world.glacial_lake_shore": "冰川谷湖",
   "biome.barons_fantastic_world.greenwater": "绿水河甸",
   "biome.barons_fantastic_world.fir_gallery": "冷杉廊谷",
   "biome.barons_fantastic_world.rift_schist": "裂谷岩壁",

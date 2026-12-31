@@ -24,8 +24,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     record Valley(double width,double height,boolean plateauFloor,boolean spurs,boolean ranges,boolean divides,boolean cascades,
-                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds,boolean rim,boolean front,boolean crests,boolean runoff,boolean passes,boolean traverse,boolean cirques) {
-        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
+                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds,boolean rim,boolean front,boolean crests,boolean runoff,boolean passes,boolean traverse,boolean cirques,boolean expedition) {
+        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
     }
     record Land(double continent,double island,double chain) {
         static final Land NORMAL=new Land(1,1,1);
@@ -41,7 +41,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
         // alpha.91 风蚀沙漠是独立地貌：旧式构造（LEGACY 与旧检查）默认关闭，避免改动既有对照基准。
         this(plateau,grassland,mountain,ocean,rift,new Band(0,1),"aeolian",false,false,false,false,false,false,transition,
-                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
+                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
     }
 
     // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
@@ -103,12 +103,14 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         // alpha.109 迎谷山脊、峰间雪鞍与局地雪线共用开关。旧世界缺键时整套保留，避免拼接新坡。
         boolean traverse=passes && Boolean.parseBoolean(p.getProperty("alpineTraverse",world?"false":"true"));
         boolean cirques=traverse && Boolean.parseBoolean(p.getProperty("alpineCirques",world?"false":"true"));
+        // alpha.111 旧世界保留原有高度、群系与峰间鞍面。缺水修复不需要更换高度场。
+        boolean expedition=cirques && Boolean.parseBoolean(p.getProperty("alpineExpedition",world?"false":"true"));
         boolean galleries=gardens && Boolean.parseBoolean(p.getProperty("aeolianGalleries",world?"false":"true"));
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
                 Band.read(p,"ocean"),Band.read(p,"rift"),aeolian,biomeChoice(p),aeolianClimate,aeolianErosion3d,aeolianStructures,mesas,gardens,galleries,
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
-                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds,rim,front,crests,runoff,passes,traverse,cirques),
+                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds,rim,front,crests,runoff,passes,traverse,cirques,expedition),
                 new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
     }
 
@@ -139,6 +141,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         p.setProperty("alpinePasses",Boolean.toString(valley.passes()));
         p.setProperty("alpineTraverse",Boolean.toString(valley.traverse()));
         p.setProperty("alpineCirques",Boolean.toString(valley.cirques()));
+        p.setProperty("alpineExpedition",Boolean.toString(valley.expedition()));
         p.setProperty("aeolianGalleries",Boolean.toString(aeolianGalleries));
         p.setProperty("aeolianGardens",Boolean.toString(aeolianGardens));
         if(!scaled) {

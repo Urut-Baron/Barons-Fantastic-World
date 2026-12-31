@@ -23,6 +23,46 @@ public final class PlateauBiome {
     public static final ResourceKey<Biome> DESERT=ResourceKey.create(Registries.BIOME,
             ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"aeolian_desert"));
 
+    // alpha.111 远景只保留四格群系编号。两座湖各取深水、中层和浅岸三个代表色。
+    public static final java.util.List<ResourceKey<Biome>> LAKES=java.util.stream.Stream.of(
+            "tarn_deep","tarn","tarn_shore","glacial_lake_deep","glacial_lake","glacial_lake_shore")
+            .map(id->ResourceKey.create(Registries.BIOME,ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,id)))
+            .toList();
+
+    private record LakeBand(int level,int palette) {
+        static LakeBand at(Planet p,int x,int z) {
+            if(!p.options().valley().expedition())return null;
+            var site=HangingValleys.at(p.valleys(),x,z);
+            if(site==null || !site.crests() || !site.valleyScale().expedition())return null;
+            var r=site.divide();
+            double a=site.along(x,z)/r.scale(),b=site.across(x,z)/r.scale();
+            var m=site.relief().massif();
+            var lake=a<80?m.tarn:m.lowLake;
+            double distance=lake.distance(a,b);
+            if(distance>1.08)return null;
+            // 给四格群系采样的抖动留一格余量，河道和高原冰湖不参与混色。
+            // 湖口的水床可以由溢流道接管，颜色仍以完整湖盆为准。否则四格群系
+            // 会在交汇处透出旧河流或林地的蓝色，远景沿水流出现一条变色带。
+            double d=Math.abs(b-r.center(site,a,r.arm(site,a,b)));
+            var water=lake.basin(site,a,b,d);
+            if(water==null || water.bank()>1.1)return null;
+            return new LakeBand(lake.level(),(lake.high()?0:3)+(distance<.36?0:distance<.71?1:2));
+        }
+    }
+
+    private static Holder<Biome> lakeChoice(Planet p,int x,int h,int z,Holder<Biome> original) {
+        if(h<64 || h>1308 || !p.options().valley().expedition())return null;
+        var column=CACHE.get();
+        column.at(p,x,z);
+        var band=column.lakes[(x&3)+4*(z&3)];
+        // 最深湖底约 32 格。湖面上下各加一个群系单元，不能把洞穴和整座山改成湖。
+        if(band==null || h>band.level+6 || h<band.level-36 || original.getKey()==null)return null;
+        var key=LAKES.get(band.palette);
+        if(original.is(key))return original;
+        var lookup=original.unwrapLookup();
+        return lookup==null?null:lookup.get(key).orElse(null);
+    }
+
     private static ResourceKey<Biome> desertKey(String choice) {
         return switch(choice) {case "badlands"->Biomes.BADLANDS;case "desert"->Biomes.DESERT;default->DESERT;};
     }
@@ -56,6 +96,7 @@ public final class PlateauBiome {
     private static final class Columns {
         Planet owner;
         final long[] keys=new long[16];
+        final LakeBand[] lakes=new LakeBand[16];
         final int[] coldFloor=new int[16];
         final Belt[] belts=new Belt[16];
         Belt at(Planet planet,int x,int z) {
@@ -68,6 +109,7 @@ public final class PlateauBiome {
             if (belts[i]==null || keys[i]!=key) {
                 int bx=QuartPos.toBlock(x),bz=QuartPos.toBlock(z);
                 belts[i]=classify(planet,bx,bz);
+                lakes[i]=LakeBand.at(planet,bx,bz);
                 coldFloor[i]=AlpineClimate.biomeFloor(planet,bx,bz);
                 keys[i]=key;
             }
@@ -79,11 +121,13 @@ public final class PlateauBiome {
         return AtlasBiomes.scaledRegion(source,sampler,x,y,z);
     }
 
-    // alpha.104 外层群系注入器可能在原版采样返回之后再次替换地表。只复核新版风蚀区，
-    // 不能重跑山地规则，更不能在其他维度、旧存档或已选好风蚀群系的列做二次改写。
+    // alpha.111 外层注入结束后只复核湖水和风蚀区，避免重跑整套山地选择。
     public static Holder<Biome> afterRegion(int x,int y,int z,Holder<Biome> original) {
         var planet=AtlasSettings.active.planet();
-        if(planet==null || planet.zones()==null || !planet.options().useGardens()
+        if(planet==null || planet.zones()==null)return original;
+        var lake=lakeChoice(planet,x,QuartPos.toBlock(y),z,original);
+        if(lake!=null)return lake;
+        if(!planet.options().useGardens()
                 || QuartPos.toBlock(y)<56 || original.is(DESERT))return original;
         var selected=desertChoice(planet,x,QuartPos.toBlock(y),z,original);
         return selected==null?original:selected;
@@ -111,6 +155,8 @@ public final class PlateauBiome {
         int h=QuartPos.toBlock(y);
         Planet planet=AtlasSettings.active.planet();
         if (planet==null || planet.zones()==null) return original;
+        var lake=lakeChoice(planet,x,h,z,original);
+        if(lake!=null)return lake;
         var desert=desertChoice(planet,x,h,z,original);
         if(desert!=null)return desert;
         if (!planet.zones().plateauPeaks()) return original;

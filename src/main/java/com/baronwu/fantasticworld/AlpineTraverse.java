@@ -50,7 +50,9 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
         double k=r.scale(),a=u/k,b=v/k;
         if(a< -850 || a>1090 || Math.abs(b)>1300)return false;
         double gap=17+6*s.noise(a/140,b/111,10923)+3*s.noise(a/39,b/31,10924);
-        return Math.abs(b-s.relief().massif().traverse.ridge(s,r,a))*k<gap;
+        // alpha.111 外侧林窗随坡向转弯，允许两侧树冠伸入。
+        return Math.abs(b-s.relief().massif().traverse.ridge(s,r,a))*k<gap
+                || s.valleyScale().expedition() && Math.abs(b-AlpineShoulder.ridge(s,r,a))*k<gap;
     }
 
     // 雪鞍两端微降，侧壁由弧面过渡为陡面。雪面本身有浅风垄和起伏，不挖低处的河谷。

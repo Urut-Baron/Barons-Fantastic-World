@@ -63,9 +63,11 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                             && !top.is(Blocks.PACKED_ICE) && !top.is(Blocks.ICE)) {
                         var t=site.relief().massif().traverse;
                         double lateral=(b-t.ridge(site,r,a))*r.scale();
-                        if(AlpineTraverse.outcrop(site,a,lateral)>1.2)
+                        // alpha.111 两道分水脊共享草甸，岩肋仍按各自伸入的方向露出整块岩体。
+                        double outer=site.valleyScale().expedition()?(b-AlpineShoulder.ridge(site,r,a))*r.scale():Double.MAX_VALUE;
+                        if(AlpineTraverse.outcrop(site,a,lateral)>1.2 || AlpineShoulder.rocks(site,a,outer)>1.2)
                             return flank(pos,x,y,z,face,slope,dust,planted,ROCK,site);
-                        double crest=1-fade(Math.abs(lateral),51,193);
+                        double crest=1-fade(Math.min(Math.abs(lateral),Math.abs(outer)),51,193);
                         double limit=.89+.27*crest+.14*grain+.15*fade(-excess,22,125);
                         if(face<=2 && slope<limit && y>r.head()-198) {
                             var c=CliffProfile.at(site,x,z);
@@ -356,6 +358,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         boolean bands=folded!=null?folded.crests():planet.options().valley().crests()
                 && y>510 && planet.zones().zone(x,z).range()>.09;
         boolean valley=bands && folded!=null && folded.along(x,z)>0 && y<folded.divide().head()+92;
+        boolean expedition=bands && folded!=null && folded.valleyScale().expedition();
         boolean varied=!bands && (folded!=null?folded.shoulders():variedRock(x,z));
         var snow=soil.snow();
         int cover=snow.depth();
@@ -394,7 +397,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             } else if (d<cover+dirt) {
                 next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
             } else {
-                RockBody host=bands?(planet.options().valley().cirques()?beds.formation(h):beds.strata(h,valley))
+                RockBody host=expedition?beds.alpine(h):bands?(planet.options().valley().cirques()?beds.formation(h):beds.strata(h,valley))
                         :folded==null?beds.at(h):beds.outcrop(h);
                 if(debris && d<2)host=beds.seam()>.36?RockBody.TUFF:RockBody.DEEPSLATE;
                 next=rock(host,x,h,z,varied && d<=face+3,slope>.48 && d<=face+2);

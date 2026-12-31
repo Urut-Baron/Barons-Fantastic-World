@@ -94,6 +94,8 @@ final class CascadeValley {
             var group=s.relief().massif();
             var lake=a<80?group.tarn:group.lowLake;
             var w=lake.basin(s,a,b,Math.abs(d));
+            // alpha.111 只有两湖之间的分水坡允许出现新瀑布。
+            if(s.valleyScale().expedition())w=HangingFalls.join(s,a,b,w);
             if(w!=null)return w;
         }
         var flowPlan=r.runoff();
@@ -388,8 +390,11 @@ final class CascadeValley {
         }
         var w=a< -1090 ? Meltwater.at(r,s,a,b) : water(r,s,a,b,arm,offsetToRiver);
         // alpha.109 谷肩和翼脊都定高后再接入高鞍。先塑山后铺水，避免新脊抬高河床。
+        if(s.valleyScale().expedition())height=AlpineShoulder.crowns(s,r,a,b,d,height);
         if(s.valleyScale().traverse() && AlpineTraverse.inRange(a,b))
             height=s.relief().massif().traverse.shape(s,r,a,b,d,height);
+        // alpha.111 加上后峰和外侧雪鞍后再刻湖岸，保持原河床及两座湖水位。
+        if(s.valleyScale().expedition())height=AlpineShoulder.shape(s,r,a,b,d,height);
         if(s.valleyScale().cirques() && a> -663 && a<1710 && d>112) {
             var group=s.relief().massif();
             height=group.tarn.bankSlope(s,a,b,d,height);
@@ -400,6 +405,8 @@ final class CascadeValley {
             // 雪枕只在侧缘略微隆起。老鞍道中心、裸岩和谷底不抬升，也不铲平鞍底。
             height+=s.relief().massif().saddles(s).lift(s,a,b);
         }
+        if(w==null && drape && s.valleyScale().expedition())
+            height+=AlpineGlacier.deposit(s,r,a,b,d,height);
         if(s.valleyScale().passes() && a>FINAL-66 && a<FINAL+160)
             height=apron(r,s,a,b,w,height);
         height=TerrainScale.cap(height);
