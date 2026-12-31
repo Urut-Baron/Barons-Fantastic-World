@@ -39,7 +39,7 @@ public class ClientSky {
             if(ticks%180==0)System.out.println("READY scene="+scene+" loaded="+chunks+" pos="+mc.player.blockPosition()+" render="+mc.levelRenderer.getSectionStatistics());
             if(chunks>=39 && ready==1)mc.levelRenderer.allChanged();
             if(mc.screen!=null || Math.abs(mc.player.getX()-xx)>3 || Math.abs(mc.player.getZ()-zz)>3
-                    || chunks<45 || ++ready<186)return;
+                    || chunks<45 || ++ready<214)return;
             moved=false;
             try(var shot=net.minecraft.client.Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                 shot.writeToFile(Path.of("view"+(scene+1)+".png"));
