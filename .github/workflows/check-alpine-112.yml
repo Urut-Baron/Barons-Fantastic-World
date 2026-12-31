@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  client:
+  bridge:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -19,52 +19,42 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - name: Check live client BiomeColors on a preset seed
-        env:
-          LIBGL_ALWAYS_SOFTWARE: 1
-          ALSOFT_DRIVERS: "null"
+      - name: Verify the release and probe real ice supports and reference heightmap
         run: |
+          bash gradlew --no-daemon --max-workers=2 jar
+          sha256sum build/libs/*.jar
           cat >> build.gradle <<'GRADLE'
-
-          sourceSets.main.java.srcDir('src/qa/java')
+          sourceSets.main.java.srcDir('src/field/java')
           neoForge.runs {
-              uiCheck {
-                  type = "client"
-                  gameDirectory = file("run-qa")
-                  jvmArgument '-Xmx5g'
+              fieldCheck {
+                  type = 'gameTestServer'
+                  gameDirectory = file('run-field')
+                  jvmArgument '-Xmx5100m'
                   jvmArgument '-XX:ActiveProcessorCount=4'
-                  programArguments.addAll('--width','1152','--height','648')
+                  systemProperty 'neoforge.enabledGameTestNamespaces','barons_fantastic_world'
+                  systemProperty 'bridgeOnly','true'
               }
           }
-          GRADLE
-          mkdir -p run-qa
-          printf 'onboardAccessibility:false\nlang:zh_cn\nguiScale:2\n' > run-qa/options.txt
-          timeout 1040 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 runUiCheck
-          cat run-qa/alpine.txt
-          cat > PrintJpg.java <<'JAVA'
-          import java.io.*;
-          import javax.imageio.ImageIO;
-          import java.awt.image.BufferedImage;
-          class PrintJpg {
-              public static void main(String[] files)throws Exception {
-                  for(String file:files) {
-                      var src=ImageIO.read(new File(file));
-                      var target=new BufferedImage(src.getWidth(),src.getHeight(),1);
-                      var g=target.createGraphics();
-                      g.drawImage(src,0,0,null);
-                      g.dispose();
-                      var out=new ByteArrayOutputStream();
-                      ImageIO.write(target,"jpg",out);
-                      String encoded=java.util.Base64.getEncoder().encodeToString(out.toByteArray());
-                      for(int i=0;i<encoded.length();i+=3500)
-                          System.out.println("BFW_VIEW "+file+" "+encoded.substring(i,Math.min(encoded.length(),i+3500)));
+          tasks.register("prepareFieldWorld") {
+              dependsOn createMinecraftArtifacts
+              doLast {
+                  def jar = fileTree('build/moddev/artifacts').matching { include '*client-extra*.jar' }.singleFile
+                  copy {
+                      from zipTree(jar)
+                      include 'data/minecraft/worldgen/world_preset/normal.json'
+                      rename 'normal.json','flat.json'
+                      into 'src/main/resources'
                   }
               }
           }
-          JAVA
-          java -Djava.awt.headless=true PrintJpg.java run-qa/view*.png
+          GRADLE
+          sed -i 's/"mixins": \[/"mixins": ["SeedTest", /' src/main/resources/bfw.client.mixins.json
+          mkdir -p src/main/resources/data/barons_fantastic_world/structure
+          echo 'H4sICJTWNmsC/2VtcHR5Lm5idAA1yrEOQEAQhOHhLtwR8T5qtVK/ZCUbHLnbytMjopjiy/wVYFD3pDRyTHIEoE0eNsnFBu8J5P88ypM2VuXqYeZgB9oZzS6B50iLdiQRHsW0HfOa3uiR46Ciwp9xA1F19YZyAAAA' | base64 -d > src/main/resources/data/barons_fantastic_world/structure/empty.nbt
+          bash gradlew --no-daemon --max-workers=2 prepareFieldWorld
+          test -s src/main/resources/data/minecraft/worldgen/world_preset/flat.json
+          bash gradlew --no-daemon --max-workers=2 runFieldCheck
       - uses: actions/upload-artifact@v4
         with:
-          name: BFW-client-previews
-          path: run-qa/view*.png
-
+          name: BFW-112-field
+          path: run-field/*.tsv
