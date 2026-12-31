@@ -25,6 +25,15 @@ final class AlpineClimate {
         // alpha.101 谷头支峰仍按同一雪线覆雪，沿河下行后才逐步转为岩壁、针叶林和草甸。
         double edge=(s.crests()?fade(a,468,1560):valleyEdge(a))+fade(-a,1940,2630)+fade(Math.abs(b),1970,2650);
         double snow=r.head()+r.rise()*cold+EDGE_RISE*edge;
+        // alpha.109 前山保留绿脊，逐级进入碎石和残雪。只沿两河之间的高肩抬雪线，
+        // 原冰舌在河心按原雪线消融，主脊和高原湖也保持原冷暖边界。
+        if(s.valleyScale().traverse() && a> -640 && a<1160) {
+            double mid=r.center(s,a,0);
+            double outer=r.center(s,a,b<mid?-1:1);
+            double flank=fade(Math.min(Math.abs(b-mid),Math.abs(b-outer)),73,217);
+            double reach=fade(a,-640,112)*(1-fade(a,674,1160))*(1-fade(Math.abs(b),1050,1710));
+            snow+=r.rise()*flank*reach*(265+38*s.noise(a/163,b/211,10920));
+        }
         // 与客户端的避风谷底共用暖区上限，不能让同一列既盖上永久积雪又被判成雨区。
         return s.crests()?Math.max(snow,r.head()+MIN_COLD*r.rise()+Math.min(275,EDGE_RISE*valleyEdge(a))):snow;
     }
@@ -92,12 +101,23 @@ final class AlpineClimate {
                     0,wind,grain,rib-.5,true,true);
             // 增厚雪缘，仍然在陡峭的迎风岩肋留出风蚀窗口。
             double retention=s.watersheds()?.115+.045*chute:0;
+            // alpha.109 高鞍上露岩沿汇雪方向弯曲，旁边为厚雪。两侧陡峰按长雪沟留白，
+            // 只调整积雪能否留住，厚度、背风冰层和融雪边缘继续由原函数决定。
+            if(s.valleyScale().traverse() && high>195 && a< -246) {
+                var saddle=s.relief().massif().traverse;
+                if(saddle.debris(s,a,b))
+                    return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
+                double blanket=fade(high,195,472)*fade(-a,246,467)*(1-fade(slope,1.25,2.28));
+                double drift=s.noise((b+.27*a)/82,a/261,10921)+.35*s.noise(b/27,a/151,10922);
+                retention+=blanket*(.43+.23*drift);
+            }
             if(s.crests() && pass<.13 && high<741) {
                 // alpha.101 凸肋和有厚度的迎风壁露出成片岩层，背风雪沟和最高峰冠不剥雪。
                 double sweep=.73*scarp+.50*rib+.24*groove+.14*wind-.34*hollow-.17*shade;
                 double shoulder=fade(high,10,180)*(1-fade(high,580,741));
                 // alpha.105 高处只让迎风凸棱露出整片岩面，保留雪沟和鞍部的白色覆层。
                 double blade=s.valleyScale().passes()?.16*fade(high,235,545)*fade(slope,.65,1.26):0;
+                if(s.valleyScale().traverse() && a< -246)sweep-=retention-.115-.045*chute;
                 if(slope>.55 && sweep>1.03-.29*shoulder+.20*shelter-blade)
                     return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
             }

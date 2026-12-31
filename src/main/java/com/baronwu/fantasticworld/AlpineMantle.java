@@ -53,6 +53,20 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             double excess=AlpineClimate.above(planet,site,x,y,z);
             if(site!=null && site.crests() && y>site.divide().head()-173) {
                 double a=site.along(x,z)/site.divide().scale();
+                // alpha.109 谷脊缓坡留住草皮，其上走原来的融雪带。这里优先于通用高原
+                // 裸岩线，防止气候已经转暖，后续表土处理又按绝对高度把它整片刷白。
+                if(site.valleyScale().traverse() && a> -580 && a<1180 && excess< -AlpineClimate.FRINGE
+                        && slope<.73 && face<=1 && !planted) {
+                    double b=site.across(x,z)/site.divide().scale();
+                    var t=site.relief().massif().traverse;
+                    double offset=Math.abs(b-t.ridge(site,site.divide(),a));
+                    if(offset<159+42*grain && offset+69<Math.abs(b-site.divide().center(site,a,0))
+                            && slope<.51+.12*grain+.19*fade(-excess,35,140)) {
+                        var top=world.getBlockState(pos.set(x,y,z));
+                        if(AlpineSurface.mountainMaterial(top) && !top.is(Blocks.BLUE_ICE) && !top.is(Blocks.PACKED_ICE))
+                            return thaw(pos,site,x,y,z,excess,dust,wind);
+                    }
+                }
                 // alpha.101 步道靠近雪线时以间歇草皮与薄雪穿过碎石带。河道、冰舌与深雪不改。
                 if(a> -524 && a<485 && excess> -197 && excess<51 && slope<.85 && face<=1
                         && !planted && site.divide().trailDistance(site,site.along(x,z),site.across(x,z))<4.8+1.7*grain) {
@@ -322,6 +336,13 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         var snow=soil.snow();
         int cover=snow.depth();
         int dirt=soil.depth();
+        // alpha.109 浅色原岩不能把高位暗带冲淡。只换表面两格天然岩石，保留原矿物和地层。
+        boolean debris=false;
+        if(folded!=null && folded.valleyScale().traverse() && cover==0 && dirt==0
+                && y>folded.divide().head()+195*folded.divide().rise()) {
+            double k=folded.divide().scale();
+            debris=folded.relief().massif().traverse.debris(folded,folded.along(x,z)/k,folded.across(x,z)/k);
+        }
         if (planted && (cover>0 || dirt==0)) {
             // 仅去掉生成在旧表面上的原版草本。保留模组地物、灌木和它们的承重方块。
             var plant=world.getBlockState(pos.set(x,y+1,z));
@@ -350,6 +371,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
             } else {
                 RockBody host=bands?beds.strata(h,valley):folded==null?beds.at(h):beds.outcrop(h);
+                if(debris && d<2)host=beds.seam()>.36?RockBody.TUFF:RockBody.DEEPSLATE;
                 next=rock(host,x,h,z,varied && d<=face+3,slope>.48 && d<=face+2);
             }
             if (!old.is(next) || next==Blocks.GRASS_BLOCK && dust)

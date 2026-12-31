@@ -295,7 +295,8 @@ final class FoothillFlora {
                 } else chance*=.04+.96*fade(bank,width*.52,width*1.16);
             }
             p.setY(y+1);
-            if(!opening && random.nextDouble()<growth*chance) {
+            // alpha.109 仅避让登山脊的树冠，山花和草本仍沿用林间空地规则。
+            if(!opening && !AlpineTraverse.opening(s,u,v) && random.nextDouble()<growth*chance) {
                 Tree type=s.natural() ? mixed(temp,wet,random.nextDouble(),y<175)
                         : species(temp,wet,random.nextDouble());
                 if(pine>0 && random.nextDouble()<pine)type=Tree.SPRUCE;
