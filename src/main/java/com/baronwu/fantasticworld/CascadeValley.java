@@ -391,6 +391,8 @@ final class CascadeValley {
         var w=a< -1090 ? Meltwater.at(r,s,a,b) : water(r,s,a,b,arm,offsetToRiver);
         // alpha.109 谷肩和翼脊都定高后再接入高鞍。先塑山后铺水，避免新脊抬高河床。
         if(s.valleyScale().expedition())height=AlpineShoulder.crowns(s,r,a,b,d,height);
+        // alpha.112 在两条步行脊与湖岸定高之前收低挡住远峰的前山。
+        if(s.valleyScale().snowfields())height=AlpineShoulder.foothills(r,a,b,d,height);
         if(s.valleyScale().traverse() && AlpineTraverse.inRange(a,b))
             height=s.relief().massif().traverse.shape(s,r,a,b,d,height);
         // alpha.111 加上后峰和外侧雪鞍后再刻湖岸，保持原河床及两座湖水位。

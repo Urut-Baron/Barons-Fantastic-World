@@ -101,6 +101,8 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
         double crest=level+8;
         // 起点再向草谷缓降，避免在起点以下形成抬头的反坡。
         double h=-38+(crest+38)*rise-.18*Math.max(0,a-START);
+        // alpha.112 与外脊等量缓降，保持两条路线的起终点和横向绕行半径。
+        if(s.valleyScale().snowfields())h-=AlpineShoulder.hollow(a);
         double roll=rolling*(12*s.noise(a/158,0,10905)+4*s.noise(a/69,0,10906));
         return r.head()+r.rise()*(h+roll);
     }
