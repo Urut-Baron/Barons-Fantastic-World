@@ -103,6 +103,36 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
         return r.head()+r.rise()*(h+roll);
     }
 
+    // alpha.110 横向用世界格定厚度，避免小山组将石肋再缩成一列。每段从一侧
+    // 向内伸，部分越过脊心，另一侧留绕行空间。宽度上限由当地林窗、草脊宽度共同限制。
+    static double outcrop(Site s,double a,double lateral) {
+        if(a< -543 || a>881 || Math.abs(lateral)>64)return 0;
+        double along=a*s.divide().scale();
+        int cell=(int)Math.floor(along/83);
+        long key=s.seed()^11010;
+        double shift=Planet.point(cell,0,key);
+        double size=Planet.point(cell,1,key);
+        int side=Planet.point(cell,2,key)>0?1:-1;
+        double u=along-83*(cell+.5)-9*shift;
+        if(Math.abs(u)>=32)return 0;
+        double cross=lateral*side;
+        double opening=17+5*s.noise(a/140,side,11011);
+        double offset=shift>.19?-1.6:opening*(.85+.63*shift);
+        double width=Math.min(2*opening,13+5*size+4*shift);
+        double v=cross-offset-width*.5;
+        double reach=10+5*Planet.point(cell,3,key);
+        // 短分叉沿两种节理贴住母块。两侧缓收，岩核的半宽至少 3 格。
+        double lean=.44*size;
+        double x=Math.abs(u-lean*v);
+        double z=Math.abs(v+.18*u*shift);
+        double block=(1-fade(x,reach*.65,reach+5))*(1-fade(z,Math.max(3,width*.28),width*.5+2));
+        double fork=(1-fade(Math.abs(u+lean*v+6),3.5,9))*(1-fade(Math.abs(cross-offset-width*.88),3,width*.49+3));
+        double shape=Math.max(block,.67*fork)*(1-fade(Math.abs(u),23,32));
+        if(shape==0)return 0;
+        double rough=1.5*s.noise(along/8,cross/9,11012)+.61*s.noise(along/4,cross/6,11013);
+        return shape*(8+3*size+rough)*fade(a,-543,-425)*(1-fade(a,743,881));
+    }
+
     double shape(Site s,AlpineDivide r,double a,double b,double d,double old) {
         if(r.rise()<=0)return old;
         if(a< -788)old=field(s,r,a,b,old);
@@ -123,12 +153,20 @@ record AlpineTraverse(double middle, double halfGap, int side, double skew, doub
         double rib=fade(t,28,144)*(27*AlpineSpur.flute(s,a,b)+9*s.noise(a/67,b/43,10909));
         double pitch=.74+.13*side*Math.tanh(distance/85)+.09*s.noise(a/220,0,10910);
         double relief=fall*pitch*fade(t,0,55);
+        boolean broad=s.valleyScale().cirques();
+        if(broad) {
+            // 宽肩保留连贯的分水脊。原有的碎岩纹理由窄槽改为相连的厚石台。
+            double width=Math.min(1,r.scale()/Math.max(.1,r.rise()));
+            relief*=.56+.21*width;
+            rib=fade(t,36,153)*(9*AlpineSpur.flute(s,a,b)+14*s.noise(a/96,b/68,11014));
+        }
         double base=grade(s,r,a)-r.rise()*(relief-rib);
         // 最高处靠山一侧保留峰壁，脊线渐渐成为它的凸肩，不能从峰侧切一道长直沟。
         double wall=fade(-a,366,821)*fade(side*distance,21,99);
         // 尾部的旧支峰偶尔比新山肩高，逐步将凸起移到两侧，避免出现切口。
         if(a>510)base+=fade(a,510,START)*fade(t,17,133)*.7*Math.max(0,old-base);
         base+=wall*Math.max(0,old-base);
+        if(broad)base+=outcrop(s,a,distance*r.scale());
         return old+blend*(base-old);
     }
 }

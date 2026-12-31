@@ -122,6 +122,40 @@ final class AlpineFaces {
             return Math.max(floor,Math.min(h,cap-.50*d));
         }
 
+        // alpha.110 保留峰心和原来的分支走向。主棱方向拉长，侧面张成连续雪肩，
+        // 下半部逐渐加陡收回原山脚。短山组的横距压缩更大，须按比例减少尖顶附近的落差。
+        double shoulder(double a,double b,double dx,double dz,double width,double floor,double compression) {
+            double u=a-peak.a(),v=(b-peak.b()-u*peak.lean())/width;
+            double d=Math.hypot(u,v);
+            double top=peak.height()+43;
+            if(top-.48*d<=floor)return floor;
+            double bend=.54*fade(d,22,261);
+            double x=u+dx*bend,z=v+dz*bend;
+            var lead=ribs[1];
+            double run=x*lead.dx+z*lead.dz,cross=x*lead.dz-z*lead.dx;
+            double plane=Math.max(.79*Math.abs(run)+.37*Math.abs(cross),
+                    .97*Math.abs(cross-peak.lean()*run)+.22*Math.abs(run));
+            double shoulder=.57+.13*compression;
+            double fall=plane*shoulder+.10*d+.095*Math.max(-u,0)+.045*cross;
+            fall+=21*(1-Math.exp(-d/68))+.29*Math.max(0,d-242);
+            double h=top-fall;
+            if(h+45<=floor)return floor;
+            double rib=0;
+            for(var branch:ribs) {
+                double t=x*branch.dx+z*branch.dz;
+                if(t<=0 || t>706)continue;
+                double q=x*branch.dz-z*branch.dx;
+                double split=branch.fork*(t-branch.tooth)*fade(t,95,312);
+                double w=58+.17*t;
+                double main=1-fade(Math.abs(q-split),0,w);
+                double fork=fade(t,136,345)*(1-fade(Math.abs(q+.71*split),0,.78*w));
+                double spur=Math.max(main,.78*fork)*(19+.35*branch.prominence);
+                rib=Math.max(rib,spur*(1-fade(t,378,706)));
+            }
+            h+=fade(d,22,147)*(rib-12);
+            return Math.max(floor,Math.min(h,top-.48*d));
+        }
+
         double relief(double a,double b,double dx,double dz,double width,double floor) {
             double u=a-peak.a(),v=(b-peak.b()-u*peak.lean())/width;
             double top=peak.height();
@@ -160,7 +194,8 @@ final class AlpineFaces {
             double crest=p.height()+t*(q.height()-p.height())-trough*notch;
             double tooth=skirt*(36*s.noise(b/57,0,10913)+13*s.noise(b/21,0,10914));
             double rib=fade(run,0,155)*(27*AlpineSpur.flute(s,a,b)+dx-.55*dz);
-            double top=crest+tooth+rib-run*(u<0?1.16:.92);
+            double top=s.valleyScale().cirques()?crest+.56*tooth+.44*rib-run*(u<0?.87:.68)
+                    :crest+tooth+rib-run*(u<0?1.16:.92);
             return floor+fade(skirt,0,.18)*(1-fade(run,361,529))*Math.max(0,top-floor);
         }
         return floor;
@@ -168,13 +203,15 @@ final class AlpineFaces {
 
     double height(Site s,AlpineDivide r,double a,double b,double delta,double base,double mix) {
         double fold=AlpineMassif.rib(s,a,b);
-        double h=base+(fold-.51)*73+26*AlpineSpur.flute(s,a,b);
+        boolean broad=s.valleyScale().cirques();
+        double h=base+(fold-.51)*(broad?40:73)+(broad?11:26)*AlpineSpur.flute(s,a,b);
         if(delta>0 || s.crests()) {
             double dx=21*s.noise(a/143,b/102,8603)+7*s.noise(a/46,b/61,8604);
             double dz=27*s.noise(a/107,b/167,8605)+8*s.noise(a/42,b/51,8606);
             // alpha.89 峰顶留尖，中腰向左右和迎谷面展开。保留原来的九条刃脊、肩峰和背侧鞍道。
             for(var crown:crowns) {
-                if(s.valleyScale().traverse())h=crown.arete(a,b,dx,dz,r.width(),h);
+                if(broad)h=crown.shoulder(a,b,dx,dz,r.width(),h,Math.min(1,r.scale()/Math.max(.01,r.rise())));
+                else if(s.valleyScale().traverse())h=crown.arete(a,b,dx,dz,r.width(),h);
                 else if(s.crests())h=crown.crest(a,b,dx,dz,r.width(),h,s.valleyScale().passes());
                 else if(!s.watersheds())h=crown.relief(a,b,dx,dz,r.width(),h);
                 else {
@@ -237,6 +274,34 @@ final class AlpineFaces {
         return previous+w*Math.min(0,shoulder-previous);
     }
 
+    // alpha.110 把水源视作冰斗底端。旧版用两次短插值在源头立起一堵墙，
+    // 这里用到河床及其端点的距离连续放坡，脚下先铺碎石裙，再连向同一座峰。
+    static double cirque(Site s,AlpineDivide r,double a,double b,int arm,double d,double rock,double bed,double old) {
+        if(rock<=bed || r.rise()<=0)return old;
+        double head=arm==0?-675:-539;
+        double along=Math.max(0,head-a);
+        double distance=Math.hypot(d,along*.86);
+        if(distance>=478)return old;
+        // 不挪河床，不切去原峰。由冰舌边缘到相邻峰头的实距决定坡长。
+        double flank=Math.max(0,distance-45);
+        double warp=s.noise((b+.25*a)/117,a/223,11006);
+        double pitch=1.49+.22*warp+.17*fade(flank,65,237);
+        double skirt=flank*pitch+fade(flank,0,96)*(15*AlpineSpur.flute(s,a,b)+12*warp);
+        double target=bed+r.rise()*Math.max(0,skirt);
+        double mass=rock-target;
+        double cut=.5*(mass+Math.sqrt(mass*mass+34*34));
+        double hold=1;
+        if(a< -537) {
+            var group=s.relief().massif();
+            for(int i=0;i<8;i++) {
+                var p=group.peak(i);
+                double x=a-p.a(),z=b-p.b();
+                hold=Math.min(hold,fade(x*x+z*z,0,211*211));
+            }
+        }
+        return old+hold*(1-fade(distance,346,478))*(Math.max(bed,rock-cut)-old);
+    }
+
     // 岩层沿斜向节理破碎。大型支脊由上面的几何决定，小尺度只影响山体表面。
     static double erosion(Site s,AlpineDivide r,double a,double b,double d,double y) {
         double edge=fade(a,-1930,-1400)*(1-fade(a,-535,-95))*(1-fade(Math.abs(b),1890,2680));
@@ -246,6 +311,23 @@ final class AlpineFaces {
                 *fade(Math.abs(a-r.spine(s,b)),18/r.scale(),80)
                 *Math.max(fade(d,56,143),1-fade(a,-995,-833));
         if(weight<=0)return 0;
+        double updated=0,blend=0;
+        if(s.valleyScale().cirques()) {
+            // 让斜向雪沟从宽肩顺势延伸，窄沟不再叠加循环层面的陡切口。
+            double x=b+.34*a+23*s.noise(b/141,a/211,11001);
+            double groove=s.noise(x/91,a/243,11002)+.27*s.noise(x/38,a/121,11003);
+            updated=24*(.36-Math.abs(groove))+.12*crags(s,a,b);
+            // 次峰的原始峰高包含几格侵蚀量。峰心附近保留这个量，向雪肩渐变。
+            var massif=s.relief().massif();
+            double nearest=96*96;
+            for(int i=0;i<8;i++) {
+                var peak=massif.peak(i);
+                double u=a-peak.a(),v=b-peak.b();
+                nearest=Math.min(nearest,u*u+v*v);
+            }
+            if(nearest>=96*96)return weight*r.rise()*updated;
+            blend=fade(Math.sqrt(nearest),0,96);
+        }
         double rough=crags(s,a,b);
         if(s.saddles()) {
             var beds=MountainBeds.folded(s,a,b);
@@ -256,7 +338,7 @@ final class AlpineFaces {
             // 缩小短波碎岩的幅度，防止一块宽的岩片和高频灰白条纹。
             rough=s.rim()?.39*rough+5*channel-(s.crests()?soft:.29*soft):.74*rough+4*channel-soft;
         }
-        return r.rise()*weight*rough;
+        return r.rise()*weight*(rough+blend*(updated-rough));
     }
 
     static double crags(Site s,double a,double b) {

@@ -53,6 +53,24 @@ record MountainBeds(long seed,double offset,double thickness,double seam) {
                 *PeakHeight.fade(band,0,.16);
     }
 
+    // alpha.110 同一岩体由下至上只穿过一次这些层界。褶皱使界面倾斜，岩性随
+    // 海拔成片更替，避免用固定周期的窄深色夹层在远处画出横线。下部软岩退台同相。
+    double weathering(double y) {
+        double t=y+.68*offset+3*seam;
+        return 4.6*(1-PeakHeight.fade(Math.abs(t-486),18,97));
+    }
+
+    RockBody formation(int y) {
+        double t=y+.68*offset+3*seam;
+        double lobe=4*(thickness-52);
+        if(t<497)return RockBody.TUFF;
+        if(t<695+lobe)return RockBody.STONE;
+        if(t<884-.54*lobe)return RockBody.ANDESITE;
+        if(t<1078+.63*lobe)return RockBody.TUFF;
+        if(t<1215-.4*lobe)return RockBody.DEEPSLATE;
+        return RockBody.ANDESITE;
+    }
+
     RockBody strata(int y,boolean valley) {
         double phase=phase(y,valley);
         int i=(int)Math.floor(phase);

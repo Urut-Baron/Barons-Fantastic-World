@@ -296,7 +296,7 @@ final class CascadeValley {
             double face=fade(d,140,242)*fade(path,32,96)*fade(surface-floor,27,84)
                     *fade(a,0,220)*(1-fade(a,2310,2850));
             var beds=MountainBeds.folded(s,a,b);
-            surface-=face*beds.recess(surface,surface<r.head()+92);
+            surface-=face*(s.valleyScale().cirques()?beds.weathering(surface):beds.recess(surface,surface<r.head()+92));
         }
         return surface;
     }
@@ -352,6 +352,13 @@ final class CascadeValley {
             height+=cut*(bed-height);
             if(s.saddles() && d>49 && a< -180)
                 height=AlpineFaces.apron(s,r,a,b,d,arm,raw,bed,height);
+            if(s.valleyScale().cirques() && a< -120) {
+                double slope=AlpineFaces.cirque(s,r,a,b,arm,d,raw,bed,height);
+                // 保留原来的水床与支流头部，沿河岸和谷口接回旧坡脚。
+                double blend=fade(-a,120,386)*(1-fade(-a,955,1090))
+                        *Math.max(fade(d,49,97),fade(-a,arm==0?744:611,arm==0?795:662));
+                height+=blend*(slope-height);
+            }
         }
         if(s.faces() && a<0)
             height+=AlpineFaces.erosion(s,r,a,b,d,height);
