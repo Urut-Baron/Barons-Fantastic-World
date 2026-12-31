@@ -71,5 +71,13 @@ enum CobblemonHabitat {
         };
     }
 
-    static CobblemonHabitat find(ResourceLocation id) { return BY_ID.get(id); }
+    static CobblemonHabitat find(ResourceLocation id) {
+        // alpha.111 深浅湖水沿用原有河流设置，避免给同一个湖建三份生成池。
+        if(id.getNamespace().equals(BaronsFantasticWorld.ID)) {
+            switch(id.getPath()) {
+                case "tarn_deep","tarn","tarn_shore","glacial_lake_deep","glacial_lake","glacial_lake_shore": return RIVER;
+            }
+        }
+        return BY_ID.get(id);
+    }
 }

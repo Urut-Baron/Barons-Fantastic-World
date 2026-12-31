@@ -63,9 +63,11 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                             && !top.is(Blocks.PACKED_ICE) && !top.is(Blocks.ICE)) {
                         var t=site.relief().massif().traverse;
                         double lateral=(b-t.ridge(site,r,a))*r.scale();
-                        if(AlpineTraverse.outcrop(site,a,lateral)>1.2)
+                        // alpha.111 两道分水脊共享草甸，岩肋仍按各自伸入的方向露出整块岩体。
+                        double outer=site.valleyScale().expedition()?(b-AlpineShoulder.ridge(site,r,a))*r.scale():Double.MAX_VALUE;
+                        if(AlpineTraverse.outcrop(site,a,lateral)>1.2 || AlpineShoulder.rocks(site,a,outer)>1.2)
                             return flank(pos,x,y,z,face,slope,dust,planted,ROCK,site);
-                        double crest=1-fade(Math.abs(lateral),51,193);
+                        double crest=1-fade(Math.min(Math.abs(lateral),Math.abs(outer)),51,193);
                         double limit=.89+.27*crest+.14*grain+.15*fade(-excess,22,125);
                         if(face<=2 && slope<limit && y>r.head()-198) {
                             var c=CliffProfile.at(site,x,z);

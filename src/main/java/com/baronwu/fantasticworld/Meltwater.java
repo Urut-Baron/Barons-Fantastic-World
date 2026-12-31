@@ -183,7 +183,14 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
             int y=(int)Math.floor(w.bed(s,a,w.level));
             // alpha.82 密度恰好过零和表面砾石规则可使实底低一两格。只跟随浅凹槽，
             // 深洞和别的模组已经铺好的水体都不填石。
-            if(s.cascading() && world.isEmptyBlock(pos.set(x,y,z))) {
+            if(w.lake!=null) {
+                // alpha.111 原深洞保护会把水草和已有水源判为悬空，从而漏掉上方整列。
+                // 同一湖盆只在设计湖床下方三格内找实底，保留水草、矿石和已有的含水结构。
+                int bed=y;
+                while(y>bed-3 && !world.getBlockState(pos.set(x,y,z)).isSolid())y--;
+                if(world.isEmptyBlock(pos.set(x,y,z)))
+                    changed|=world.setBlock(pos,Blocks.CLAY.defaultBlockState(),2);
+            } else if(s.cascading() && world.isEmptyBlock(pos.set(x,y,z))) {
                 int bottom=y-3;
                 while(y>bottom && world.isEmptyBlock(pos.set(x,y-1,z)))y--;
             }
@@ -210,7 +217,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
             }
             // 遇到其他模组挖出的深通道时不填悬空水源，保留原本的河床、结构和矿石。
             // 薄至一格的实心河床也能承水，不能越过它向下搜到洞里。
-            boolean supported=s.cascading() && ground.isSolid() || world.getBlockState(pos.set(x,y-1,z)).isSolid();
+            boolean supported=w.lake!=null || s.cascading() && ground.isSolid() || world.getBlockState(pos.set(x,y-1,z)).isSolid();
             if(!supported) {
                 if(!s.cascading() || w.fall==0)continue;
                 // 瀑口由上游供水。潭下有洞时只放下降水柱，绝不凭空铺一层水源封洞。
@@ -238,7 +245,9 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
                 // 冷群系可在植被阶段用细雪回填冰槽，只在已规划的冰舌内部复原冰面。
                 boolean glacial=finish && s.cascading() && h<=w.level && w.frost>.36 && w.bank<.83
                         && (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.ICE));
-                if(!outlet && !glacial && !state.isAir() && !(state.getBlock() instanceof BushBlock)
+                // 仅在湖内复原未满的原版水，含水植物原样保留。
+                boolean pool=w.lake!=null && state.is(Blocks.WATER) && !state.getFluidState().isSource();
+                if(!pool && !outlet && !glacial && !state.isAir() && !(state.getBlock() instanceof BushBlock)
                         && !state.is(Blocks.SNOW) && !state.is(Blocks.MOSS_CARPET))continue;
                 double frost=w.frost+.17*patch+.1*w.bank;
                 var block=!supported || h>w.level ? Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,8)

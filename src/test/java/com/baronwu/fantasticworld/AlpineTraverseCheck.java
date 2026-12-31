@@ -36,14 +36,17 @@ public final class AlpineTraverseCheck {
     }
 
     // 四邻步行，只允许一格台阶。限制搜索带宽，防止绕到谷底或另一道山脊蒙混过关。
-    private static int walk(Site s) {
+    private static int walk(Site s) {return walk(s,false);}
+
+    // alpha.111 两座垭口分别验证，走出各自的窄带即判失败。
+    static int walk(Site s,boolean outer) {
         var r=s.divide();
         var t=s.relief().massif().traverse;
         double k=r.scale();
         var allowed=new HashMap<Cell,Integer>();
         Cell start=null,end=null;
-        for(int a=AlpineTraverse.START;a>=AlpineTraverse.PASS;a--) {
-            double u=a*k,v=t.ridge(s,r,a)*k;
+        for(int a=outer?AlpineShoulder.START:AlpineTraverse.START;a>=(outer?AlpineShoulder.PASS:AlpineTraverse.PASS);a--) {
+            double u=a*k,v=(outer?AlpineShoulder.ridge(s,r,a):t.ridge(s,r,a))*k;
             end=new Cell(s.x(u,v),s.z(u,v));
             if(start==null)start=end;
             for(int i=-8;i<=8;i++)for(int j=-8;j<=8;j++)

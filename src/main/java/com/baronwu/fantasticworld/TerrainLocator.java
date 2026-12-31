@@ -25,7 +25,7 @@ final class TerrainLocator {
 
     static void register(RegisterCommandsEvent event) {
         var go=literal("go");
-        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal","desert","ascent","snowfield","tarn","valleylake"})
+        for(String name:new String[]{"valley","ice","slope","grove","arch","ridge","saddle","plateau","left","right","falls","upper","merge","lake","plain","ravine","outlet","front","peak","crystal","desert","ascent","ascent2","snowfield","tarn","valleylake"})
             go.then(literal(name).executes(c->run(c.getSource(),name)));
         event.getDispatcher().register(literal("bfw")
                 .then(literal("locate").executes(c->run(c.getSource(),"")))
@@ -89,7 +89,7 @@ final class TerrainLocator {
         }
         Target upper=null,merge=null,left=null,right=null,falls=null,lake=null,ridge=null,saddle=null,plain=null,crystal=null;
         Target ice=null,valley=null,foot=null,shoulder=null,table=null,front=null,peak=null;
-        Target ascent=null,snowfield=null,tarn=null,valleyLake=null;
+        Target ascent=null,ascent2=null,snowfield=null,tarn=null,valleyLake=null;
         float fallsPitch=-13f;
         double nearest=Double.MAX_VALUE;
         for(var site:planet.valleys()) {
@@ -110,7 +110,13 @@ final class TerrainLocator {
                     tarn=shore(site,group.tarn,"tarn","雪线下的山腰小湖");
                     valleyLake=shore(site,group.lowLake,"valleylake","从大湖下游望向雪山");
                 }
-                ascent=null;
+                ascent=ascent2=null;
+                if(site.valleyScale().expedition()) {
+                    // alpha.111 外脊以独立的路口和雪鞍为终点。
+                    double a=AlpineShoulder.START;
+                    ascent2=target(site,"ascent2",k*a,k*AlpineShoulder.ridge(site,r,a),k*(a-109),
+                            k*AlpineShoulder.ridge(site,r,a-109),"沿外侧林间脊背向上，抵达副峰间的雪鞍");
+                }
                 snowfield=null;
                 if(site.valleyScale().traverse()) {
                     var t=site.relief().massif().traverse;
@@ -234,7 +240,7 @@ final class TerrainLocator {
             }
         }
         int count=0;
-        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,ascent,snowfield,tarn,valleyLake,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {
+        for(var t:new Target[]{valley,left,right,plain,upper,merge,falls,lake,ridge,saddle,ascent,ascent2,snowfield,tarn,valleyLake,front,peak,crystal,ice,foot,shoulder,table,head,exit,desertView}) {
             if(t==null||!name.isEmpty()&&!name.equals(t.name()))continue;
             if(!inside(level,wrap,t.x,t.z))continue;
             if(!name.isEmpty()){
@@ -247,7 +253,7 @@ final class TerrainLocator {
                     case "peak" -> -49f;
                     case "ridge","grove" -> ridge==null?20f:-5f;
                     case "saddle" -> 12f;
-                    case "ascent" -> -16f;
+                    case "ascent","ascent2" -> -16f;
                     case "snowfield" -> 8f;
                     case "crystal" -> -37f;
                     case "valley" -> ridge==null?-17f:14f;
