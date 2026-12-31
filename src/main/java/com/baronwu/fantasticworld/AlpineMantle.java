@@ -358,6 +358,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
         boolean bands=folded!=null?folded.crests():planet.options().valley().crests()
                 && y>510 && planet.zones().zone(x,z).range()>.09;
         boolean valley=bands && folded!=null && folded.along(x,z)>0 && y<folded.divide().head()+92;
+        boolean expedition=bands && folded!=null && folded.valleyScale().expedition();
         boolean varied=!bands && (folded!=null?folded.shoulders():variedRock(x,z));
         var snow=soil.snow();
         int cover=snow.depth();
@@ -396,7 +397,7 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
             } else if (d<cover+dirt) {
                 next=d==0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
             } else {
-                RockBody host=bands?(planet.options().valley().cirques()?beds.formation(h):beds.strata(h,valley))
+                RockBody host=expedition?beds.alpine(h):bands?(planet.options().valley().cirques()?beds.formation(h):beds.strata(h,valley))
                         :folded==null?beds.at(h):beds.outcrop(h);
                 if(debris && d<2)host=beds.seam()>.36?RockBody.TUFF:RockBody.DEEPSLATE;
                 next=rock(host,x,h,z,varied && d<=face+3,slope>.48 && d<=face+2);

@@ -70,7 +70,7 @@ final class AlpineGlacier {
         // 两格、六格两圈的真实坡度。岩壁有硬上限，背风槽能多留雪，迎风凸棱较早露岩。
         double shelter=fade(.49*f.lee+.65*hollow+.28*shade-.13*wind-.15*grain,-.14,.74);
         double cold=fade(excess,1,152);
-        double hold=.77+.31*cold+.36*shelter+.19*fade(high,490,775)+.10*f.ice;
+        double hold=.78+.33*cold+.36*shelter+.24*fade(high,315,662)+.10*f.ice;
         // 收缩的山组只给积雪缓冲一小段额外坡度，仍然按实际陡度切断积雪。
         hold+=.22*fade(r.rise()/r.scale(),1,1.82)*cold;
         double window=f.lip+.27*f.ice;

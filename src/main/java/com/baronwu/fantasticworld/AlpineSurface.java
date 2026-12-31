@@ -164,8 +164,10 @@ final class AlpineSurface extends Feature<NoneFeatureConfiguration> {
             changed|=AlpineGardens.place(context,planet,site,x0,z0,heights,SIDE);
             changed|=site.relief().massif().pinnacle(site).place(world,site,x0,z0);
             // alpha.111 仅写本区块的露天景观。树木、融雪与薄雪层沿用原有顺序。
-            if(site.valleyScale().expedition())
+            if(site.valleyScale().expedition()) {
                 changed|=site.relief().massif().landmarks(site).place(world,site,planet.pole(),x0,z0,heights,SIDE);
+                changed|=AlpineLandmarks.prune(world,site,x0,z0);
+            }
         }
         if(planet!=null && zones!=null && planet.options().valley().crests() && flora!=null)
             changed|=HighlandFlora.understory(world,planet,site,x0,z0,heights,SIDE);

@@ -78,7 +78,7 @@ public final class AlpinePreview {
                     double aspect=(height[n+3*N]-height[n-3*N])/(12*Math.sqrt(1+slope*slope))*Math.tanh(-z/3500.);
                     int face=(int)Math.max(Math.abs(dx),Math.abs(dz));
                     var beds=MountainBeds.folded(s,a,b);
-                    base=ROCK[beds.formation(y).ordinal()];
+                    base=ROCK[(legacy?beds.formation(y):beds.alpine(y)).ordinal()];
                     if(y>=line-22) {
                         var pack=AlpineClimate.surface(s,x,y,z,y-line,slope,hollow,aspect,.4*s.noise(a/77,b/59,632),0,face).snow();
                         if(pack.depth()>0)base=pack.iceStart()==0?0x8ec9dd:0xf3f6fa;
@@ -175,6 +175,9 @@ public final class AlpinePreview {
             view.render("summit",-856,t.axis(-856)+t.side()*138,y,-1172,t.axis(-1172),-24,108);
             view.render("snowfield",-1010,t.axis(-1010)-t.side()*27,y-93,-1200,t.axis(-1200),-12,107);
             view.render("spine",254,1225,995,-897,-271,2,83);
+            view.render("east",-34,-1450,1281,-904,72,-5,86);
+            view.render("approach",691,180,913,-845,-68,5,76);
+            view.render("north",-1414,-1018,1402,-970,129,-13,89);
             view.render("peaks",468,-681,1010,-818,174,1,87);
             view.render("lakes",1136,502,1030,-490,478,-18,70);
         }

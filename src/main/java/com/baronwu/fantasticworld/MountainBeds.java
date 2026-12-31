@@ -71,6 +71,22 @@ record MountainBeds(long seed,double offset,double thickness,double seam) {
         return RockBody.ANDESITE;
     }
 
+    // alpha.111 山区保留岩性随海拔的分布，但让较深的岩床在两侧尖灭，
+    // 褶皱高处会露出安山岩和石头。同一列复用 folded，不能逐格重新抽岩层。
+    RockBody alpine(int y) {
+        double tilt=1.27*offset+9*seam;
+        double t=y+tilt;
+        double lens=(thickness-49)*5+21*seam;
+        if(t<505)return RockBody.TUFF;
+        if(t<697+lens)return RockBody.STONE;
+        if(t<875-.5*lens)return RockBody.ANDESITE;
+        if(t<1006+lens)return RockBody.TUFF;
+        // 深板岩形成向两端渐薄的厚岩体，较低的岩段不反复出现黑色细线。
+        double reach=49+1.9*lens-.35*tilt;
+        if(reach>23 && Math.abs(t-1138-.35*offset)<reach)return RockBody.DEEPSLATE;
+        return t>1260-.6*lens?RockBody.STONE:RockBody.ANDESITE;
+    }
+
     RockBody strata(int y,boolean valley) {
         double phase=phase(y,valley);
         int i=(int)Math.floor(phase);

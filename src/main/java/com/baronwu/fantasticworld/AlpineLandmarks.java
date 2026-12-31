@@ -173,6 +173,31 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
         return false;
     }
 
+    // alpha.111 补植会避开林窗，原版林冠却可能横过草脊。只修剪脚下到起跳高度的垂枝，
+    // 保留整棵树、树干、模组树种和含水叶片。岩团占据的脊心仍然需要绕行。
+    static boolean prune(WorldGenLevel world,Site s,int x0,int z0) {
+        var r=s.divide();
+        double k=r.scale(),a=s.along(x0+8,z0+8)/k;
+        if(a< -850-24/k || a>1090+24/k)return false;
+        var pos=new BlockPos.MutableBlockPos();
+        boolean changed=false;
+        for(int z=z0;z<z0+16;z++)for(int x=x0;x<x0+16;x++) {
+            double u=s.along(x,z),v=s.across(x,z);
+            if(!AlpineTraverse.opening(s,u,v))continue;
+            int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
+            var soil=world.getBlockState(pos.set(x,y,z));
+            if(!soil.is(Blocks.GRASS_BLOCK) && !soil.is(Blocks.MOSS_BLOCK) && !soil.is(Blocks.DIRT)
+                    && !soil.is(Blocks.SNOW_BLOCK) && !soil.is(Blocks.SNOW))continue;
+            for(int h=y+1;h<=y+3;h++) {
+                var state=world.getBlockState(pos.set(x,h,z));
+                if((state.is(Blocks.OAK_LEAVES) || state.is(Blocks.BIRCH_LEAVES) || state.is(Blocks.SPRUCE_LEAVES))
+                        && !state.getValue(LeavesBlock.PERSISTENT) && state.getFluidState().isEmpty())
+                    changed|=world.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
+            }
+        }
+        return changed;
+    }
+
     boolean place(WorldGenLevel world,Site s,int pole,int x0,int z0,int[] heights,int stride) {
         var pos=new BlockPos.MutableBlockPos();
         double k=s.divide().scale(),u=s.along(x0+8,z0+8)/k;
