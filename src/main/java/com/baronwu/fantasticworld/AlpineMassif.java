@@ -14,6 +14,8 @@ final class AlpineMassif {
     final ValleyShoulders shoulders;
     // alpha.109 用原先排好的两座内峰定雪鞍和登山方向，不重抽峰位。
     final AlpineTraverse traverse;
+    // alpha.110 仅新生成方案按山组规划两座迎谷湖，不改变高原旧湖的选址。
+    final AlpineLake tarn,lowLake;
     // 山组第一次采样高鞍时生成一份不可变的选址结果。仅用本山组的几何，不读区块。
     private volatile AlpineSaddles passes;
     // 在地表装饰或定位时才查询副峰高度。不可在建山或鞍部采样中递归求峰顶。
@@ -35,12 +37,15 @@ final class AlpineMassif {
             return passes;
         }
     }
-    private AlpineMassif(Peak[] peaks,AlpineSpur[] spurs,AlpineFaces faces,ValleyShoulders shoulders,AlpineTraverse traverse) {
+    private AlpineMassif(Peak[] peaks,AlpineSpur[] spurs,AlpineFaces faces,ValleyShoulders shoulders,AlpineTraverse traverse,
+                          AlpineLake tarn,AlpineLake lowLake) {
         this.peaks=peaks;
         this.spurs=spurs;
         this.faces=faces;
         this.shoulders=shoulders;
         this.traverse=traverse;
+        this.tarn=tarn;
+        this.lowLake=lowLake;
     }
 
     // alpha.85 从岸边仰望时，较低的近峰也会占据大部分视野。左右两岸各接一条支脊。
@@ -108,7 +113,9 @@ final class AlpineMassif {
                 AlpineSpur.plan(s,r,-1),AlpineSpur.plan(s,r,1)}:null,
                 s.faces()?new AlpineFaces(s,peaks):null,
                 s.shoulders()?new ValleyShoulders(s,r,peaks[0],lead):null,
-                s.valleyScale().traverse()?AlpineTraverse.plan(s,peaks[0],peaks[1],-lead):null);
+                s.valleyScale().traverse()?AlpineTraverse.plan(s,peaks[0],peaks[1],-lead):null,
+                s.valleyScale().cirques()?AlpineLake.plan(s,r,lead,true):null,
+                s.valleyScale().cirques()?AlpineLake.plan(s,r,lead,false):null);
     }
 
     private static Peak peak(Site s,AlpineDivide r,double b,double offset,double height,int i) {

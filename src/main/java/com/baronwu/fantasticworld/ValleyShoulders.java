@@ -70,6 +70,10 @@ final class ValleyShoulders {
         double amount=fade(d,73,251)*fade(path,14,109)*(1-fade(a,880,1320));
         double texture=24*AlpineSpur.flute(s,a,b)+12*AlpineSpur.ledge(s,a,b);
         double target=(peak+texture*fade(peak,34,178))*r.rise()*(.6+.4*s.valleyScale().height());
+        if(s.valleyScale().cirques()) {
+            // 前山比雪肩低一阶，横向起伏仍保留原有的错落次序。
+            target=(.68*peak+.42*texture*fade(peak,34,178))*r.rise()*(.6+.4*s.valleyScale().height());
+        }
         return old+amount*fade(peak,0,93)*Math.max(0,floor+target-old);
     }
 

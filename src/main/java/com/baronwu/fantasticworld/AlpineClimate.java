@@ -32,7 +32,7 @@ final class AlpineClimate {
             double outer=r.center(s,a,b<mid?-1:1);
             double flank=fade(Math.min(Math.abs(b-mid),Math.abs(b-outer)),73,217);
             double reach=fade(a,-640,112)*(1-fade(a,674,1160))*(1-fade(Math.abs(b),1050,1710));
-            snow+=r.rise()*flank*reach*(265+38*s.noise(a/163,b/211,10920));
+            snow+=r.rise()*flank*reach*((s.valleyScale().cirques()?218:265)+38*s.noise(a/163,b/211,10920));
         }
         // 与客户端的避风谷底共用暖区上限，不能让同一列既盖上永久积雪又被判成雨区。
         return s.crests()?Math.max(snow,r.head()+MIN_COLD*r.rise()+Math.min(275,EDGE_RISE*valleyEdge(a))):snow;
@@ -65,6 +65,30 @@ final class AlpineClimate {
         var r=s.divide();
         double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
         double high=(y-r.head())/Math.max(.05,r.rise());
+        // alpha.110 在山组坐标里比较陡度，避免小大陆把同一雪肩整片判成岩墙。
+        // 冰舌、薄雪和低位融雪仍走原生成路径，山腰以上沿长沟连续堆雪。
+        if(s.valleyScale().cirques() && excess>0 && high>104 && a<675) {
+            var t=s.relief().massif().traverse;
+            if(t.debris(s,a,b))return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
+            double steep=slope*r.scale()/Math.max(.12,r.rise());
+            double chute=b+.34*a+23*s.noise(b/141,a/211,11001);
+            double flow=s.noise(chute/91,a/243,11002)+.27*s.noise(chute/38,a/121,11003);
+            double windward=AlpineMassif.rib(s,a,b)-.5;
+            double scar=.52*fade(steep,.46,1.64)+.33*windward-.23*Math.abs(flow)
+                    +.25*s.noise(chute/43,a/96,11004)-.39*hollow-.17*shade+.13*grain+.10*wind;
+            double cap=.32+.135*fade(high,237,582)+.21*fade(high,628,806)+.085*fade(excess,0,127)
+                    +.18*fade(steep,1.3,2.4)
+                    +.075*fade(high,238,365)*(1-fade(high,594,706));
+            if(steep>.58 && scar>cap)return new AlpineSoil(0,-1,new SnowDrift(0,0,0,false));
+            double shelter=fade(hollow+.43*Math.abs(flow)+.26*shade,.02,.8);
+            var pack=SnowDrift.snowfield((int)Math.round(734+excess),steep,hollow,shade,shelter,
+                    0,wind,grain,windward,true,true);
+            int depth=Math.max(Math.min(24,face+2),Math.max(3,pack.depth()));
+            // 冰层留在雪下，只有背阴深沟出现冰窗。
+            boolean window=hollow>.26 && shade>.11 && shelter>.79 && high<625 && high>211;
+            int ice=window?0:pack.iceStart()<pack.depth()?Math.max(face+1,pack.iceStart()):depth;
+            return new AlpineSoil(0,-1,new SnowDrift(Math.max(pack.reserve(),depth),depth,Math.min(depth,ice),pack.blue()));
+        }
         double rib=AlpineMassif.rib(s,a,b);
         double groove=AlpineSpur.flute(s,a,b);
         // 山腰朝外的岩肋要连成面。让陡度、坡向和雪沟控制裸岩宽度，避开按 Y 划出的固定腰带。

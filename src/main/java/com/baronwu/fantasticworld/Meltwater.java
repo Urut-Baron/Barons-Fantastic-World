@@ -13,7 +13,12 @@ import static com.baronwu.fantasticworld.AlpineDivide.*;
  * alpha.81 融水剖面。按分水岭坐标定河床、湖岸与跌水，两次装饰都只写本区块。
  * 冰舌上游以雪为主，冰面渐露，下游转成开放水面。融化是沿程景观变化。
  */
-record Meltwater(double bank,int level,double depth,double frost,int fall,int liquid) {
+record Meltwater(double bank,int level,double depth,double frost,int fall,int liquid,AlpineLake lake) {
+    // alpha.110 原有河流的构造与行为不变，只有新增湖盆携带独立岸形。
+    Meltwater(double bank,int level,double depth,double frost,int fall,int liquid) {
+        this(bank,level,depth,frost,fall,liquid,null);
+    }
+
     // 河床和水位由同一剖面决定。水线外先筑出岸唇，再融入山坡，防止水悬在空中。
     // 维护提示：河心、岸坡和原地表在这里衔接。检查悬河时对比同一横截面的原地面、修正河床和水位。
     double bed(double ground) {
@@ -25,6 +30,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
     static double lakeScale(Site s) {return s.watersheds()?Math.sqrt(2):1;}
 
     double bed(Site s,double a,double ground) {
+        if(lake!=null)return lake.bed(bank,depth,ground);
         if(!s.watersheds() || a<=-180)return bed(ground);
         // 右支汇合处的木桥保留两格净空。缓抬桥头，避免桥面与新低岸之间差两格。
         double ramp=fade(a,1710,1820)*(1-fade(a,2140,2230));
@@ -77,6 +83,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
 
     // 只在高原湖最上面一两层成冰，冰下保留水。两族斜交的浅色裂纹不凿开水面。
     Sheet sheet(Site s,double a,double b) {
+        if(lake!=null)return lake.fringe(s,a,b,bank)?Sheet.CLEAR:Sheet.OPEN;
         if(!s.massifs() || a> (s.watersheds()?-2060:-2230) || level<460 || bank>=.95 || fall!=0)return Sheet.OPEN;
         double shore=lakeDistance(s,a,b);
         if(shore>=.96)return Sheet.OPEN;
@@ -227,7 +234,7 @@ record Meltwater(double bank,int level,double depth,double frost,int fall,int li
                 // 保留湖冰，只有溢流口接近瀑布的短水舌需要开放。
                 boolean outlet=finish && state.is(Blocks.ICE) && (s.cascading()
                         ? CascadeValley.spillway(a,w) : a>=FALL-7 && a<FALL && Math.abs(b-channel(r,s,a))<10);
-                if(finish && s.watersheds() && a>=0 && h<=w.level && w.bank<.97 && state.is(Blocks.ICE))outlet=true;
+                if(finish && s.watersheds() && (a>=0 || w.lake!=null) && h<=w.level && w.bank<.97 && state.is(Blocks.ICE))outlet=true;
                 // 冷群系可在植被阶段用细雪回填冰槽，只在已规划的冰舌内部复原冰面。
                 boolean glacial=finish && s.cascading() && h<=w.level && w.frost>.36 && w.bank<.83
                         && (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.ICE));

@@ -26,13 +26,14 @@ final class CascadeValley {
     static double first(Site s){return s.watersheds()?.066:FIRST;}
     // alpha.105 把纵坡的一部分留给主瀑。狭谷保留约百格总落差，宽谷可容纳
     // 约一百五十格的巨瀑。只重新分配落差，台面、出口高度和上瀑比例保持不变。
-    static double last(Site s) {
+    static double last(Site s) {return last(s,s.divide());}
+    private static double last(Site s,AlpineDivide r) {
         if(!s.valleyScale().passes())return s.watersheds()?.098:LAST;
-        return .218+.084*fade(s.divide().scale(),.38,.90);
+        return .218+.084*fade(r.scale(),.38,.90);
     }
-    private static double base(AlpineDivide r,Site s,double a) {
+    static double base(AlpineDivide r,Site s,double a) {
         double progress=MountainValley.descent(a/AlpineDivide.PLAIN);
-        double grade=(r.head()-91)*(1-first(s)-last(s));
+        double grade=(r.head()-91)*(1-first(s)-last(s,r));
         double y=r.head()-grade*progress;
         if(!s.crests())return y;
         // alpha.101 中游降约 52 格，出口抬 48 格，缩小两处落差。河床、岸边、步道
@@ -88,6 +89,13 @@ final class CascadeValley {
 
     private static Meltwater water(AlpineDivide r,Site s,double a,double b,int arm,double d) {
         if(a< -803 || a>3320 || Math.abs(b)>1610)return null;
+        // alpha.110 湖盆在原河道净距之外。地表、定位、预览和两遍铺水共用本入口。
+        if(s.valleyScale().cirques() && a> -510 && a<1370 && Math.abs(d)>176) {
+            var group=s.relief().massif();
+            var lake=a<80?group.tarn:group.lowLake;
+            var w=lake.basin(s,a,b,Math.abs(d));
+            if(w!=null)return w;
+        }
         var flowPlan=r.runoff();
         // alpha.103 山路按三条谷线布置，水道只找有补给的河心。不能在干谷的等距线截断主河。
         if(flowPlan!=null && (a>=2200 || !flowPlan.wet(arm))) {
@@ -296,7 +304,7 @@ final class CascadeValley {
             double face=fade(d,140,242)*fade(path,32,96)*fade(surface-floor,27,84)
                     *fade(a,0,220)*(1-fade(a,2310,2850));
             var beds=MountainBeds.folded(s,a,b);
-            surface-=face*beds.recess(surface,surface<r.head()+92);
+            surface-=face*(s.valleyScale().cirques()?beds.weathering(surface):beds.recess(surface,surface<r.head()+92));
         }
         return surface;
     }
@@ -352,6 +360,13 @@ final class CascadeValley {
             height+=cut*(bed-height);
             if(s.saddles() && d>49 && a< -180)
                 height=AlpineFaces.apron(s,r,a,b,d,arm,raw,bed,height);
+            if(s.valleyScale().cirques() && a< -120) {
+                double slope=AlpineFaces.cirque(s,r,a,b,arm,d,raw,bed,height);
+                // 保留原来的水床与支流头部，沿河岸和谷口接回旧坡脚。
+                double blend=fade(-a,120,386)*(1-fade(-a,955,1090))
+                        *Math.max(fade(d,49,97),fade(-a,arm==0?744:611,arm==0?795:662));
+                height+=blend*(slope-height);
+            }
         }
         if(s.faces() && a<0)
             height+=AlpineFaces.erosion(s,r,a,b,d,height);
@@ -375,6 +390,11 @@ final class CascadeValley {
         // alpha.109 谷肩和翼脊都定高后再接入高鞍。先塑山后铺水，避免新脊抬高河床。
         if(s.valleyScale().traverse() && AlpineTraverse.inRange(a,b))
             height=s.relief().massif().traverse.shape(s,r,a,b,d,height);
+        if(s.valleyScale().cirques() && a> -663 && a<1710 && d>112) {
+            var group=s.relief().massif();
+            height=group.tarn.bankSlope(s,a,b,d,height);
+            height=group.lowLake.bankSlope(s,a,b,d,height);
+        }
         if(w!=null)height=w.bed(s,a,height);
         else if(drape && s.saddles() && AlpineSaddles.inRange(a,b)) {
             // 雪枕只在侧缘略微隆起。老鞍道中心、裸岩和谷底不抬升，也不铲平鞍底。
