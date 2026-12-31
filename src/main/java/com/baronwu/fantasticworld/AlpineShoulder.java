@@ -119,6 +119,8 @@ final class AlpineShoulder {
         // 让同一冰斗中约四分之一的坡长承担主要落差，雪台顺着肋部的侧倾转弯。
         double shift=107*(fade(step,.35,.65)-step);
         double wall=fade(d,58,156)+(1-fade(d,58,156))*fade(-a,707,862);
+        // alpha.112 低雪坡让出大半岩坎振幅给宽浅雪槽，高处仍保留原来的层理。
+        if(s.valleyScale().snowfields())bench*=1-.76*SnowShoulder.belt(a,b,h);
         y+=bench*wall*ring*r.rise()*(.49*shift+7*(folds-.5)+.28*cut);
         return protectRim(r,old,y);
     }

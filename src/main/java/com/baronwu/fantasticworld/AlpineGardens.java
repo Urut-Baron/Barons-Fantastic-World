@@ -43,7 +43,9 @@ final class AlpineGardens {
             if(slope>1.02)continue;
             int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
             if(s.rim() && world.getBlockState(p.set(x,y,z)).is(Blocks.SNOW))y--;
-            if(y<122 || y>r.head()+r.rise()*344)continue;
+            // alpha.112 仅雪坡补植伸向高一层的坡肩，避让原有步行林窗和高位冰舌。
+            boolean fields=s.valleyScale().snowfields();
+            if(y<122 || y>r.head()+r.rise()*(fields?409:344))continue;
             double u=s.along(x,z),v=s.across(x,z),a=u/k,b=v/k;
             if(a< -2060 || a>2890 || Math.abs(b)>2010 || r.clearing(s,u,v))continue;
             if(s.crests() && a> -530 && a<485 && r.trailDistance(s,u,v)<8)continue;
@@ -58,8 +60,10 @@ final class AlpineGardens {
             // 保留鞍部、冰面和最高处。雪下只替换一格树根，树形仍交给原版配置。
             boolean snow=soil.is(Blocks.SNOW_BLOCK) || above.is(Blocks.SNOW) && soil.is(Blocks.GRASS_BLOCK);
             boolean bench=soil.is(Blocks.GRASS_BLOCK) && excess>=-134 && excess< -AlpineClimate.FRINGE;
-            if((snow || bench) && excess>=-134 && excess<=211 && slope<=.62 && a<=680) {
-                double chance=spruceChance(s.rim(),stand,excess,slope);
+            boolean belt=fields && snow && excess>=-AlpineClimate.FRINGE;
+            if(!belt && y>r.head()+r.rise()*344)continue;
+            if(belt || (snow || bench) && excess>=-134 && excess<=211 && slope<=.62 && a<=680) {
+                double chance=belt?SnowShoulder.chance(s,a,b,excess,slope):spruceChance(s.rim(),stand,excess,slope);
                 if(roll<chance && Math.abs(heights[idx]-y)<=2) {
                     changed|=spruce(ctx,planet,p.immutable(),soil,above,trees.getOrThrow(TreeFeatures.SPRUCE));
                     continue;

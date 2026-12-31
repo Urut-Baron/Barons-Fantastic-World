@@ -79,6 +79,11 @@ final class AlpineGlacier {
         // 薄雪接回原融雪带，缓坡三至八格，背风凹地在其上堆成雪包。厚冰里仍有积雪顶。
         double flat=1-fade(slope,.29,1.17);
         double bank=flat*(4+10*shelter)+3*Math.max(0,hollow);
+        // alpha.112 低位开阔槽在同一坡度上多存松雪，迎风凸肩只留薄雪供林木扎根。
+        if(s.valleyScale().snowfields()) {
+            double belt=SnowShoulder.belt(a,b,high);
+            if(belt>0)bank+=belt*(1-fade(slope,.55,1.16))*(4-5*SnowShoulder.fold(s,a,b));
+        }
         double layers=(2+4*cold+bank)*(1-.62*fade(slope,.78,1.54));
         double ice=f.ice*(18+12*shelter)+9*f.lip;
         int depth=(int)Math.clamp(Math.round((layers+ice)*(.30+.70*fade(excess,0,63))),1,50);

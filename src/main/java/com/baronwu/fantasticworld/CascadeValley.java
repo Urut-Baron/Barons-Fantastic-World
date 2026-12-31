@@ -397,6 +397,8 @@ final class CascadeValley {
             height=s.relief().massif().traverse.shape(s,r,a,b,d,height);
         // alpha.111 加上后峰和外侧雪鞍后再刻湖岸，保持原河床及两座湖水位。
         if(s.valleyScale().expedition())height=AlpineShoulder.shape(s,r,a,b,d,height);
+        // alpha.112 起伏在湖岸与水床之前定形，不能在水面上另堆雪丘。
+        if(s.valleyScale().snowfields())height=SnowShoulder.relief(s,r,a,b,d,height);
         if(s.valleyScale().cirques() && a> -663 && a<1710 && d>112) {
             var group=s.relief().massif();
             height=group.tarn.bankSlope(s,a,b,d,height);
