@@ -1,0 +1,92 @@
+name: BFW 111 alpine
+on:
+  push:
+    branches: [gpt/snow-corridors-alpha111]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Build and run all scenarios
+        run: bash ./gradlew --no-daemon --max-workers=2 build --continue
+      - name: Verify distributable
+        run: sha256sum build/libs/*.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BFW-alpha111
+          path: build/libs/*.jar
+          if-no-files-found: error
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Check live client BiomeColors on a preset seed
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+          ALSOFT_DRIVERS: "null"
+        run: |
+          cat >> build.gradle <<'GRADLE'
+
+          sourceSets.main.java.srcDir('src/qa/java')
+          neoForge.runs {
+              uiCheck {
+                  type = "client"
+                  gameDirectory = file("run-qa")
+                  jvmArgument '-Xmx5g'
+                  jvmArgument '-XX:ActiveProcessorCount=4'
+                  programArguments.addAll('--width','854','--height','480')
+              }
+          }
+          GRADLE
+          mkdir -p run-qa
+          printf 'onboardAccessibility:false\nlang:zh_cn\nguiScale:2\n' > run-qa/options.txt
+          timeout 750 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 runUiCheck
+          cat run-qa/alpine.txt
+          cat > PrintJpg.java <<'JAVA'
+          import java.io.*;
+          import javax.imageio.ImageIO;
+          import java.awt.image.BufferedImage;
+          class PrintJpg {
+              public static void main(String[] files)throws Exception {
+                  for(String file:files) {
+                      var src=ImageIO.read(new File(file));
+                      var target=new BufferedImage(src.getWidth(),src.getHeight(),1);
+                      var g=target.createGraphics();
+                      g.drawImage(src,0,0,null);
+                      g.dispose();
+                      var out=new ByteArrayOutputStream();
+                      ImageIO.write(target,"jpg",out);
+                      String encoded=java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+                      for(int i=0;i<encoded.length();i+=3500)
+                          System.out.println("BFW_VIEW "+file+" "+encoded.substring(i,Math.min(encoded.length(),i+3500)));
+                  }
+              }
+          }
+          JAVA
+          java -Djava.awt.headless=true PrintJpg.java run-qa/view*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BFW-client-previews
+          path: run-qa/view*.png
