@@ -33,7 +33,7 @@ public final class PlateauBiome {
         static LakeBand at(Planet p,int x,int z) {
             if(!p.options().valley().expedition())return null;
             var site=HangingValleys.at(p.valleys(),x,z);
-            if(site==null || !site.valleyScale().expedition())return null;
+            if(site==null || !site.crests() || !site.valleyScale().expedition())return null;
             var r=site.divide();
             double a=site.along(x,z)/r.scale(),b=site.across(x,z)/r.scale();
             var m=site.relief().massif();

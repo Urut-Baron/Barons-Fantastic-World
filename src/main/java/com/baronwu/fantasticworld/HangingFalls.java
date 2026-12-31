@@ -59,8 +59,6 @@ final class HangingFalls {
             double bed=basin.bed(s,a,level);
             double floor=level-depth+(depth+4)*fade(bank,.31,1.12);
             if(bed<=floor || bank>=1.12)return basin;
-            if(basin.bank()<1.12)
-                return new Meltwater(Math.min(bank,basin.bank()),level,level-Math.min(bed,floor),0,0,0,null,true);
         }
         return new Meltwater(bank,level,depth,0,bank<.78?fall:0,0,null,true);
     }

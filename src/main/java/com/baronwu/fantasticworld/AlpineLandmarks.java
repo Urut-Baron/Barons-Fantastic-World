@@ -66,6 +66,9 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
             double bottom=ground(s,a,b);
             if(bottom<0)continue;
             for(int span=105;span<=229;span+=17) {
+                // 拱脚不能落在登山脊上，避让整座拱桥，防止拦腰切断拱脚。
+                var path=s.relief().massif().traverse;
+                if((Math.abs(path.ridge(s,r,a)-b)-span)*r.scale()<22)continue;
                 double level=Math.min(ground(s,a,b-span),ground(s,a,b+span))-13;
                 double clearance=level-bottom;
                 if(clearance<46 || level>r.head()+r.rise()*463)continue;
@@ -186,8 +189,6 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
             if(c==null && pillar!=null)c=pillar.column(s,a,b);
             if(c==null && island!=null)c=island.column(s,a,b);
             if(c==null)continue;
-            if(c.snow && (Math.abs(b-s.relief().massif().traverse.ridge(s,s.divide(),a))*k<18 ||
-                    Math.abs(b-AlpineShoulder.ridge(s,s.divide(),a))*k<18))continue;
             int floor=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z)-1;
             changed|=write(world,pos,s,x,z,c,floor);
             var body=b*s.relief().massif().traverse.side()>0?island:pillar;

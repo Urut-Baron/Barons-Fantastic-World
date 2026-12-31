@@ -65,10 +65,13 @@ final class AlpineShoulder {
         double mix=ring*(1-channel);
         if(mix<=0)return old;
         var m=s.relief().massif();
-        double pitch=.41+.14*Math.min(1,r.scale()/r.rise());
+        double pitch=.86+.14*Math.min(1,r.scale()/r.rise());
         double sweep=32*s.noise(a/191,b/216,11116)+11*s.noise(a/77,b/93,11117);
         double folds=AlpineMassif.rib(s,a,b);
         double roof=0,near=512;
+        double ribs=AlpineSpur.flute(s,a,b);
+        // 冰斗由几条斜向雪槽和短岩坎切开。坡度在每道岩坎两端自然变缓，能留下堆雪。
+        double cut=19*s.noise((b+.29*a)/54,a/153,11118)+9*s.noise((b-.21*a)/29,a/87,11119);
         // 顺山脊的折面长，垂直于它的岩壁短。在冰斗上缘收拢，让下方的雪舌有空间展开。
         for(int i=0;i<8;i++) {
             var q=m.peak(i);
@@ -81,29 +84,30 @@ final class AlpineShoulder {
             double run=Math.abs(u+.13*v);
             double span=Math.max(.89*run+.34*cross,cross+.23*run);
             double tongue=fade(u,-80,220);
-            double lip=204+57*folds+36*tongue+34*q.lean();
-            double loss=pitch*span+29*fade(length,0,72)+1.14*Math.max(0,span-lip);
-            double sculpt=shift*(16*(folds-.55)+.28*sweep+6*AlpineSpur.flute(s,a,b));
-            roof=Math.max(roof,q.height()+43-loss+sculpt);
+            double ramp=span+58*(folds-.5)+cut+.58*sweep;
+            double drop=44*fade(ramp,106,147)+53*fade(ramp,254,318)+43*fade(ramp,398,472);
+            double loss=pitch*(.74*span+drop)+Math.max(0,span-371)*.45;
+            double sculpt=shift*(34*(folds-.55)+.36*sweep+14*ribs+cut+24*tongue);
+            roof=Math.max(roof,q.height()-loss+sculpt);
         }
         double shape=fade(near,6,67)*(1-fade(near,265,507));
         double target=r.head()+r.rise()*roof;
-        return old+.94*mix*shape*(target-old);
+        return old+.87*mix*shape*(target-old);
     }
 
     // 雪原后缘由两峰向内延长。让天际线高过近鞍，峰间仍能看到弯曲冰碛和后坡。
     private static double headwall(Site s,AlpineDivide r,double a,double b,double old) {
-        if(a>=-1005 || a<=-1830)return old;
+        if(a>=-1160 || a<=-1830)return old;
         var t=s.relief().massif().traverse;
         double u=(b-t.middle())/t.halfGap();
         if(Math.abs(u)>1.58)return old;
-        double spine=-1330+157*u*u+59*s.noise(b/204,0,11106);
+        double spine=-1477+137*u*u+36*s.noise(b/204,0,11106);
         double tooth=38*Math.abs(s.noise(b/117,1,11107))+24*Math.abs(s.noise(b/49,1,11108));
         double offset=a-spine;
-        double prominence=738-55*Math.abs(u+.19*t.side())-tooth
+        double prominence=761-43*Math.abs(u+.19*t.side())-tooth
                 -Math.abs(offset)*(offset>0?.71:1.04)+13*AlpineSpur.flute(s,a,b);
         double rim=r.head()+r.rise()*prominence;
-        double blend=fade(-a,1005,1195)*(1-fade(-a,1520,1830))*(1-fade(Math.abs(u),.82,1.58));
+        double blend=fade(-a,1160,1420)*(1-fade(-a,1520,1830))*(1-fade(Math.abs(u),.82,1.58));
         // 避让高原侧汇水槽，绝不把入湖支流抬成悬河。
         double inlet=Math.abs(b-Meltwater.inlet(s,a,b<0?-1:1));
         blend*=1-fade(-a,1230,1390)*(1-fade(inlet,53,216));

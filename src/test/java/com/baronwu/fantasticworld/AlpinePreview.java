@@ -39,6 +39,7 @@ public final class AlpinePreview {
         s=p.valleys().get(0);
         r=s.divide();
         k=r.scale();
+        System.out.printf("VIEW SCALE k=%.3f head=%.1f rise=%.3f%n",k,r.head(),r.rise());
         IntStream.range(0,N).parallel().forEach(j->{
             for(int i=0;i<N;i++) {
                 int x=s.x()+STEP*(i-N/2),z=s.z()+STEP*(j-N/2),n=i+j*N;
@@ -170,7 +171,10 @@ public final class AlpinePreview {
         var t=view.s.relief().massif().traverse;
         view.render(legacy?"before":"after",1000,-178,813,-814,18,7.6,84);
         if(!legacy) {
-            view.render("summit",-952,t.ridge(view.s,view.r,-952),1148,-1201,t.axis(-1201),9,108);
+            double y=view.r.head()+view.r.rise()*(t.level()+182);
+            view.render("summit",-856,t.axis(-856)+t.side()*138,y,-1172,t.axis(-1172),-24,108);
+            view.render("snowfield",-1010,t.axis(-1010)-t.side()*27,y-93,-1200,t.axis(-1200),-12,107);
+            view.render("spine",254,1225,995,-897,-271,2,83);
             view.render("peaks",468,-681,1010,-818,174,1,87);
             view.render("lakes",1136,502,1030,-490,478,-18,70);
         }
