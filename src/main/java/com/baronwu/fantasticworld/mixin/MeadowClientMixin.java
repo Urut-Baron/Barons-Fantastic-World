@@ -12,10 +12,16 @@ import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * alpha.109 在原生群系混色后给山谷的草皮与草丛叠加浅薄荷绿。
- * 复用客户端谷地边界，不替换群系、树叶、水色或其他维度。
+ * alpha.110 两级湖泊分别取色，不替换群系、树叶、其他水体或其他维度。
  */
 @Mixin(BiomeColors.class)
 abstract class MeadowClientMixin {
+    @ModifyReturnValue(method="getAverageWaterColor",at=@At("RETURN"))
+    private static int bfw$water(int rgb,BlockAndTintGetter view,BlockPos pos) {
+        var level=Minecraft.getInstance().level;
+        return level!=null && level.dimension()==Level.OVERWORLD ? ValleyWeather.water(pos,rgb) : rgb;
+    }
+
     @ModifyReturnValue(method="getAverageGrassColor",at=@At("RETURN"))
     private static int bfw$meadow(int rgb,BlockAndTintGetter view,BlockPos pos) {
         var level=Minecraft.getInstance().level;

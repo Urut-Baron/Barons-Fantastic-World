@@ -36,7 +36,14 @@ public final class ValleyWeather {
         var s=HangingValleys.at(planet.valleys(),x,z);
         if(s==null || !s.watersheds())return false;
         var r=s.divide();
-        return sheltered(s.along(x,z)/r.scale(),s.across(x,z)/r.scale(),r.head(),r.rise(),y);
+        double a=s.along(x,z)/r.scale(),b=s.across(x,z)/r.scale();
+        return warmAtLake(s,a,b,y) || sheltered(a,b,r.head(),r.rise(),y);
+    }
+
+    static boolean warmAtLake(HangingValleys.Site s,double a,double b,int y) {
+        if(!s.valleyScale().cirques() || a<=-390 || a>=1100)return false;
+        var group=s.relief().massif();
+        return open(a<80?group.tarn:group.lowLake,a,b,y);
     }
 
     public static boolean warm(LevelReader view,BlockPos p) {
@@ -44,6 +51,7 @@ public final class ValleyWeather {
         if(level==null || level.dimension()!=Level.OVERWORLD)return false;
         if(!level.isClientSide())return warm(AtlasSettings.active.planet(),p.getX(),p.getY(),p.getZ());
         for(var area:client)if(area.contains(p))return true;
+        for(var basin:lakes)if(basin.sample(p,true)>=0)return true;
         return false;
     }
 
@@ -70,6 +78,44 @@ public final class ValleyWeather {
     }
     private static volatile List<Area> client=List.of();
 
+    // alpha.110 只在两座冰川湖面附近阻止原版整湖结冰。冰缘由上湖岸形单独生成。
+    private static boolean open(AlpineLake lake,double a,double b,int y) {
+        return y>=lake.level()-2 && y<=lake.level()+1 && lake.distance(a,b)<1.12;
+    }
+
+    // 客户端使用实际山组投影。普通河流、海面、旧的高原冰湖仍走原来的水色。
+    private record Basin(Area area,AlpineLake high,AlpineLake low) {
+        int sample(BlockPos pos,boolean weather) {
+            int y=pos.getY();
+            if(y>high.level()+1 || y<low.level()-34)return -1;
+            double u=pos.getX()-area.x,v=pos.getZ()-area.z,k=area.fan.scale();
+            if(Math.abs(u)>2300*k || Math.abs(v)>2300*k)return -1;
+            double p=u*area.dx+v*area.dz,q=v*area.dx-u*area.dz;
+            double a=area.fan.along(p,q)/k,b=area.fan.across(p,q)/k;
+            var lake=a<80?high:low;
+            if(weather)return open(lake,a,b,y)?1:-1;
+            if(y>lake.level()+1 || y<lake.level()-34 || Math.abs(a-lake.a())>lake.length()*1.14)return -1;
+            double distance=lake.distance(a,b);
+            return distance<1.12?lake.color(distance):-1;
+        }
+        void write(net.minecraft.network.FriendlyByteBuf buf) {
+            area.write(buf);
+            high.write(buf);
+            low.write(buf);
+        }
+        static Basin read(net.minecraft.network.FriendlyByteBuf buf) {
+            return new Basin(Area.read(buf),AlpineLake.read(buf),AlpineLake.read(buf));
+        }
+    }
+    private static volatile List<Basin> lakes=List.of();
+    public static int water(BlockPos pos,int rgb) {
+        for(var basin:lakes) {
+            int color=basin.sample(pos,false);
+            if(color>=0)return (rgb&0xff000000)|color;
+        }
+        return rgb;
+    }
+
     // alpha.109 复用已同步的谷地轮廓。只读本地数据，不从渲染线程取地形、种子或额外区块。
     // BFW 草甸本身由群系资源定色，穿插的原生草坡在谷口渐变回各自的颜色。
     public static int grass(BlockPos pos,int rgb) {
@@ -87,17 +133,17 @@ public final class ValleyWeather {
 
     static double meadow(double a,double b,int y,double head,double rise) {
         // 山腰以下保留冷暖层次，谷口逐渐降低薄荷色占比。上限留给碎石坡上零散的草。
-        double valley=fade(a,-1150,-350)*(1-fade(a,2030,3230))*(1-fade(Math.abs(b),1380,2160));
-        return valley*fade(y,95,265)*(1-fade(y,head+355*rise,head+507*rise));
+        double valley=fade(a,-3070,-1040)*(1-fade(a,2480,3280))*(1-fade(Math.abs(b),1840,2600));
+        return valley*fade(y,95,185)*(1-fade(y,head+395*rise,head+542*rise));
     }
 
     static int tint(int rgb,double amount) {
         int r=rgb>>16&255,g=rgb>>8&255,b=rgb&255;
-        // 非绿色的自定义草色交还原模组。其余留两成原色，林下和开阔地仍有差别。
+        // 非绿色的自定义草色交还原模组。谷心保留少量原色，向谷外逐渐还原。
         if(amount<=0 || g<r || g<b)return rgb;
-        double t=.8*amount;
-        return (rgb&0xff000000) | ((int)Math.round(r+(169-r)*t)<<16)
-                | ((int)Math.round(g+(220-g)*t)<<8) | (int)Math.round(b+(170-b)*t);
+        double t=.94*amount;
+        return (rgb&0xff000000) | ((int)Math.round(r+(178-r)*t)<<16)
+                | ((int)Math.round(g+(229-g)*t)<<8) | (int)Math.round(b+(197-b)*t);
     }
     private record Sync(List<Area> areas) implements CustomPacketPayload {
         static final Type<Sync> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"valley_weather"));
@@ -105,10 +151,18 @@ public final class ValleyWeather {
                 (b,s)->b.writeCollection(s.areas,(buf,a)->a.write(buf)),b->new Sync(b.readList(Area::read)));
         public Type<Sync> type(){return TYPE;}
     }
+    // 新岸形走可选包，旧天气包的格式保持不变。
+    private record Lakes(List<Basin> basins) implements CustomPacketPayload {
+        static final Type<Lakes> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(BaronsFantasticWorld.ID,"alpine_lakes"));
+        static final StreamCodec<RegistryFriendlyByteBuf,Lakes> CODEC=StreamCodec.of(
+                (b,s)->b.writeCollection(s.basins,(buf,a)->a.write(buf)),b->new Lakes(b.readList(Basin::read)));
+        public Type<Lakes> type(){return TYPE;}
+    }
     static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("1").optional().playToClient(Sync.TYPE,Sync.CODEC,(data,ctx)->client=List.copyOf(data.areas));
+        event.registrar("1").optional().playToClient(Lakes.TYPE,Lakes.CODEC,(data,ctx)->lakes=List.copyOf(data.basins));
     }
-    static void clear(){client=List.of();}
+    static void clear(){client=List.of();lakes=List.of();}
     static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if(!(event.getEntity() instanceof ServerPlayer player) || !player.connection.hasChannel(Sync.TYPE))return;
         var p=AtlasSettings.active.planet();
@@ -119,5 +173,13 @@ public final class ValleyWeather {
                         .mapToObj(offset->new Area(s.x()+offset,s.z(),s.dx(),s.dz(),
                                 s.divide().head(),s.divide().rise(),s.divide().fan()))).toList();
         PacketDistributor.sendToPlayer(player,new Sync(areas));
+        if(p.options().valley().cirques() && player.connection.hasChannel(Lakes.TYPE)) {
+            var basins=p.valleys().stream().filter(s->s.watersheds() && s.valleyScale().cirques())
+                    .flatMap(s->java.util.stream.IntStream.of(0,s.relief().wrap()).distinct()
+                            .mapToObj(offset->new Basin(new Area(s.x()+offset,s.z(),s.dx(),s.dz(),
+                                    s.divide().head(),s.divide().rise(),s.divide().fan()),
+                                    s.relief().massif().tarn,s.relief().massif().lowLake))).toList();
+            PacketDistributor.sendToPlayer(player,new Lakes(basins));
+        }
     }
 }

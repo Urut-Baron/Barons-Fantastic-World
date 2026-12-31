@@ -132,7 +132,7 @@ public final class AlpineTraverseCheck {
             for(int i=0;i<now.valleys().size();i++)test.compare(now,now.valleys().get(i),before.valleys().get(i));
         }
         int green=0x86b65d;
-        check(ValleyWeather.tint(green,ValleyWeather.meadow(135,510,600,590,1))==0xa2d49b,"meadow colour");
+        check(ValleyWeather.tint(green,ValleyWeather.meadow(135,510,600,590,1))==0xafe2bf,"meadow colour");
         check(ValleyWeather.tint(green,ValleyWeather.meadow(3400,510,600,590,1))==green,"outside valley");
         check(ValleyWeather.tint(0x953eac,1)==0x953eac,"modded palette");
         System.out.printf("groups=%d peaks=%d maxPeakDelta=%.3f beds=%d foot=%d..%d upper=%d..%d changed=%d/%d steps=%d%n",
