@@ -99,7 +99,8 @@ final class AlpineShoulder {
                 double spur=(1-fade(branch,26,191))*fade(u,0,215);
                 double reach=(.16+.055*tongue+.12*spur)*scale;
                 double toe=1-fade(span,242+67*spur,507+82*spur);
-                loss-=reach*span*toe*fade(length,12,101);
+                // 同机位发现短峰变平。让峰尖先按旧斜率下降，肩宽在约 150 格处才完全展开。
+                loss-=reach*span*toe*fade(length,41,155);
             }
             roof=Math.max(roof,q.height()+cap-loss+sculpt);
         }
