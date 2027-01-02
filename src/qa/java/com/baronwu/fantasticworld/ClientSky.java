@@ -56,7 +56,7 @@ public class ClientSky {
             return;
         }
         var p=AtlasSettings.active.planet();
-        if(p==null || p.seed()!=487361L || !p.options().valley().buttresses())throw new AssertionError("world settings");
+        if(p==null || p.seed()!=487361L || !p.options().valley().drifts())throw new AssertionError("world settings");
         BlockPos pos=new BlockPos(1824,550,2282);
         BlockAndTintGetter getter=(BlockAndTintGetter)java.lang.reflect.Proxy.newProxyInstance(
                 ClientSky.class.getClassLoader(),new Class[]{BlockAndTintGetter.class},(o,m,a)->0x86b65d);
@@ -75,6 +75,7 @@ public class ClientSky {
         if(palette.size()!=6 || palette.contains(0x3f76e4))throw new AssertionError("bad lake registry");
         int loEdge=ValleyWeather.grass(pos,0xb4b54d), hiEdge=ValleyWeather.grass(pos,0xb6b54d);
         System.out.printf("MEADOW test rgb %06x %06x%n",loEdge,hiEdge);
+        for(int j=0;j<=16;j+=8)if(Math.abs(((loEdge>>j)&255)-((hiEdge>>j)&255))>2)throw new AssertionError("yellow seam");
         int hi=0,lo=0;
         for(var lake:java.util.List.of(group.tarn,group.lowLake)) {
             double k=s.divide().scale();

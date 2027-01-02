@@ -105,6 +105,9 @@ final class AlpineShoulder {
             // alpha.113 让峰尖先收拢成不对称的刃脊，再向谷内分出有高差的支撑脊。
             if(s.valleyScale().buttresses())
                 sculpt+=Buttress.crest(s,q,i,u,v,length,sweep);
+            // alpha.114 长肩有明确的分水线，保持峰心与雪鞍的相对高差。
+            if(s.valleyScale().drifts())
+                sculpt+=AlpineErosion.flank(q,i,u,v,length,sweep);
             roof=Math.max(roof,q.height()+cap-loss+sculpt);
         }
         double shape=fade(near,5,68)*(1-fade(near,384,662));

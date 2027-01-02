@@ -49,13 +49,22 @@ final class AlpineGlacier {
         double center=t.axis(a)+turn*(r.center(s,a,0)-t.axis(a));
         double width=t.width(a)*(1.22-.55*turn)+10*bend;
         double v=b-center;
+        if(s.valleyScale().drifts()) {
+            double lobe=s.noise(a/82,v/47,11431);
+            width*=1.06+.09*lobe+.06*Math.tanh(v/77);
+        }
         double trunk=(1-fade(Math.abs(v)/width,.36,1.24))*fade(a,-1490,-1200)*(1-fade(a,-555,-278));
         if(a< -1240 || a> -584)return new Flow(trunk,0,lee);
         double side=v*t.side()>0?t.side():-t.side();
         double end=-734+57*side;
         double merge=fade(a,-1128,end);
         double offset=(.83*t.halfGap()+43*bend+21*s.noise(a/115,side,11214))*(1-merge);
-        double lateral=Math.abs(side*v-offset)/(84-30*merge);
+        double apron=0;
+        if(s.valleyScale().drifts()) {
+            apron=merge*(1-merge)*(64+34*s.noise(a/83,b/75,11432));
+            offset+=apron*.57;
+        }
+        double lateral=Math.abs(side*v-offset)/(84-30*merge+apron);
         double branch=fade(a,-1240,-1050)*(1-fade(lateral,.27,1.23))*(1-fade(a,end-37,end+63));
         double rim=branch*fade(a,end-223,end-119)*(1-fade(a,end-88,end-36));
         double breakage=fade(Math.abs(v)/width,.59,1.13);
@@ -66,6 +75,11 @@ final class AlpineGlacier {
     static double tongue(Site s,double a,double b,double bank,double frost) {
         double reach=fade(-a,145,298)*(1-fade(-a,420,565));
         double edge=fade(bank,.24,.89);
+        if(s.valleyScale().drifts()) {
+            // 舌端中央的冰脊伸进水面，侧缘由弯曲浅湾咬入，保持谷底原水位。
+            double bay=s.noise((b+.24*a)/22,a/51,11433);
+            return frost+reach*(.21-.42*edge+.16*bay+.075*s.noise(a/58,b/33,11211));
+        }
         return frost+reach*(.16-.32*edge+.086*s.noise(a/58,b/33,11211));
     }
 
@@ -88,6 +102,11 @@ final class AlpineGlacier {
         Flow f=flow(s,r,a,b);
         double roll=1+.23*s.noise(a/83,b/56,11113);
         double drift=8*f.lee*f.lee*roll;
+        if(s.valleyScale().drifts()) {
+            double cap=fade(high,377,661);
+            double bank=SnowShoulder.drift(s,a,b,SnowShoulder.fold(s,a,b));
+            drift+=bank*(5+9*cap)+f.ice*(4+4*f.lee);
+        }
         return limit*AlpineShoulder.release(s,a,b)*r.rise()*(drift+14*f.ice+12*f.lip);
     }
 
@@ -124,11 +143,19 @@ final class AlpineGlacier {
         }
         double layers=(2+4*cold+bank)*(1-.62*fade(slope,.78,1.54));
         double ice=f.ice*(18+12*shelter)+9*f.lip;
-        int depth=(int)Math.clamp(Math.round((layers+ice)*(.30+.70*fade(excess,0,63))),1,50);
+        double cover=.30+.70*fade(excess,0,63);
+        if(s.valleyScale().drifts()) {
+            double drift=SnowShoulder.drift(s,a,b,SnowShoulder.fold(s,a,b));
+            // 保持零度边界的薄雪。冷侧约二十格内，凹槽先填满，凸肋较晚压实。
+            double onset=fade(excess,0,31-15*drift);
+            cover+=onset*(1-cover)*(.72+.28*drift);
+            layers+=(1-fade(slope,.38,1.26))*drift*(7+6*flat+5*cold);
+        }
+        int depth=(int)Math.clamp(Math.round((layers+ice)*cover),1,50);
         int snow=depth;
         if(front)snow=0;
         else if(f.ice>.24)snow=Math.min(depth,(int)Math.round(3+flat*(4+6*shelter)));
-        else if(depth>11 && shelter>.59)snow=depth-3;
+        else if(depth>11 && shelter>.59 && (!s.valleyScale().drifts() || high>=371))snow=depth-3;
         return new AlpineSoil(0,-1,new SnowDrift(depth,depth,snow,front || f.ice>.71));
     }
 }

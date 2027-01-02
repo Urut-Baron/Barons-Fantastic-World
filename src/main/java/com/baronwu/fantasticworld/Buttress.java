@@ -41,8 +41,9 @@ final class Buttress {
         if(high<86)return y;
         var t=s.relief().massif().traverse;
         double margin=Math.min(Math.abs(b-t.ridge(s,r,a)),Math.abs(b-AlpineShoulder.ridge(s,r,a)));
-        double blend=fade(a,-1220,-865)*(1-fade(a,-375,-98))*fade(high,86,330)
-                *fade(d,58,142)*fade(margin*r.scale(),16,74)*(1-fade(Math.abs(b),1720,2030))
+        boolean drift=s.valleyScale().drifts();
+        double blend=fade(a,-1220,-865)*(1-fade(a,drift?-321:-375,-98))*fade(high,86,drift?206:330)
+                *fade(d,58,drift?110:142)*fade(margin*r.scale(),16,74)*(1-fade(Math.abs(b),1720,2030))
                 *AlpineShoulder.release(s,a,b);
         if(blend<=0)return y;
         // 两组切向不同的山槽在半山交汇。贴着谷底的那面向坡脚流动，避免连续光面。
@@ -83,6 +84,8 @@ final class Buttress {
                     +fade(tilt,364,457)-fade(tilt,457,513);
             relief+=root*(26*flank+31*divide-30*(1-veins)-.81*excess+51*(terrace-.38));
         }
+        // alpha.114 以分支冲沟和错位坡肩替换主槽长壁的部分旧起伏。
+        if(s.valleyScale().drifts())relief=AlpineErosion.wall(s,r,a,b,d,high,relief);
         // 登山一侧前缘已由两道雪鞍抬高。再次叠加高肋会在缓坡上冒出孤立尖包。
         double approach=fade(a,-613,-341)*fade(across*t.side(),51,166)*(1-fade(Math.abs(across),431,722));
         relief*=1-.86*approach;

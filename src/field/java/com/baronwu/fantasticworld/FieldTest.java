@@ -44,7 +44,7 @@ public class FieldTest {
         w=world;
         var planet=AtlasSettings.active.planet();
         System.out.println("FIELD START "+w.getSeed()+" "+w.getChunkSource().getGenerator()+" "+planet.options().valley());
-        if(w.getSeed()!=487361L||!planet.options().valley().buttresses()||!(w.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator))throw new AssertionError();
+        if(w.getSeed()!=487361L||!planet.options().valley().drifts()||!(w.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator))throw new AssertionError();
         s=planet.valleys().get(3); k=s.divide().scale();
         var g=w.getChunkSource().getGenerator();
         var state=w.getChunkSource().randomState();
@@ -144,7 +144,7 @@ public class FieldTest {
     }
     void forest()throws Exception {
         chunks.clear();
-        int total=0,snow=0,wood=0,thick=0;
+        int total=0,snow=0,wood=0,thick=0;int[] dust=new int[9];
         int[] counts=new int[3],trees=new int[3];
         try(var out=new PrintWriter("snow.tsv")) {
             for(int z=5712;z<5840;z++)for(int x=61712;x<61840;x++) {
@@ -153,7 +153,7 @@ public class FieldTest {
                 boolean log=at(c,h).is(BlockTags.LOGS);
                 int trunk=0;
                 if(log){wood++;while(at(c,h).is(BlockTags.LOGS)&&trunk<40){h--;trunk++;}}
-                if(at(c,h).is(Blocks.SNOW))h--;
+                int n=at(c,h).is(Blocks.SNOW)?at(c,h).getValue(SnowLayerBlock.LAYERS):0;dust[n]++;if(n>0)h--;
                 int depth=0;
                 while(depth<54&&at(c,h-depth).is(Blocks.SNOW_BLOCK))depth++;
                 if(depth>0)snow++;if(depth>=8)thick++;
@@ -165,6 +165,7 @@ public class FieldTest {
             }
         }
         System.out.println("FIELD forest chunks="+chunks.size()+" total="+total+" snow="+snow+" thick="+thick+" logs="+wood+" byBand="+Arrays.toString(trees)+"/"+Arrays.toString(counts));
+        System.out.println("FIELD floating "+Arrays.toString(dust));
         verify(snow>500&&wood>20,"forest");
     }
     void crown()throws Exception {

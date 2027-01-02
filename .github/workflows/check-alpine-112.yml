@@ -51,7 +51,22 @@ jobs:
 
       - name: Show public client images
         run: |
-          for i in 1 2 3; do convert run-qa/view$i.png -resize 960x -quality 90 "live$i.jpg"; done
+          cat > Jpg.java <<'END'
+          import javax.imageio.ImageIO;
+          import java.awt.image.BufferedImage;
+          import java.io.File;
+          class Jpg {
+             public static void main(String[] args)throws Exception {
+               for(int i=1;i<=3;i++) {
+                 var src=ImageIO.read(new File("run-qa/view"+i+".png"));
+                 var dst=new BufferedImage(src.getWidth(),src.getHeight(),BufferedImage.TYPE_INT_RGB);
+                 var g=dst.createGraphics();g.drawImage(src,0,0,null);g.dispose();
+                 ImageIO.write(dst,"jpeg",new File("live"+i+".jpg"));
+               }
+             }
+          }
+          END
+          java -Djava.awt.headless=true Jpg.java
       - name: Public seed samples
         run: |
           for f in live*.jpg; do
@@ -86,7 +101,7 @@ jobs:
                   jvmArgument '-Xmx5100m'
                   jvmArgument '-XX:ActiveProcessorCount=4'
                   systemProperty 'neoforge.enabledGameTestNamespaces','barons_fantastic_world'
-                  systemProperty 'patchOnly','true'
+                  systemProperty 'bridgeOnly','false'
               }
           }
           tasks.register("prepareFieldWorld") {
