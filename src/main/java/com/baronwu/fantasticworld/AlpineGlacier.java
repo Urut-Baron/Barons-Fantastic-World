@@ -14,12 +14,13 @@ final class AlpineGlacier {
     // 主冰川从高鞍向原有冰槽收束。两股支冰从内峰侧下泄，在接入主槽前形成悬冰坎。
     // 有意让两侧末端错开。少量横向起伏沿下游拉长，不能把冰舌切成碎块。
     record Flow(double ice,double lip,double lee) {}
-    private static Flow flow(Site s,AlpineDivide r,double a,double b) {
+    static Flow flow(Site s,AlpineDivide r,double a,double b) {
         var t=s.relief().massif().traverse;
         double bend=s.noise(b/114,a/267,11110);
         double longAxis=b+.22*a+34*bend;
         double lee=1-fade(Math.abs(s.noise(longAxis/86,a/226,11111)+.24*s.noise(longAxis/32,a/99,11112)),.04,.49);
         if(a< -1490 || a> -278 || Math.abs(b-t.middle())>710)return new Flow(0,0,lee);
+        if(s.valleyScale().snowfields())return tributaries(s,r,t,a,b,bend,lee);
         double approach=fade(a,-1080,-687);
         double center=(1-approach)*t.axis(a)+approach*r.center(s,a,0);
         double width=t.width(a)*(1.26-.41*approach)+13*bend;
@@ -39,6 +40,33 @@ final class AlpineGlacier {
             ice=Math.max(ice,lobe*(1-fade(a,end-8,end+14)));
         }
         return new Flow(ice,lip,lee);
+    }
+
+    // alpha.112 两侧冰流在不同高度并进同一条弯曲中线。支流收窄前已经与干流重叠，
+    // 冰坎仅在汇流的外侧露头，不用高频噪声把整条冰河打断。
+    private static Flow tributaries(Site s,AlpineDivide r,AlpineTraverse t,double a,double b,double bend,double lee) {
+        double turn=fade(a,-1088,-747);
+        double center=t.axis(a)+turn*(r.center(s,a,0)-t.axis(a));
+        double width=t.width(a)*(1.22-.55*turn)+10*bend;
+        double v=b-center;
+        double trunk=(1-fade(Math.abs(v)/width,.36,1.24))*fade(a,-1490,-1200)*(1-fade(a,-555,-278));
+        if(a< -1240 || a> -584)return new Flow(trunk,0,lee);
+        double side=v*t.side()>0?t.side():-t.side();
+        double end=-734+57*side;
+        double merge=fade(a,-1128,end);
+        double offset=(.83*t.halfGap()+43*bend+21*s.noise(a/115,side,11214))*(1-merge);
+        double lateral=Math.abs(side*v-offset)/(84-30*merge);
+        double branch=fade(a,-1240,-1050)*(1-fade(lateral,.27,1.23))*(1-fade(a,end-37,end+63));
+        double rim=branch*fade(a,end-223,end-119)*(1-fade(a,end-88,end-36));
+        double breakage=fade(Math.abs(v)/width,.59,1.13);
+        return new Flow(Math.max(trunk,branch),rim*breakage,lee);
+    }
+
+    // 河床与水位不变。冰舌中段伸得更远，边缘提前露水，融化端只留零散薄冰。
+    static double tongue(Site s,double a,double b,double bank,double frost) {
+        double reach=fade(-a,145,298)*(1-fade(-a,420,565));
+        double edge=fade(bank,.24,.89);
+        return frost+reach*(.16-.32*edge+.086*s.noise(a/58,b/33,11211));
     }
 
     // 雪堆增加实高。仅抬升山内高处，避开两座峰顶、裸岩肋、河床和两条可走的脊顶。
@@ -71,14 +99,29 @@ final class AlpineGlacier {
         double shelter=fade(.49*f.lee+.65*hollow+.28*shade-.13*wind-.15*grain,-.14,.74);
         double cold=fade(excess,1,152);
         double hold=.78+.33*cold+.36*shelter+.24*fade(high,315,662)+.10*f.ice;
+        // alpha.112 宽峰肩在原有冰斗下方更陡。斜槽多留雪，凸肋仍露岩，硬上限不变。
+        if(s.valleyScale().snowfields() && high>240 && a<0) {
+            double chute=s.noise((b+.32*a+23*f.lee)/67,a/192,11213);
+            hold+=fade(high,240,431)*(.23+.19*chute);
+        }
         // 收缩的山组只给积雪缓冲一小段额外坡度，仍然按实际陡度切断积雪。
         hold+=.22*fade(r.rise()/r.scale(),1,1.82)*cold;
         double window=f.lip+.27*f.ice;
         boolean front=window>.62 && slope>.66;
+        // 汇流处的压实冰沿流向成束外露，鞍面上方仍让积雪与冰碛占主导。
+        if(s.valleyScale().snowfields() && f.ice>.62 && a> -994) {
+            double slit=s.noise(a/121,(b+.21*a)/23,11212);
+            front|=slope>.38 && f.ice+.24*slit+.19*fade(a,-994,-804)>1.05;
+        }
         if(!front && (slope>Math.min(1.72,hold) || face>=4))return BARE;
         // 薄雪接回原融雪带，缓坡三至八格，背风凹地在其上堆成雪包。厚冰里仍有积雪顶。
         double flat=1-fade(slope,.29,1.17);
         double bank=flat*(4+10*shelter)+3*Math.max(0,hollow);
+        // alpha.112 低位开阔槽在同一坡度上多存松雪，迎风凸肩只留薄雪供林木扎根。
+        if(s.valleyScale().snowfields()) {
+            double belt=SnowShoulder.belt(a,b,high);
+            if(belt>0)bank+=belt*(1-fade(slope,.55,1.16))*(4-5*SnowShoulder.fold(s,a,b));
+        }
         double layers=(2+4*cold+bank)*(1-.62*fade(slope,.78,1.54));
         double ice=f.ice*(18+12*shelter)+9*f.lip;
         int depth=(int)Math.clamp(Math.round((layers+ice)*(.30+.70*fade(excess,0,63))),1,50);

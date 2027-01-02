@@ -11,6 +11,8 @@ import net.minecraft.world.level.storage.LevelResource;
  * 全局预览与世界配置的读写入口。alpha.104 风蚀版依次读 terrain.aeolianMesas 和 aeolianGardens，
  * alpha.105 alpinePasses 和 aeolianGalleries 随 terrain 保存，
  * alpha.111 alpineExpedition 在双湖山组启用双脊、风积雪、冰川与分层湖色。
+ * alpha.113 alpineButtresses 独立记录山体分脊和侧谷岩桥。
+ * alpha.112 alpineSnowfields 将分水岭雪肩、低坡雪林与冰河作为同一代地形保存。
  * alpha.110 alpineCirques 控制宽雪肩、两级湖盆和厚岩肋，仅新世界默认打开。
  * alpha.109 terrain.valley().traverse() 随山组保存，缺键的旧存档保留原来的剖面。
  * 与其他地貌一起由 TerrainOptions 读写，预览和服务端用各自世界的配置创建 Planet。

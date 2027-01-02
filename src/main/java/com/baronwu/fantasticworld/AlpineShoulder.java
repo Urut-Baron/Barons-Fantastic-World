@@ -44,6 +44,7 @@ final class AlpineShoulder {
         double rise=p+.042*rolling*Math.sin(5*Math.PI*p)*fade(p,0,.18)*(1-fade(p,.8,1));
         double crest=-56+588*rise+rolling*(14*s.noise(a/201,1,11103)+6*s.noise(a/86,1,11104))
                 -.22*Math.max(0,a-START);
+        if(s.valleyScale().snowfields())crest-=hollow(a);
         double shoulder=Math.sqrt(v*v+48*48)-48;
         double edge=fade(x,30,154);
         double breaks=edge*(18*AlpineSpur.flute(s,a,b)+15*s.noise(a/93,b/71,11105));
@@ -90,6 +91,20 @@ final class AlpineShoulder {
             double sculpt=shift*(17*(folds-.55)+.15*sweep+9*ribs+.71*cut+13*tongue);
             // 原有侧峰带约四十格雪帽。逐步接出雪肩，避免每个侧峰只露一个岩锥。
             double cap=(i<2?18:38)*(1-fade(length,35,275));
+            // alpha.112 主峰向谷地伸出最长的肩。两侧用各峰已有的展宽率与倾角，
+            // 把落差从上部斜面移向坡脚，避免对八个峰统一加高或横向缩放山组。
+            if(s.valleyScale().snowfields()) {
+                double scale=i==0?1.28:i==1?1.05:.58+.57*q.spread();
+                double branch=Math.abs(v-u*(q.lean()+.24*Math.signum(q.b()))+.65*sweep);
+                double spur=(1-fade(branch,26,191))*fade(u,0,215);
+                double reach=(.16+.055*tongue+.12*spur)*scale;
+                double toe=1-fade(span,242+67*spur,507+82*spur);
+                // 同机位发现短峰变平。让峰尖先按旧斜率下降，肩宽在约 150 格处才完全展开。
+                loss-=reach*span*toe*fade(length,41,155);
+            }
+            // alpha.113 让峰尖先收拢成不对称的刃脊，再向谷内分出有高差的支撑脊。
+            if(s.valleyScale().buttresses())
+                sculpt+=Buttress.crest(s,q,i,u,v,length,sweep);
             roof=Math.max(roof,q.height()+cap-loss+sculpt);
         }
         double shape=fade(near,5,68)*(1-fade(near,384,662));
@@ -108,8 +123,23 @@ final class AlpineShoulder {
         // 让同一冰斗中约四分之一的坡长承担主要落差，雪台顺着肋部的侧倾转弯。
         double shift=107*(fade(step,.35,.65)-step);
         double wall=fade(d,58,156)+(1-fade(d,58,156))*fade(-a,707,862);
+        // alpha.112 低雪坡让出大半岩坎振幅给宽浅雪槽，高处仍保留原来的层理。
+        if(s.valleyScale().snowfields())bench*=1-.76*SnowShoulder.belt(a,b,h);
         y+=bench*wall*ring*r.rise()*(.49*shift+7*(folds-.5)+.28*cut);
         return protectRim(r,old,y);
+    }
+
+    // alpha.112 水道留下完整河岸，坡脚仍在原位。迎谷孤立丘顶消去约三成相对高差。
+    static double foothills(AlpineDivide r,double a,double b,double d,double y) {
+        if(a<=-395 || a>=1300 || d<=82 || Math.abs(b)>=2040 || r.rise()<=0)return y;
+        double h=(y-r.head())/r.rise();
+        double front=fade(a,-395,62)*(1-fade(a,847,1300))*(1-fade(Math.abs(b),1380,2040));
+        return y-front*fade(d,82,197)*fade(h,-64,109)*.32*Math.max(0,h+41)*r.rise();
+    }
+
+    // 向谷底打开视线时，两条分水脊的起点、雪鞍和岩团不动。缓长的纵坡避免多出高台阶。
+    static double hollow(double a) {
+        return 39*fade(a,-568,77)*(1-fade(a,241,883));
     }
 
     // 外翼岩面向谷头收束时，不能把原来的台缘分水岭一同压低。

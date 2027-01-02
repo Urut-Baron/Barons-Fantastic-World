@@ -12,7 +12,7 @@ import static com.baronwu.fantasticworld.PeakHeight.fade;
  * alpha.111 用本山组已完成的高度场安放岩桥、孤峰、浮岛。只在装饰和预览时取用。
  * 不读取邻区块，也不能在高度计算里回调 plan。每个景观按本列绝对坐标裁切。
  */
-record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
+record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island,IceBridge ice) {
     record Column(int bottom,int top,boolean meadow,boolean snow) {}
     record Arch(double a,double b,double span,int y,int rise) {
         Column column(Site s,double u,double v) {
@@ -20,6 +20,17 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
             if(Math.abs(t)>1.04 || Math.abs(u-a)>92)return null;
             double fork=s.noise(v/83,u/86,11141);
             double bend=11*fork+13*(1-t*t);
+            // alpha.113 侧谷残存的岩槛，岩脚向坡内张开。侧边的侵蚀缺口与桥腹一起变化。
+            if(s.valleyScale().buttresses()) {
+                double fissure=s.noise(v/33,u/39,11312);
+                double half=28+19*t*t+6*fork+6*fissure;
+                double x=(u-a-bend)/half;
+                if(Math.abs(x)>=1)return null;
+                double mass=Math.sqrt(1-x*x),heel=Math.pow(t,4);
+                int top=(int)Math.floor(y+rise*(1-t*t)+8*fork+5*fissure+8*mass+5*t);
+                int depth=(int)Math.ceil((17+.12*span+54*heel+7*fissure)*mass);
+                return new Column(top-Math.max(3,depth),top,false,true);
+            }
             double half=21+8*t*t+4*s.noise(v/51,0,11142);
             double edge=Math.abs(u-a-bend)/half;
             if(edge>1)return null;
@@ -55,7 +66,46 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
         return Math.max(c.floor(),c.waterline());
     }
 
+    // alpha.113 冰桥留在主槽，天然岩桥移到与登山路线相反的侧谷。
+    // 先检查整片拱脚，再按峡谷实际宽度选最短可用跨径。不靠提高桥面追求净空。
+    private static Arch sideBridge(Site s) {
+        var r=s.divide();
+        var trail=s.relief().massif().traverse;
+        double k=r.scale(),best=Double.NEGATIVE_INFINITY;
+        Arch choice=null;
+        for(int i=0;i<12;i++) {
+            double a=-621+22*i+9*Planet.point(i,0,s.seed()^11313);
+            double b=r.center(s,a,-trail.side());
+            double bed=ground(s,a+13,b);
+            if(bed<0)continue;
+            for(int span=91;span<=153;span+=10) {
+                double gap=Math.min(Math.abs(b-trail.ridge(s,r,a)),Math.abs(b-AlpineShoulder.ridge(s,r,a)));
+                if((gap-span)*k<28 || Math.abs(b-r.center(s,a,0))<span+249)continue;
+                double left=Double.POSITIVE_INFINITY,right=left;
+                for(int j=-1;j<=1;j++) {
+                    left=Math.min(left,ground(s,a+j*16,b-span));
+                    right=Math.min(right,ground(s,a+j*16,b+span));
+                }
+                int rise=(int)Math.round(16+.10*span*k);
+                int top=(int)Math.min(Math.min(left,right)-17,bed+58);
+                if(top<bed+38 || top>r.head()+r.rise()*463)continue;
+                var arch=new Arch(a,b,span,top,rise);
+                double clear=100;
+                for(int j=-2;j<=2;j++) {
+                    double v=b+j*span*.12;
+                    clear=Math.min(clear,arch.column(s,a+13,v).bottom()-ground(s,a+13,v));
+                }
+                if(clear<18)continue;
+                double score=15*Planet.point(i,span,s.seed()^11314)-.36*span-.075*Math.abs(left-right);
+                if(score>best) {best=score;choice=arch;}
+                break;
+            }
+        }
+        return choice;
+    }
+
     private static Arch bridge(Site s) {
+        if(s.valleyScale().buttresses())return sideBridge(s);
         var r=s.divide();
         Arch found=null;
         double best=0;
@@ -107,9 +157,11 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
     static AlpineLandmarks plan(Site s) {
         // 各自抽签。只有地形合适的山组才有岩桥，浮岛为约一成的偶遇。
         long key=s.seed()^11147;
-        return new AlpineLandmarks(Planet.point(0,0,key)<.22?bridge(s):null,
+        var rock=Planet.point(0,0,key)<.22?bridge(s):null;
+        return new AlpineLandmarks(rock,
                 Planet.point(1,0,key)<.13?column(s,false):null,
-                Planet.point(2,0,key)>.75?column(s,true):null);
+                Planet.point(2,0,key)>.75?column(s,true):null,
+                s.valleyScale().snowfields()?IceBridge.plan(s,rock):null);
     }
 
     private static boolean write(WorldGenLevel world,BlockPos.MutableBlockPos pos,Site s,int x,int z,
@@ -210,6 +262,19 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island) {
                     && (a< -1090 || Math.min(Math.abs(b-s.relief().massif().traverse.ridge(s,s.divide(),a)),
                     Math.abs(b-AlpineShoulder.ridge(s,s.divide(),a)))*k>18))
                 changed|=cornice(world,pos,s,pole,x,z,heights,(z-z0+pad)*stride+x-x0+pad,stride);
+            // alpha.112 只写本列地面上方的空气。蓝冰心、浮冰外壳和薄雪与安山岩拱分开。
+            if(ice!=null) {
+                var slice=ice.column(s,a,b);
+                if(slice!=null) {
+                    int y=world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+                    for(int h=Math.max(y,slice.bottom());h<=slice.top();h++) {
+                        if(!world.isEmptyBlock(pos.set(x,h,z)))continue;
+                        var block=h>=slice.snow()?Blocks.SNOW_BLOCK:
+                                h<slice.bottom()+2 || h>=slice.snow()-1?Blocks.PACKED_ICE:Blocks.BLUE_ICE;
+                        changed|=world.setBlock(pos,block.defaultBlockState(),2);
+                    }
+                }
+            }
             Column c=arch==null?null:arch.column(s,a,b);
             if(c==null && pillar!=null)c=pillar.column(s,a,b);
             if(c==null && island!=null)c=island.column(s,a,b);

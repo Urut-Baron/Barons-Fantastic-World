@@ -176,6 +176,9 @@ final class CascadeValley {
         // alpha.96 用原版八档水量表示出山缓坡。水流向下，LEVEL 从 0 增到 7 后落入下一格。
         // 只按距各自河心的横距错开水纹，用山组横坐标会让弯道的河心在缓坡上逆流。
         double frost=fade(-a,104,545);
+        // alpha.112 只改变上游冻结轮廓。瀑口、两湖及下游暖水沿用原来水位和流量。
+        if(s.valleyScale().snowfields() && a< -145 && a> -565)
+            frost=AlpineGlacier.tongue(s,a,b,bank,frost);
         if(!s.rim() || a<=-104 || fall!=0)
             return new Meltwater(bank,(int)Math.floor(y),depth,frost,fall,0);
         double flow=fade(a,-104,0)*fade(Math.abs(first)*r.scale(),3,21)*fade(Math.abs(last)*r.scale(),4,24);
@@ -391,10 +394,16 @@ final class CascadeValley {
         var w=a< -1090 ? Meltwater.at(r,s,a,b) : water(r,s,a,b,arm,offsetToRiver);
         // alpha.109 谷肩和翼脊都定高后再接入高鞍。先塑山后铺水，避免新脊抬高河床。
         if(s.valleyScale().expedition())height=AlpineShoulder.crowns(s,r,a,b,d,height);
+        // alpha.112 在两条步行脊与湖岸定高之前收低挡住远峰的前山。
+        if(s.valleyScale().snowfields())height=AlpineShoulder.foothills(r,a,b,d,height);
         if(s.valleyScale().traverse() && AlpineTraverse.inRange(a,b))
             height=s.relief().massif().traverse.shape(s,r,a,b,d,height);
         // alpha.111 加上后峰和外侧雪鞍后再刻湖岸，保持原河床及两座湖水位。
         if(s.valleyScale().expedition())height=AlpineShoulder.shape(s,r,a,b,d,height);
+        // alpha.112 起伏在湖岸与水床之前定形，不能在水面上另堆雪丘。
+        if(s.valleyScale().snowfields())height=SnowShoulder.relief(s,r,a,b,d,height);
+        // alpha.113 在双脊和冰斗接合之后刻出有宽度的支肋，河床与湖岸仍最后定高。
+        if(s.valleyScale().buttresses())height=Buttress.wall(s,r,a,b,d,height);
         if(s.valleyScale().cirques() && a> -663 && a<1710 && d>112) {
             var group=s.relief().massif();
             height=group.tarn.bankSlope(s,a,b,d,height);

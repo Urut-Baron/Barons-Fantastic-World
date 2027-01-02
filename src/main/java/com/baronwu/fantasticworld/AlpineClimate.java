@@ -32,7 +32,10 @@ final class AlpineClimate {
             double outer=r.center(s,a,b<mid?-1:1);
             double flank=fade(Math.min(Math.abs(b-mid),Math.abs(b-outer)),73,217);
             double reach=fade(a,-640,112)*(1-fade(a,674,1160))*(1-fade(Math.abs(b),1050,1710));
-            snow+=r.rise()*flank*reach*((s.valleyScale().cirques()?218:265)+38*s.noise(a/163,b/211,10920));
+            // alpha.112 仅在后段侧坡让残雪沿浅槽下探；前山草坡和谷底暖区上限仍独立。
+            double retreat=s.valleyScale().snowfields()?fade(-a,12,308)*(1-fade(-a,490,640)):0;
+            double pocket=retreat==0?0:retreat*(64-21*SnowShoulder.fold(s,a,b));
+            snow+=r.rise()*flank*reach*((s.valleyScale().cirques()?218:265)+38*s.noise(a/163,b/211,10920)-pocket);
         }
         // 与客户端的避风谷底共用暖区上限，不能让同一列既盖上永久积雪又被判成雨区。
         return s.crests()?Math.max(snow,r.head()+MIN_COLD*r.rise()+Math.min(275,EDGE_RISE*valleyEdge(a))):snow;

@@ -24,8 +24,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     }
 
     record Valley(double width,double height,boolean plateauFloor,boolean spurs,boolean ranges,boolean divides,boolean cascades,
-                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds,boolean rim,boolean front,boolean crests,boolean runoff,boolean passes,boolean traverse,boolean cirques,boolean expedition) {
-        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
+                  boolean fan,boolean massifs,boolean snowBelts,boolean faces,boolean saddles,boolean shoulders,boolean watersheds,boolean rim,boolean front,boolean crests,boolean runoff,boolean passes,boolean traverse,boolean cirques,boolean expedition,boolean snowfields,boolean buttresses) {
+        static final Valley NORMAL=new Valley(1,1,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
     }
     record Land(double continent,double island,double chain) {
         static final Land NORMAL=new Land(1,1,1);
@@ -41,7 +41,7 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
     TerrainOptions(Band plateau,Band grassland,Band mountain,Band ocean,Band rift,double transition) {
         // alpha.91 风蚀沙漠是独立地貌：旧式构造（LEGACY 与旧检查）默认关闭，避免改动既有对照基准。
         this(plateau,grassland,mountain,ocean,rift,new Band(0,1),"aeolian",false,false,false,false,false,false,transition,
-                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
+                new Valley(1,1,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false),Land.NORMAL,false);
     }
 
     // alpha.77 的 1× 对应旧内部尺度 0.50。存档用版本标记，避免每次加载重复缩小。
@@ -105,12 +105,16 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         boolean cirques=traverse && Boolean.parseBoolean(p.getProperty("alpineCirques",world?"false":"true"));
         // alpha.111 旧世界保留原有高度、群系与峰间鞍面。缺水修复不需要更换高度场。
         boolean expedition=cirques && Boolean.parseBoolean(p.getProperty("alpineExpedition",world?"false":"true"));
+        // alpha.112 雪肩、林带和冰桥共同切换。旧世界不能只加载半条新冰河。
+        boolean snowfields=expedition && Boolean.parseBoolean(p.getProperty("alpineSnowfields",world?"false":"true"));
+        // alpha.113 旧世界保留原桥位与山面，避免跨区块出现半截岩桥。
+        boolean buttresses=snowfields && Boolean.parseBoolean(p.getProperty("alpineButtresses",world?"false":"true"));
         boolean galleries=gardens && Boolean.parseBoolean(p.getProperty("aeolianGalleries",world?"false":"true"));
         return new TerrainOptions(table,Band.read(p,"grassland"),Band.read(p,"mountain"),
                 Band.read(p,"ocean"),Band.read(p,"rift"),aeolian,biomeChoice(p),aeolianClimate,aeolianErosion3d,aeolianStructures,mesas,gardens,galleries,
                 legacy?number(p,"plateauTransition",1,.5,4):DEFAULT.transition(),
                 new Valley(number(p,"valleySize",1,.5,1.5),vertical(p,"valley"),floor,spurs,ranges,
-                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds,rim,front,crests,runoff,passes,traverse,cirques,expedition),
+                        divides,cascades,fan,massifs,belts,faces,saddles,shoulders,watersheds,rim,front,crests,runoff,passes,traverse,cirques,expedition,snowfields,buttresses),
                 new Land(vertical(p,"continent"),vertical(p,"island"),vertical(p,"archipelago")),!legacy);
     }
 
@@ -142,6 +146,8 @@ record TerrainOptions(Band plateau, Band grassland, Band mountain, Band ocean, B
         p.setProperty("alpineTraverse",Boolean.toString(valley.traverse()));
         p.setProperty("alpineCirques",Boolean.toString(valley.cirques()));
         p.setProperty("alpineExpedition",Boolean.toString(valley.expedition()));
+        p.setProperty("alpineSnowfields",Boolean.toString(valley.snowfields()));
+        p.setProperty("alpineButtresses",Boolean.toString(valley.buttresses()));
         p.setProperty("aeolianGalleries",Boolean.toString(aeolianGalleries));
         p.setProperty("aeolianGardens",Boolean.toString(aeolianGardens));
         if(!scaled) {
