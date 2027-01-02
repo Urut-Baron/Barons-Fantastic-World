@@ -4,9 +4,8 @@ on:
     branches: [gpt/snowfields-qa112]
 permissions:
   contents: read
-  actions: read
 jobs:
-  archive:
+  compatibility:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -17,52 +16,40 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: actions/download-artifact@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          name: BFW-113-Arch
-          run-id: 53293935238
-          github-token: ${{ github.token }}
-          path: arch
-      - run: java -Djava.awt.headless=true Plate.java arch
-      - uses: actions/upload-artifact@v4
+          cache-read-only: true
+      - uses: actions/checkout@v4
         with:
-          name: BFW-113-Pictures-${{ github.job }}
-          path: samples/*.jpg
-      - name: Export public preview plates
+          ref: 1d73da708601f91ed6621be65bae3f6fb0dbae18
+          persist-credentials: false
+          path: original111
+          sparse-checkout: src/main/java
+      - uses: actions/checkout@v4
+        with:
+          ref: b797f645348ea44c14d1a14db13e9a4840e1a056
+          persist-credentials: false
+          path: original112
+          sparse-checkout: src/main/java
+      - name: Compare terrain against both unmodified revisions
         run: |
-          for f in samples/BFW-alpha113-*.jpg; do
-            test -s "$f"
-            echo "FILE ${f##*/} $(stat -c %s "$f")"
-            base64 -w 1024 "$f" | sed "s|^|PUBLIC ${f##*/} |"
+          cat >> build.gradle <<'GRADLE'
+          tasks.register("legacyPaths") {
+              dependsOn classes
+              doLast {
+                  file("compile.path").text = sourceSets.main.compileClasspath.asPath
+                  file("run.path").text = sourceSets.main.runtimeClasspath.asPath
+              }
+          }
+          GRADLE
+          bash gradlew --no-daemon --max-workers=3 legacyPaths
+          main=com.baronwu.fantasticworld.LegacyGrid
+          javac -proc:none --release 21 -encoding UTF-8 -cp "$(cat run.path)" -d probe LegacyGrid.java
+          for v in 111 112; do
+            find "original$v/src/main/java" -name '*.java' > sources.txt
+            javac -proc:none --release 21 -encoding UTF-8 -cp "$(cat compile.path)" -d "classes$v" @sources.txt LegacyGrid.java
+            java -cp "classes$v:$(cat run.path)" "$main" "$v" "saved-$v.bin"
+            java -cp "probe:$(cat run.path)" "$main" "$v" "read-$v.bin"
+            cmp "saved-$v.bin" "read-$v.bin"
+            echo "MATCH alpha.$v"
           done
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: BFW-113-Pictures-*
-          run-id: 53294506672
-          github-token: ${{ github.token }}
-          merge-multiple: true
-          path: samples
-      - name: Make and check the self-contained gallery
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const a = fs.readFileSync('alpha113.html','utf8');
-          let count=0;
-          const page=a.replace(/src="(BFW-alpha113-[a-z]+\.jpg)"/g, (_,name)=>{
-            const img=fs.readFileSync('samples/'+name);
-            if(img[0]!==255||img[1]!==216||img.at(-2)!==255||img.at(-1)!==217)throw Error('Bad JPEG '+name);
-            count++;
-            return 'src="data:image/jpeg;base64,'+img.toString('base64')+'"';
-          });
-          if(count!==5||page.includes('src="BFW-'))throw Error('Incomplete gallery');
-          fs.writeFileSync('BFW-alpha113.html',page);
-          fs.writeFileSync('gallery.js',page.split('<script>')[1].split('</script>')[0]);
-          NODE
-          node --check gallery.js
-          google-chrome --headless --disable-gpu --no-first-run --user-data-dir="$RUNNER_TEMP/album" --virtual-time-budget=6000 --dump-dom "file://$PWD/BFW-alpha113.html" > "$RUNNER_TEMP/gallery.html"
-          grep -q '60760, 785, 6343' "$RUNNER_TEMP/gallery.html"
-          grep -q 'aria-pressed="true"' "$RUNNER_TEMP/gallery.html"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BFW-alpha113-atlas
-          path: BFW-alpha113.html
