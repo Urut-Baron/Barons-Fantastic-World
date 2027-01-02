@@ -93,7 +93,17 @@ public final class AlpineSnowfieldsCheck {
                 if(Math.abs(j)<=2)check(slice.bottom()-floor>9,"low bridge");
             }
             var arch=m.landmarks(s).arch();
-            check(arch==null || Math.abs(ice.a()-arch.a())>56,"overlapping arches");
+            if(arch!=null) {
+                // alpha.113 不能只看顺谷间距。两个不同高度的桥从正面看仍可能摞在一起。
+                check(Math.abs(arch.b()-ice.b())>arch.span()+ice.span()+30,"stacked arches");
+                check(arch.span()<=153,"oversized arch");
+                for(int end:new int[]{-1,1}) {
+                    var foot=arch.column(s,arch.a(),arch.b()+end*arch.span());
+                    check(foot!=null && height(s,arch.a(),arch.b()+end*arch.span())>=foot.bottom(),"unseated arch");
+                }
+                var crown=arch.column(s,arch.a()+13,arch.b());
+                check(crown.top()-crown.bottom()>=16 && crown.bottom()-height(s,arch.a()+13,arch.b())>=17,"rock arch gap");
+            }
         }
         for(int a=-675;a<=140;a+=5) {
             double b=r.center(s,a,0);
@@ -123,6 +133,14 @@ public final class AlpineSnowfieldsCheck {
     public static void main(String[] args) {
         var p=new Properties();
         TerrainOptions.DEFAULT.write(p);
+        check(TerrainOptions.read(p,true).valley().buttresses(),"new arch flag");
+        p.remove("alpineButtresses");
+        var last=TerrainOptions.read(p,true);
+        check(last.valley().snowfields() && !last.valley().buttresses(),"alpha.112");
+        check(TerrainOptions.read(p,false).valley().buttresses(),"new default arch");
+        var site=Planet.create(487361,Geography.DEFAULT,last).valleys().get(3);
+        var oldBridge=site.relief().massif().landmarks(site);
+        check(oldBridge.ice().deck()==786 && oldBridge.ice().span()==75 && oldBridge.arch().span()==139,"alpha.112 bridge sites");
         p.remove("alpineSnowfields");
         var old=TerrainOptions.read(p,true);
         check(old.valley().expedition() && !old.valley().snowfields(),"legacy");
