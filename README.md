@@ -4,6 +4,24 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · JDK 21
 
 把模组 JAR 放入游戏实例的 `mods` 文件夹，新建世界时使用默认世界类型。专用服务器使用 `level-type=minecraft:normal`。
 
+## alpha.113　雪峰支脊、低坡雪林和冰河
+
+主峰下方的长肩伸向谷地，前山压低，近壁分成几条有高差的斜脊。低雪坡背风的凹处积雪较深，云杉沿凸脊分叉。两股支冰汇入冰舌，积雪覆盖的短冰桥横跨冰河。天然岩拱在另一侧的沟谷里寻找落脚点。
+
+**请新建默认世界查看。** 这次一并收录 alpha.112 的雪肩、雪林和汇流冰川。alpha.111 及更早存档缺少 `alpineSnowfields`，alpha.112 存档缺少 `alpineButtresses`，均保留各自的地形规则。升级旧世界、探索新区块或清除远景缓存都不会把旧岩桥移到侧沟。
+
+用公开种子 `487361`，赤道至极点保持默认 32,000 格。开启指令后可用 `/bfw go ascent`、`/bfw go ascent2` 找附近的两道登山脊，用 `/bfw go snowfield` 找雪鞍。下表列出该种子第四组山的固定观察位置，坐标为 X, Y, Z。
+
+| 观察点 | 坐标 | 看什么 |
+| --- | --- | --- |
+| 内脊 → 内鞍 | 60583, 559, 5697 → 61155, 1016.125, 6587 | 绕开岩簇，允许普通跳跃 |
+| 外脊 → 外鞍 | 60754, 543, 5617 → 61317, 1028, 6367 | 经草坡和雪面抵达另一处鞍部 |
+| 低位雪林 | 61796, 703, 5771 | 朝西俯看凸肩与林窗 |
+| 冰桥 | 60925, 775, 6449 | 朝东南看桥面和冰芯 |
+| 侧谷岩拱 | 60725, 830, 7031 附近 | 比较岩脚、拱腹与跨径 |
+
+[三版同机位](docs/BFW-alpha113-comparison.jpg) · [离线滑动对比](https://github.com/Urut-Baron/Barons-Fantastic-World/actions/runs/53294965296/artifacts/18464876552) · [雪林投影](docs/BFW-alpha113-forest.jpg) · [冰河与岩拱投影](docs/BFW-alpha113-ice.jpg) · [雪林与冰桥实机](docs/BFW-alpha113-client.jpg) · [岩拱实机](docs/BFW-alpha113-arch.jpg) · [双脊路线](docs/BFW-alpha113-routes.svg) · [方块剖面](docs/BFW-alpha113-blocks.svg) · [路点](docs/alpha113-routes.tsv) · [设计](docs/worldgen-design.md#buttresses-113) · [作者验证记录](docs/alpha113-checks.md)
+
 ## alpha.111　两条登山脊、风积雪与悬湖瀑布
 
 从山谷仰望，远处的雪岭衔接主峰和侧峰，近处仍能看到峰间低鞍。缓坡和背风侧堆起雪包，冰舌从上方的雪原向下延伸，陡壁露出成片岩石。沿浅薄荷色草脊上行，穿过树林、花坡和错开的岩簇，可以从两侧走到不同的雪鞍。直上主峰仍有落差。部分山组还能遇到天然岩桥、顶上长树的岩柱和少见的浮岛。
