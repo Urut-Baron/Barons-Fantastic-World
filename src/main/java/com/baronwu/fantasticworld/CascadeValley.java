@@ -402,6 +402,8 @@ final class CascadeValley {
         if(s.valleyScale().expedition())height=AlpineShoulder.shape(s,r,a,b,d,height);
         // alpha.112 起伏在湖岸与水床之前定形，不能在水面上另堆雪丘。
         if(s.valleyScale().snowfields())height=SnowShoulder.relief(s,r,a,b,d,height);
+        // alpha.113 在双脊和冰斗接合之后刻出有宽度的支肋，河床与湖岸仍最后定高。
+        if(s.valleyScale().buttresses())height=Buttress.wall(s,r,a,b,d,height);
         if(s.valleyScale().cirques() && a> -663 && a<1710 && d>112) {
             var group=s.relief().massif();
             height=group.tarn.bankSlope(s,a,b,d,height);
