@@ -23,6 +23,14 @@ record IceBridge(double a,double b,double span,int deck,double radius) {
         int top=deck+(int)Math.round(8*crown+4*round+1.7*scour);
         int cap=1+(int)Math.round(2*round*fade(scour,-.65,.38));
         int thickness=4+(int)Math.round(round*(9+24*t*t*t*t));
+        if(s.valleyScale().drifts()) {
+            // 冰檐在下游一侧堆起，冰腹向桥脚逐渐变厚。拱心净空仍由实测谷底筛选。
+            double bank=fade((u-bend(t))/radius+.37*scour,-.63,.66);
+            int lip=(int)Math.round(round*(1+3*bank)*crown);
+            top+=lip;
+            cap+=(int)Math.round(lip*.68);
+            thickness+=lip+(int)Math.round(round*(1+7*t*t+2*bank));
+        }
         return new Slice(top-thickness,top-cap+1,top);
     }
 
