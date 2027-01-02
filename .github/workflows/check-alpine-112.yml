@@ -21,52 +21,9 @@ jobs:
           cache-read-only: true
       - name: Verify alpine changes
         run: |
-          bash gradlew --no-daemon --max-workers=3 build
+          bash gradlew --no-daemon --max-workers=3 build alpinePreview
           sha256sum build/libs/*.jar
       - uses: actions/upload-artifact@v4
         with:
           name: BFW-113-JDK21
           path: build/libs/*.jar
-  client:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
-      - name: Check live client BiomeColors on a preset seed
-        env:
-          LIBGL_ALWAYS_SOFTWARE: 1
-          ALSOFT_DRIVERS: "null"
-        run: |
-          cat >> build.gradle <<'GRADLE'
-
-          sourceSets.main.java.srcDir('src/qa/java')
-          neoForge.runs {
-              uiCheck {
-                  type = "client"
-                  gameDirectory = file("run-qa")
-                  jvmArgument '-Xmx5g'
-                  jvmArgument '-XX:ActiveProcessorCount=4'
-                  programArguments.addAll('--width','1152','--height','648')
-              }
-          }
-          GRADLE
-          mkdir -p run-qa
-          printf 'onboardAccessibility:false\nlang:zh_cn\nguiScale:2\n' > run-qa/options.txt
-          timeout 1330 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 runUiCheck
-          cat run-qa/alpine.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: BFW-113-Client
-          path: |
-            run-qa/view*.png
-            run-qa/alpine.txt

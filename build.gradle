@@ -45,7 +45,8 @@ tasks.named('test') { failOnNoDiscoveredTests = false }
 }
 
 // alpha.111 显式运行 alpinePreview 才生成新旧两版同视角预览，普通构建不写入图片。
-def alpineViews = ['legacy', 'current'].collect { viewName ->
+// alpha.113 独立保留已交付的雪林版，三组输出各自使用不同文件名。
+def alpineViews = ['legacy', 'snowfields', 'current'].collect { viewName ->
     tasks.register("alpinePreview${viewName.capitalize()}", JavaExec) {
         dependsOn testClasses
         classpath = sourceSets.test.runtimeClasspath + sourceSets.main.runtimeClasspath

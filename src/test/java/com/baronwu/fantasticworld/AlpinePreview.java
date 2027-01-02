@@ -12,6 +12,7 @@ import static com.baronwu.fantasticworld.HangingValleys.Site;
 /**
  * alpha.111 用实际高度、坡度、冰川和湖岸判定做同机位透视预览，供版本回归检查。
  * alpha.112 每两格一个顶点，两代均按 alpha.111 层理着色。林木是选址估计，冰桥按实体剖面投影。
+ * alpha.113 三代机位固定，第四山组同屏投影岩拱和冰桥，避免漏看叠桥。
  * 不运行植被装饰，不读取玩家世界。光照和岩石色按材质近似。
  */
 public final class AlpinePreview {
@@ -33,12 +34,14 @@ public final class AlpinePreview {
                 | (int)((c&255)*(1-t)+(d&255)*t);
     }
 
-    AlpinePreview(boolean legacy) {
+    AlpinePreview(int version,int group) {
+        boolean legacy=version==111;
         var props=new Properties();
         TerrainOptions.DEFAULT.write(props);
+        if(version<=112)props.remove("alpineButtresses");
         if(legacy)props.remove("alpineSnowfields");
         var p=Planet.create(487361,Geography.DEFAULT,TerrainOptions.read(props,true));
-        s=p.valleys().get(0);
+        s=p.valleys().get(group);
         r=s.divide();
         k=r.scale();
         System.out.printf("VIEW SCALE k=%.3f head=%.1f rise=%.3f%n",k,r.head(),r.rise());
@@ -168,6 +171,43 @@ public final class AlpinePreview {
         return project(s.x(u*k,v*k)-camX,h-camY,s.z(u*k,v*k)-camZ);
     }
 
+    // alpha.113 把天然岩拱和冰桥放在同一深度缓冲。沿跨度细分，再从实际列的顶、底封边。
+    private V rockPoint(AlpineLandmarks.Arch arch,int i,int j,boolean top) {
+        double v=arch.b()+arch.span()*i/160.;
+        double mid=arch.a()+13*(1-Math.pow(i/160.,2))+11*s.noise(v/83,arch.a()/86,11141);
+        double u=mid+j*2;
+        var c=arch.column(s,u,v);
+        while(c==null && Math.abs(u-mid)>.15) {
+            u=mid+.93*(u-mid);
+            c=arch.column(s,u,v);
+        }
+        if(c==null)return null;
+        return project(s.x(u*k,v*k)-camX,(top?c.top()+1:c.bottom())-camY,s.z(u*k,v*k)-camZ);
+    }
+
+    private void rock() {
+        var arch=s.relief().massif().landmarks(s).arch();
+        if(arch==null)return;
+        for(int i=-160;i<160;i++) {
+            V[] prev=null;
+            for(int j=-46;j<=46;j++) {
+                var next=new V[]{rockPoint(arch,i,j,true),rockPoint(arch,i+1,j,true),
+                        rockPoint(arch,i,j,false),rockPoint(arch,i+1,j,false)};
+                if(Arrays.asList(next).contains(null)){prev=null;continue;}
+                if(prev!=null)for(int side:new int[]{0,2}) {
+                    int paint=side==0?0xe7ebf1:shade(0x535561,1+.13*s.noise(i/13.,j/9.,11311));
+                    triangle(prev[side],prev[side+1],next[side],paint);
+                    triangle(prev[side+1],next[side],next[side+1],paint);
+                }
+                if(Math.abs(j)==46) {
+                    triangle(next[0],next[1],next[2],0x797981);
+                    triangle(next[1],next[2],next[3],0x797981);
+                }
+                prev=next;
+            }
+        }
+    }
+
     private void bridge() {
         var ice=s.relief().massif().landmarks(s).ice();
         if(ice==null)return;
@@ -233,6 +273,7 @@ public final class AlpinePreview {
             if(relative>350)shoulder++;
             if(relative>555)upper++;
         }
+        rock();
         bridge();
         if(name.startsWith("forest"))for(int j=3;j<N-3;j++)for(int i=3;i<N-3;i++)
             if(grove[i+j*N]>0)forest(i,j,i+j*N);
@@ -242,17 +283,22 @@ public final class AlpinePreview {
     }
 
     public static void main(String[] args)throws Exception {
-        boolean legacy=args.length>0 && args[0].equals("legacy");
-        var view=new AlpinePreview(legacy);
+        int version=switch(args.length==0?"current":args[0]) {
+            case "legacy" -> 111;
+            case "snowfields" -> 112;
+            case "current" -> 113;
+            default -> throw new IllegalArgumentException("expected legacy, snowfields or current");
+        };
+        var view=new AlpinePreview(version,0);
         var t=view.s.relief().massif().traverse;
-        view.render(legacy?"before":"after",1000,-178,813,-814,18,7.6,84);
+        view.render(version==111?"before":version==112?"front-112":"after",1000,-178,813,-814,18,7.6,84);
         // 固定世界机位，高度取两版都露天的位置；不按新版峰高缩放视角或自动拉近。
-        String suffix=legacy?"-111":"-112";
+        String suffix="-"+version;
         view.render("valley"+suffix,570,57,541,-958,-30,18,88);
         view.render("grass"+suffix,820,-361.4,614,-945,-80,11,87);
         view.render("flank"+suffix,-450,-402.7,993,-1010,118,18,110);
         view.render("far"+suffix,1780,-66,993,-945,0,1,87);
-        if(!legacy) {
+        if(version==113) {
             view.render("forest",378,1320,957,-190,1680,-26,66);
             view.render("forest-west",74,-1290,858,-300,-1600,-18,75);
             view.render("forest-high",115,1680,1092,-270,1620,-42,72);
@@ -279,6 +325,18 @@ public final class AlpinePreview {
             view.render("north",-1414,-1018,1402,-970,129,-13,89);
             view.render("peaks",468,-681,1010,-818,174,1,87);
             view.render("lakes",1136,502,1030,-490,478,-18,70);
+        }
+        // 第四组旧版同时有两种桥。站在主槽下游复核轮廓，再去侧谷查看岩脚。
+        var fourth=new AlpinePreview(version,3);
+        fourth.render("canyon"+suffix,-118,-115,785,-710,-128,14,93);
+        fourth.render("upstream"+suffix,-166,-136,740,-790,-128,21,99);
+        if(version==113) {
+            var arch=fourth.s.relief().massif().landmarks(fourth.s).arch();
+            if(arch!=null) {
+                double a=arch.a()+147/fourth.k;
+                double b=fourth.r.center(fourth.s,a,-fourth.s.relief().massif().traverse.side());
+                fourth.render("side-arch",a,b,arch.y()-4,arch.a()+13,arch.b(),1,78);
+            }
         }
     }
 }
