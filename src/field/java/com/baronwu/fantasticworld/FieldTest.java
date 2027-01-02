@@ -44,7 +44,7 @@ public class FieldTest {
         w=world;
         var planet=AtlasSettings.active.planet();
         System.out.println("FIELD START "+w.getSeed()+" "+w.getChunkSource().getGenerator()+" "+planet.options().valley());
-        if(w.getSeed()!=487361L||!planet.options().valley().snowfields()||!(w.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator))throw new AssertionError();
+        if(w.getSeed()!=487361L||!planet.options().valley().buttresses()||!(w.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator))throw new AssertionError();
         s=planet.valleys().get(3); k=s.divide().scale();
         var g=w.getChunkSource().getGenerator();
         var state=w.getChunkSource().randomState();
@@ -53,7 +53,7 @@ public class FieldTest {
         double seconds=(System.nanoTime()-start)*1e-9;
         System.out.println("FIELD time="+seconds+" "+stats);
         verify(seconds<60,"slow");
-        bridge();
+        bridge();rock();
         long t0=System.nanoTime();
         int[] map=IntStream.range(0,4096).parallel().map(i->g.getBaseHeight(-1024+12*((i&63)-32),1387+12*((i>>6)-32),Heightmap.Types.OCEAN_FLOOR_WG,w,state)).toArray();
         double baseline=(System.nanoTime()-t0)*1e-9;
@@ -73,6 +73,32 @@ public class FieldTest {
         if(!Boolean.getBoolean("bridgeOnly")){forest();route(false);route(true);lakes();}
         System.out.println("FIELD done errors="+errors);
         if(errors>0)throw new AssertionError("errors "+errors);
+    }
+    void rock() {
+        chunks.clear();
+        var stone=s.relief().massif().landmarks(s).arch();
+        verify(stone!=null,"side arch disappeared");
+        if(stone==null)return;
+        var seen=new LinkedHashSet<Cell>();
+        int anchor=0, gaps=0, n=0, center=0, space=0;
+        for(int i=-320;i<=320;i++) {
+            double t=i/320., b=stone.b()+t*stone.span();
+            var c=point(stone.a()+13*(1-t*t),b);
+            if(!seen.add(c))continue;
+            load(c);
+            var col=stone.column(s,s.along(c.x,c.z)/k,s.across(c.x,c.z)/k);
+            if(col==null){gaps++;continue;}
+            int filled=0;
+            for(int y=col.bottom();y<=col.top();y++)if(at(c,y).isSolid())filled++;
+            if(filled!=col.top()-col.bottom()+1)gaps++;
+            int air=0;
+            for(int h=col.bottom()-1;h>col.bottom()-130 && at(c,h).isAir();h--)air++;
+            if(air==0 && Math.abs(t)>.75)anchor|=t>0?2:1;
+            if(Math.abs(t)<.012){center=filled;space=air;}
+            n++;
+        }
+        System.out.println("FIELD stone "+point(stone.a()+13,stone.b())+" "+stone+" checked="+n+" holes="+gaps+" anchor="+anchor+" solid="+center+" air="+space);
+        verify(gaps==0&&anchor==3&&center>16&&space>9,"stone");
     }
     void bridge()throws Exception {
         chunks.clear();

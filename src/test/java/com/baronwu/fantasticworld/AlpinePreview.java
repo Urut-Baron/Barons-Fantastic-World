@@ -11,11 +11,13 @@ import static com.baronwu.fantasticworld.HangingValleys.Site;
 
 /**
  * alpha.111 用实际高度、坡度、冰川和湖岸判定做同机位透视预览，供版本回归检查。
- * 每两格一个顶点，不运行植被装饰，不读取玩家世界。光照和岩石色按材质近似。
+ * alpha.112 每两格一个顶点，两代均按 alpha.111 层理着色。林木是选址估计，冰桥按实体剖面投影。
+ * 不运行植被装饰，不读取玩家世界。光照和岩石色按材质近似。
  */
 public final class AlpinePreview {
     private static final int N=1941,STEP=2;
     private final int[] height=new int[N*N],color=new int[N*N];
+    private final byte[] grove=new byte[N*N];
     private final Site s;
     private final AlpineDivide r;
     private final double k;
@@ -34,7 +36,7 @@ public final class AlpinePreview {
     AlpinePreview(boolean legacy) {
         var props=new Properties();
         TerrainOptions.DEFAULT.write(props);
-        if(legacy)props.remove("alpineExpedition");
+        if(legacy)props.remove("alpineSnowfields");
         var p=Planet.create(487361,Geography.DEFAULT,TerrainOptions.read(props,true));
         s=p.valleys().get(0);
         r=s.divide();
@@ -78,14 +80,22 @@ public final class AlpinePreview {
                     double aspect=(height[n+3*N]-height[n-3*N])/(12*Math.sqrt(1+slope*slope))*Math.tanh(-z/3500.);
                     int face=(int)Math.max(Math.abs(dx),Math.abs(dz));
                     var beds=MountainBeds.folded(s,a,b);
-                    base=ROCK[(legacy?beds.formation(y):beds.alpine(y)).ordinal()];
+                    base=ROCK[beds.alpine(y).ordinal()];
                     if(y>=line-22) {
                         var pack=AlpineClimate.surface(s,x,y,z,y-line,slope,hollow,aspect,.4*s.noise(a/77,b/59,632),0,face).snow();
                         if(pack.depth()>0)base=pack.iceStart()==0?0x8ec9dd:0xf3f6fa;
                         else if(s.relief().massif().traverse.debris(s,a,b))base=0x424956;
+                        // 两格网格覆盖四列，估计可长树的位置。实际树冠、积雪碰撞与地物冲突由游戏验收。
+                        if(!legacy && pack.iceStart()>0 && y<=r.head()+409*r.rise()
+                                && !AlpineTraverse.opening(s,a*k,b*k) && !r.clearing(s,a*k,b*k)
+                                && !(a> -530 && a<485 && r.trailDistance(s,a*k,b*k)<8)) {
+                            double chance=SnowShoulder.chance(s,a,b,y-line,slope);
+                            if(.5+.5*Planet.point(x,z,s.seed()^8931)<chance*STEP*STEP)
+                                grove[n]=(byte)(9+4*Planet.point(x,z,s.seed()^11230));
+                        }
                     } else {
                         double lateral=(b-s.relief().massif().traverse.ridge(s,r,a))*k;
-                        double outer=legacy?Double.MAX_VALUE:(b-AlpineShoulder.ridge(s,r,a))*k;
+                        double outer=(b-AlpineShoulder.ridge(s,r,a))*k;
                         double crest=1-PeakHeight.fade(Math.min(Math.abs(lateral),Math.abs(outer)),51,193);
                         if(AlpineTraverse.outcrop(s,a,lateral)<=1.2 && AlpineShoulder.rocks(s,a,outer)<=1.2
                                 && slope<.89+.27*crest+.15*PeakHeight.fade(line-y,22,125))base=0xafe2bf;
@@ -115,6 +125,10 @@ public final class AlpinePreview {
 
     private V vertex(int i,int j) {
         double x=s.x()+STEP*(i-N/2)-camX,z=s.z()+STEP*(j-N/2)-camZ,y=height[i+j*N]-camY;
+        return project(x,y,z);
+    }
+
+    private V project(double x,double y,double z) {
         double along=cs*x+sn*z,t=-sn*x+cs*z;
         double d=along*up+y*tilt;
         return new V(W*.5+focal*t/d,H*.5-focal*(y*up-along*tilt)/d,d);
@@ -140,6 +154,55 @@ public final class AlpinePreview {
         }
     }
 
+    // 冰桥上下面分开绘制，不能把最高列以下的空气画成蓝色实心墙。
+    private V bridgePoint(IceBridge ice,int i,int j,int layer) {
+        double t=i/120.,v=ice.b()+ice.span()*t;
+        double u=ice.bend(t)+j/30.*ice.radius()*(.81+.41*t*t);
+        var c=ice.column(s,u,v);
+        // 逼近风蚀后的真实边界，末端顶、底共用一条轮廓。
+        while(c==null && Math.abs(u-ice.bend(t))>.1) {
+            u=ice.bend(t)+(u-ice.bend(t))*.97;
+            c=ice.column(s,u,v);
+        }
+        int h=layer==0?c.top()+1:layer==1?c.snow():c.bottom();
+        return project(s.x(u*k,v*k)-camX,h-camY,s.z(u*k,v*k)-camZ);
+    }
+
+    private void bridge() {
+        var ice=s.relief().massif().landmarks(s).ice();
+        if(ice==null)return;
+        for(int i=-120;i<120;i++) {
+            for(int layer:new int[]{0,2}) {
+                V a=bridgePoint(ice,i,-36,layer),b=bridgePoint(ice,i+1,-36,layer);
+                for(int j=-35;j<=36;j++) {
+                    V c=bridgePoint(ice,i,j,layer),d=bridgePoint(ice,i+1,j,layer);
+                    int col=layer==0?0xe4f1fa:0x447c9f;
+                    triangle(a,b,c,col);triangle(b,c,d,col);a=c;b=d;
+                }
+            }
+            for(int j:new int[]{-36,36})for(int l=0;l<2;l++) {
+                V a=bridgePoint(ice,i,j,l),b=bridgePoint(ice,i+1,j,l);
+                V c=bridgePoint(ice,i,j,l+1),d=bridgePoint(ice,i+1,j,l+1);
+                int col=l==0?0xe8f2ff:shade(0x79bcdf,1+.15*s.noise(i/8.,j,11231));
+                triangle(a,b,c,col);triangle(b,c,d,col);
+            }
+        }
+    }
+
+    private void forest(int i,int j,int n) {
+        double x=s.x()+STEP*(i-N/2)-camX,z=s.z()+STEP*(j-N/2)-camZ;
+        double y=height[n]-camY,h=grove[n];
+        double w=h*.24;
+        int col=shade(0x203e3f,.94+s.noise(i/7.,j/8.,11232)*.36);
+        for(int l=0;l<3;l++) {
+            double half=w*(1-.22*l),low=y+h*(.14+l*.19);
+            V top=project(x,y+(.71+.145*l)*h,z);
+            V left=project(x-sn*half,low,z+cs*half),right=project(x+sn*half,low,z-cs*half);
+            V center=project(x-cs*half,low-.5,z-sn*half);
+            triangle(left,center,top,col);triangle(right,center,top,shade(col,1.41));
+        }
+    }
+
     private void render(String name,double a,double b,double y,double u,double v,double pitch,double fov) throws Exception {
         camX=s.x(a*k,b*k);camZ=s.z(a*k,b*k);camY=y;
         double yaw=Math.atan2(s.z(u*k,v*k)-camZ,s.x(u*k,v*k)-camX);
@@ -162,6 +225,19 @@ public final class AlpinePreview {
                 prev=row[i];row[i]=vtx;
             }
         }
+        // alpha.112 投影还原世界高度。350 格以上包含主峰山肩，555 格以上单看高处。
+        // 在树冠和悬空冰桥之前计数，避免把前景地物误记成远峰可见面积。
+        int shoulder=0,upper=0;
+        for(int n=0;n<depth.length;n++)if(Double.isFinite(depth[n])) {
+            double relative=camY+depth[n]*(tilt+(H*.5-n/W)*up/focal)-r.head();
+            if(relative>350)shoulder++;
+            if(relative>555)upper++;
+        }
+        bridge();
+        if(name.startsWith("forest"))for(int j=3;j<N-3;j++)for(int i=3;i<N-3;i++)
+            if(grove[i+j*N]>0)forest(i,j,i+j*N);
+        System.out.printf("%s x=%.0f y=%.1f z=%.0f pitch=%.1f fov=%.1f pixels350=%d pixels555=%d%n",
+                name,camX,camY,camZ,pitch,fov,shoulder,upper);
         ImageIO.write(img,"jpg",new File(name+".jpg"));
     }
 
@@ -170,7 +246,30 @@ public final class AlpinePreview {
         var view=new AlpinePreview(legacy);
         var t=view.s.relief().massif().traverse;
         view.render(legacy?"before":"after",1000,-178,813,-814,18,7.6,84);
+        // 固定世界机位，高度取两版都露天的位置；不按新版峰高缩放视角或自动拉近。
+        String suffix=legacy?"-111":"-112";
+        view.render("valley"+suffix,570,57,541,-958,-30,18,88);
+        view.render("grass"+suffix,820,-361.4,614,-945,-80,11,87);
+        view.render("flank"+suffix,-450,-402.7,993,-1010,118,18,110);
+        view.render("far"+suffix,1780,-66,993,-945,0,1,87);
         if(!legacy) {
+            view.render("forest",378,1320,957,-190,1680,-26,66);
+            view.render("forest-west",74,-1290,858,-300,-1600,-18,75);
+            view.render("forest-high",115,1680,1092,-270,1620,-42,72);
+            view.render("forest-bowl",-125,1250,949,-167,1690,-28,59);
+            view.render("forest-ridge",53,1440,887,-242,1710,-25,63);
+            view.render("forest-slope",-115,1800,862,-255,1510,-26,67);
+            view.render("forest-side",-221,1380,904,-92,1680,-27,57);
+            view.render("forest-east",90,1360,872,-365,1650,-21,70);
+            var bridge=view.s.relief().massif().landmarks(view.s).ice();
+            if(bridge!=null) {
+                view.render("bridge",bridge.a()+150,bridge.b()+16,bridge.deck()-6,bridge.a(),bridge.b(),-1,74);
+                view.render("arch",bridge.a()+91,bridge.b(),bridge.deck()-22,bridge.a(),bridge.b(),7,90);
+                view.render("flow",bridge.a()+397,bridge.b()-90,1260,-875,t.middle(),-34,82);
+                view.render("junction",-348,51,1159,-839,-215,-24,77);
+                view.render("ice",-352,-220,1030,-851,-163,-18,85);
+                view.render("ice-high",-542,-144,1390,-814,-138,-55,88);
+            }
             double y=view.r.head()+view.r.rise()*(t.level()+182);
             view.render("summit",-856,t.axis(-856)+t.side()*138,y,-1172,t.axis(-1172),-24,108);
             view.render("snowfield",-1010,t.axis(-1010)-t.side()*27,y-93,-1200,t.axis(-1200),-12,107);

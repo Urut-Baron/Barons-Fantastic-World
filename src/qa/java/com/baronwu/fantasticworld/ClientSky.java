@@ -34,7 +34,7 @@ public class ClientSky {
         }
         if(mc.level==null || mc.player==null || ++ticks<90)return;
         if(ticks>90) {
-            if(!moved || scene>=4)return;
+            if(!moved || scene>=5)return;
             int chunks=0;
             for(int i=-4;i<=4;i++)for(int j=-4;j<=4;j++)
                 if(mc.level.getChunkSource().getChunk((xx>>4)+i,(zz>>4)+j,net.minecraft.world.level.chunk.status.ChunkStatus.FULL,false)!=null)chunks++;
@@ -52,11 +52,11 @@ public class ClientSky {
             }
             System.out.println("SAVED "+mc.levelRenderer.getSectionStatistics()+" scene="+scene+" loaded="+chunks+" pos="+mc.player.blockPosition());
             ready=0;
-            if(++scene==4)mc.stop();else move(mc,scene);
+            if(++scene==5)mc.stop();else move(mc,scene);
             return;
         }
         var p=AtlasSettings.active.planet();
-        if(p==null || p.seed()!=487361L || !p.options().valley().snowfields())throw new AssertionError("world settings");
+        if(p==null || p.seed()!=487361L || !p.options().valley().buttresses())throw new AssertionError("world settings");
         BlockPos pos=new BlockPos(1824,550,2282);
         BlockAndTintGetter getter=(BlockAndTintGetter)java.lang.reflect.Proxy.newProxyInstance(
                 ClientSky.class.getClassLoader(),new Class[]{BlockAndTintGetter.class},(o,m,a)->0x86b65d);
@@ -110,6 +110,11 @@ public class ClientSky {
             case 2 -> {
                 a=-196;b=1780;u=-310;v=1720;
                 eye=r.profile(s,a*k,b*k).floor()+16;pitch=2;
+            }
+            case 4 -> {
+                var rock=m.landmarks(s).arch();
+                a=rock.a()+98/k;b=r.center(s,a,-m.traverse.side());
+                u=rock.a()+13;v=rock.b();eye=rock.y()-1;pitch=6;
             }
             default -> {
                 var bridge=m.landmarks(s).ice();

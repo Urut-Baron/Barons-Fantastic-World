@@ -102,6 +102,9 @@ final class AlpineShoulder {
                 // 同机位发现短峰变平。让峰尖先按旧斜率下降，肩宽在约 150 格处才完全展开。
                 loss-=reach*span*toe*fade(length,41,155);
             }
+            // alpha.113 让峰尖先收拢成不对称的刃脊，再向谷内分出有高差的支撑脊。
+            if(s.valleyScale().buttresses())
+                sculpt+=Buttress.crest(s,q,i,u,v,length,sweep);
             roof=Math.max(roof,q.height()+cap-loss+sculpt);
         }
         double shape=fade(near,5,68)*(1-fade(near,384,662));

@@ -42,7 +42,9 @@ record IceBridge(double a,double b,double span,int deck,double radius) {
         double score=-1;
         for(int i=0;i<12;i++) {
             double a=-704+18*i+6*Planet.point(i,0,s.seed()^11222);
-            if(rock!=null && Math.abs(a-rock.a())<radius*2+56)continue;
+            // alpha.113 岩拱在另一条沟时，按横谷距离避让，不能把两条桥挤到主槽的不同高度。
+            if(rock!=null && Math.abs(a-rock.a())<radius*2+56 &&
+                    (!s.valleyScale().buttresses() || Math.abs(rock.b()-r.center(s,a,0))<rock.span()+185))continue;
             double b=r.center(s,a,0);
             var water=CascadeValley.water(r,s,a,b);
             if(water==null || water.frost()<.82 || water.bank()>.65)continue;
