@@ -20,6 +20,17 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island,IceBridge ice) {
             if(Math.abs(t)>1.04 || Math.abs(u-a)>92)return null;
             double fork=s.noise(v/83,u/86,11141);
             double bend=11*fork+13*(1-t*t);
+            // alpha.113 侧谷残存的岩槛，岩脚向坡内张开。侧边的侵蚀缺口与桥腹一起变化。
+            if(s.valleyScale().buttresses()) {
+                double fissure=s.noise(v/33,u/39,11312);
+                double half=28+19*t*t+6*fork+6*fissure;
+                double x=(u-a-bend)/half;
+                if(Math.abs(x)>=1)return null;
+                double mass=Math.sqrt(1-x*x),heel=Math.pow(t,4);
+                int top=(int)Math.floor(y+rise*(1-t*t)+8*fork+5*fissure+8*mass+5*t);
+                int depth=(int)Math.ceil((17+.12*span+54*heel+7*fissure)*mass);
+                return new Column(top-Math.max(3,depth),top,false,true);
+            }
             double half=21+8*t*t+4*s.noise(v/51,0,11142);
             double edge=Math.abs(u-a-bend)/half;
             if(edge>1)return null;
@@ -55,7 +66,46 @@ record AlpineLandmarks(Arch arch,Outlier pillar,Outlier island,IceBridge ice) {
         return Math.max(c.floor(),c.waterline());
     }
 
+    // alpha.113 冰桥留在主槽，天然岩桥移到与登山路线相反的侧谷。
+    // 先检查整片拱脚，再按峡谷实际宽度选最短可用跨径。不靠提高桥面追求净空。
+    private static Arch sideBridge(Site s) {
+        var r=s.divide();
+        var trail=s.relief().massif().traverse;
+        double k=r.scale(),best=Double.NEGATIVE_INFINITY;
+        Arch choice=null;
+        for(int i=0;i<12;i++) {
+            double a=-621+22*i+9*Planet.point(i,0,s.seed()^11313);
+            double b=r.center(s,a,-trail.side());
+            double bed=ground(s,a+13,b);
+            if(bed<0)continue;
+            for(int span=91;span<=153;span+=10) {
+                double gap=Math.min(Math.abs(b-trail.ridge(s,r,a)),Math.abs(b-AlpineShoulder.ridge(s,r,a)));
+                if((gap-span)*k<28 || Math.abs(b-r.center(s,a,0))<span+249)continue;
+                double left=Double.POSITIVE_INFINITY,right=left;
+                for(int j=-1;j<=1;j++) {
+                    left=Math.min(left,ground(s,a+j*16,b-span));
+                    right=Math.min(right,ground(s,a+j*16,b+span));
+                }
+                int rise=(int)Math.round(16+.10*span*k);
+                int top=(int)Math.min(Math.min(left,right)-17,bed+58);
+                if(top<bed+38 || top>r.head()+r.rise()*463)continue;
+                var arch=new Arch(a,b,span,top,rise);
+                double clear=100;
+                for(int j=-2;j<=2;j++) {
+                    double v=b+j*span*.12;
+                    clear=Math.min(clear,arch.column(s,a+13,v).bottom()-ground(s,a+13,v));
+                }
+                if(clear<18)continue;
+                double score=15*Planet.point(i,span,s.seed()^11314)-.36*span-.075*Math.abs(left-right);
+                if(score>best) {best=score;choice=arch;}
+                break;
+            }
+        }
+        return choice;
+    }
+
     private static Arch bridge(Site s) {
+        if(s.valleyScale().buttresses())return sideBridge(s);
         var r=s.divide();
         Arch found=null;
         double best=0;
