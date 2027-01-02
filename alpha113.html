@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BFW α.113 · 山口与冰河</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f4fafb;background:#102530;font:16px/1.65 system-ui,"PingFang SC",sans-serif}
+main{max-width:1150px;margin:auto;padding:3vw}h1{font-size:clamp(28px,5vw,52px);line-height:1.22;letter-spacing:.03em;margin:6px 0 12px}
+h2{margin:2em 0 .4em;font-size:24px}p{color:#c1d5df;margin:8px 0 18px}small,b{color:#82e1c8}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:23px 0 15px}
+button,select{font:inherit;background:#193644;border:1px solid #567480;border-radius:8px;color:inherit;padding:6px 15px}
+button{cursor:pointer}button[aria-pressed=true]{color:#072b26;background:#85e0c6;border-color:#85e0c6}
+figure{margin:0;position:relative;overflow:hidden;background:#071923;aspect-ratio:700/355;isolation:isolate}
+canvas{width:100%;height:100%;display:block;position:absolute;inset:0}
+#split{position:absolute;inset-block:0;left:50%;width:2px;background:white;box-shadow:0 0 12px #062633}
+#before{clip-path:inset(0 50% 0 0)}
+#split:after{content:"↔";font-size:20px;position:absolute;background:white;color:#15353e;width:34px;height:34px;text-align:center;left:-16px;top:46%;border-radius:50%}
+#swipe{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+figure:focus-within{outline:3px solid #9aedd6}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0;flex-wrap:wrap}
+a{color:#9be2d2}img{width:100%;display:block}footer{border-top:1px solid #385563;padding:24px 0;color:#a8c4ce}
+</style>
+<main>
+<small>BARON’S FANTASTIC WORLD　 /　 1.21.1　 /　 ALPHA.113</small>
+<h1>从谷底看雪岭</h1>
+<p>同一公开种子 487361，同一视角。拖动分界线，观察峰肩怎样让出峰尖、岩拱怎样退出主冰槽。</p>
+<nav id="tabs" aria-label="切换机位"></nav>
+<div class="row"><label>左侧 <select id="base"><option value="0">α.111 · 基线</option><option value="1" selected>α.112 · 调整前</option></select></label><b>α.113 · 新山形　右侧</b></div>
+<figure><canvas id="after" width="700" height="355" aria-label="新版地形"></canvas><canvas id="before" width="700" height="355" aria-label="旧版地形"></canvas><div id="split"></div><input id="swipe" type="range" min="0" max="100" value="50" aria-label="左右拖动对比"></figure>
+<div class="row"><b id="where" aria-live="polite"></b><small>地形数据投影　·　未加垂直夸张</small></div>
+<p id="note"></p>
+<h2>雪林与冰桥的游戏近景</h2>
+<p>NeoForge 独立客户端，默认材质，视距 8 区块。只看近处，背景区块未完全画出。没有启用光影或 Voxy。</p>
+<img alt="上排雪林与林窗，下排主冰槽的冰桥与拱下通道" src="BFW-alpha113-client.jpg">
+<h2>侧沟里的天然岩拱</h2>
+<p>独立客户端复拍，视距 10 区块。岩桥和冰桥位于同一山组的不同沟谷。</p>
+<img alt="近处岩拱两机位" src="BFW-alpha113-arch.jpg">
+<h2>低位雪坡与林线</h2>
+<p>以下是数据投影。树冠表示可能出现的疏密和分叉，实际树木位置还受周围方块影响。</p>
+<img alt="低雪坡的开阔雪槽和成带林木" src="BFW-alpha113-forest.jpg">
+<h2>支冰汇流与融水</h2>
+<p>上排看第一组山的支冰和冰舌，下排看第四组山的主槽与侧沟。</p>
+<img alt="高位冰河、汇流、冰桥和侧沟岩拱的投影" src="BFW-alpha113-ice.jpg">
+<details><summary>展开三版完整机位图</summary><img id="views" alt="三版同机位对照图" src="BFW-alpha113-comparison.jpg"></details>
+<p>四个公开种子中，200 个峰心的位置和高度保持不变。按相对高度 350 格以上的可见像素统计，谷底视角比 α.111 增加 63.7%，山腰视角减少 5.8%。这项指标描述画面中的可见面积。</p>
+<footer>完整地形需新建世界。α.111 与 α.112 旧世界保留创建时的山形和桥位。</footer>
+</main>
+<script>
+"use strict";
+const get=id=>document.getElementById(id), picture=get('views'),base=get('base'),slider=get('swipe');
+const rows=[
+['谷底','2412, 541, 2700','留意主峰左侧连向山脚的支脊和右侧的开口。'],
+['草脊','1931, 614, 2412','对照薄荷色草脊的前缘与远处雪脊的相对高度。'],
+['山腰','1771, 993, 3663','这个角度的右侧山肩降低，可见山体面积有所减少。'],
+['远景','2453, 993, 1481','山脉位置和峰距相同。观察峰头的层次以及峰间的低鞍。'],
+['冰槽','60760, 785, 6343','α.112 的两座桥在画面中重叠。α.113 把上层岩拱移去侧沟，主谷只保留冰桥。']
+];
+let row=4;
+function paint(){
+ if(!picture.naturalWidth)return;
+ for(const [id,col] of [['after',2],['before',Number(base.value)]])
+  get(id).getContext('2d').drawImage(picture,24+716*col,184+416*row,700,355,0,0,700,355);
+ get('where').textContent=rows[row][0]+'　/　'+rows[row][1];
+ get('note').textContent=rows[row][2];
+ Array.from(get('tabs').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===row?'true':'false'));
+}
+rows.forEach(([name],i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>{row=i;paint()};get('tabs').append(b)});
+base.onchange=paint;
+slider.oninput=()=>{get('split').style.left=slider.value+'%';get('before').style.clipPath='inset(0 '+(100-slider.value)+'% 0 0)'};
+picture.onload=paint;paint();
+</script>
+</html>

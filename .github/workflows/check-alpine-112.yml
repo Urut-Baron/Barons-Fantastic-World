@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  live:
+  archive:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -17,16 +17,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
       - uses: actions/download-artifact@v4
         with:
-          name: BFW-113-Client
-          run-id: 53292671730
+          name: BFW-113-Arch
+          run-id: 53293935238
           github-token: ${{ github.token }}
-          path: live
-      - run: java -Djava.awt.headless=true Plate.java live
+          path: arch
+      - run: java -Djava.awt.headless=true Plate.java arch
       - uses: actions/upload-artifact@v4
         with:
           name: BFW-113-Pictures-${{ github.job }}
@@ -38,92 +35,34 @@ jobs:
             echo "FILE ${f##*/} $(stat -c %s "$f")"
             base64 -w 1024 "$f" | sed "s|^|PUBLIC ${f##*/} |"
           done
-  projection:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
-      - name: Render matched public seed views
+          pattern: BFW-113-Pictures-*
+          run-id: 53294506672
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: samples
+      - name: Make and check the self-contained gallery
         run: |
-          bash gradlew --no-daemon --max-workers=3 alpinePreview
-          java -Djava.awt.headless=true Plate.java terrain
+          node <<'NODE'
+          const fs = require('node:fs');
+          const a = fs.readFileSync('alpha113.html','utf8');
+          let count=0;
+          const page=a.replace(/src="(BFW-alpha113-[a-z]+\.jpg)"/g, (_,name)=>{
+            const img=fs.readFileSync('samples/'+name);
+            if(img[0]!==255||img[1]!==216||img.at(-2)!==255||img.at(-1)!==217)throw Error('Bad JPEG '+name);
+            count++;
+            return 'src="data:image/jpeg;base64,'+img.toString('base64')+'"';
+          });
+          if(count!==5||page.includes('src="BFW-'))throw Error('Incomplete gallery');
+          fs.writeFileSync('BFW-alpha113.html',page);
+          fs.writeFileSync('gallery.js',page.split('<script>')[1].split('</script>')[0]);
+          NODE
+          node --check gallery.js
+          google-chrome --headless --disable-gpu --no-first-run --user-data-dir="$RUNNER_TEMP/album" --virtual-time-budget=6000 --dump-dom "file://$PWD/BFW-alpha113.html" > "$RUNNER_TEMP/gallery.html"
+          grep -q '60760, 785, 6343' "$RUNNER_TEMP/gallery.html"
+          grep -q 'aria-pressed="true"' "$RUNNER_TEMP/gallery.html"
       - uses: actions/upload-artifact@v4
         with:
-          name: BFW-113-Pictures-${{ github.job }}
-          path: samples/*.jpg
-      - name: Export public preview plates
-        run: |
-          for f in samples/BFW-alpha113-*.jpg; do
-            test -s "$f"
-            echo "FILE ${f##*/} $(stat -c %s "$f")"
-            base64 -w 1024 "$f" | sed "s|^|PUBLIC ${f##*/} |"
-          done
-  field:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
-      - name: Verify the release and probe real ice supports and reference heightmap
-        run: |
-          bash gradlew --no-daemon --max-workers=2 jar
-          sha256sum build/libs/*.jar
-          cat >> build.gradle <<'GRADLE'
-          sourceSets.main.java.srcDir('src/field/java')
-          neoForge.runs {
-              fieldCheck {
-                  type = 'gameTestServer'
-                  gameDirectory = file('run-field')
-                  jvmArgument '-Xmx5100m'
-                  jvmArgument '-XX:ActiveProcessorCount=4'
-                  systemProperty 'neoforge.enabledGameTestNamespaces','barons_fantastic_world'
-                  systemProperty 'bridgeOnly','false'
-              }
-          }
-          tasks.register("prepareFieldWorld") {
-              dependsOn createMinecraftArtifacts
-              doLast {
-                  def jar = fileTree('build/moddev/artifacts').matching { include '*client-extra*.jar' }.singleFile
-                  copy {
-                      from zipTree(jar)
-                      include 'data/minecraft/worldgen/world_preset/normal.json'
-                      rename 'normal.json','flat.json'
-                      into 'src/main/resources'
-                  }
-              }
-          }
-          GRADLE
-          sed -i 's/"mixins": \[/"mixins": ["SeedTest", /' src/main/resources/bfw.client.mixins.json
-          mkdir -p src/main/resources/data/barons_fantastic_world/structure
-          echo 'H4sICJTWNmsC/2VtcHR5Lm5idAA1yrEOQEAQhOHhLtwR8T5qtVK/ZCUbHLnbytMjopjiy/wVYFD3pDRyTHIEoE0eNsnFBu8J5P88ypM2VuXqYeZgB9oZzS6B50iLdiQRHsW0HfOa3uiR46Ciwp9xA1F19YZyAAAA' | base64 -d > src/main/resources/data/barons_fantastic_world/structure/empty.nbt
-          bash gradlew --no-daemon --max-workers=2 prepareFieldWorld
-          test -s src/main/resources/data/minecraft/worldgen/world_preset/flat.json
-          bash gradlew --no-daemon --max-workers=2 runFieldCheck
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BFW-113-field
-          path: run-field/*.tsv
-      - name: Export public section and routes
-        run: |
-          for f in run-field/route-*.tsv run-field/bridge.tsv run-field/baseline.tsv run-field/snow.tsv; do
-            test -s "$f"
-            echo "FILE ${f##*/} $(stat -c %s "$f")"
-            base64 -w 1024 "$f" | sed "s|^|PUBLIC ${f##*/} |"
-          done
+          name: BFW-alpha113-atlas
+          path: BFW-alpha113.html
