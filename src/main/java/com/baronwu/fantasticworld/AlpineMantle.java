@@ -114,6 +114,20 @@ record AlpineMantle(WorldGenLevel world, Planet planet, DensityFunction climate,
                 shade*=Math.tanh(-z/3500.);
                 var cold=AlpineClimate.surface(site,x,y,z,excess,slope,basin,shade,grain,wind,face);
                 boolean changed=flank(pos,x,y,z,face,slope,dust,planted,cold,site.saddles()?site:null);
+                // 浅坡上的浮雪补足整数高度之间的空隙。保留植物和双雪鞍行走空间。
+                if(site.valleyScale().drifts() && excess>=0 && cold.snow().iceStart()>0 && face<=1
+                        && slope<.76 && !AlpineTraverse.opening(site,site.along(x,z),site.across(x,z))
+                        && world.getBlockState(pos.set(x,y,z)).is(Blocks.SNOW_BLOCK)) {
+                    var above=world.getBlockState(pos.setY(y+1));
+                    if(above.isAir() || above.is(Blocks.SNOW)) {
+                        double fill=.054*cold.snow().iceStart()+.31*basin+.18*wind
+                                +.38*site.noise(x/21.,z/22.,11424)-.47*slope;
+                        int layers=1+(int)Math.round(6*fade(fill,-.23,1.34));
+                        var dusting=Blocks.SNOW.defaultBlockState()
+                                .setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,layers);
+                        changed|=world.setBlock(pos,dusting,2);
+                    }
+                }
                 // 雪线附近的缓坡保留草甸基底。白色侧面由 snowy 控制，白色顶面要有真实雪层。
                 if(excess<0 && slope<.95 && face<=1 && world.getBlockState(pos.set(x,y,z)).is(Blocks.SNOW_BLOCK)) {
                     var above=world.getBlockState(pos.setY(y+1));
