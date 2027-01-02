@@ -13,6 +13,7 @@ import static com.baronwu.fantasticworld.HangingValleys.Site;
  * alpha.111 用实际高度、坡度、冰川和湖岸判定做同机位透视预览，供版本回归检查。
  * alpha.112 每两格一个顶点，两代均按 alpha.111 层理着色。林木是选址估计，冰桥按实体剖面投影。
  * alpha.113 三代机位固定，第四山组同屏投影岩拱和冰桥，避免漏看叠桥。
+ * alpha.114 保留上版配色，新增雪坡近景和主冰流汇合处。新草甸按地形计算混色，群系底色近似。
  * 不运行植被装饰，不读取玩家世界。光照和岩石色按材质近似。
  */
 public final class AlpinePreview {
@@ -38,6 +39,7 @@ public final class AlpinePreview {
         boolean legacy=version==111;
         var props=new Properties();
         TerrainOptions.DEFAULT.write(props);
+        if(version<=113)props.remove("alpineDrifts");
         if(version<=112)props.remove("alpineButtresses");
         if(legacy)props.remove("alpineSnowfields");
         var p=Planet.create(487361,Geography.DEFAULT,TerrainOptions.read(props,true));
@@ -101,7 +103,11 @@ public final class AlpinePreview {
                         double outer=(b-AlpineShoulder.ridge(s,r,a))*k;
                         double crest=1-PeakHeight.fade(Math.min(Math.abs(lateral),Math.abs(outer)),51,193);
                         if(AlpineTraverse.outcrop(s,a,lateral)<=1.2 && AlpineShoulder.rocks(s,a,outer)<=1.2
-                                && slope<.89+.27*crest+.15*PeakHeight.fade(line-y,22,125))base=0xafe2bf;
+                                && slope<.89+.27*crest+.15*PeakHeight.fade(line-y,22,125)) {
+                            base=version<=113?0xafe2bf:ValleyWeather.palette(0x86b65d,
+                                    ValleyWeather.meadow(a,b,y,r.head(),r.rise()),
+                                    ValleyWeather.coolness(a,y,r.head(),r.rise()),x,z);
+                        }
                     }
                 }
                 double sun=Math.max(0,(.77+.48*dx+.42*dz)/Math.sqrt(1+dx*dx+dz*dz));
@@ -286,8 +292,9 @@ public final class AlpinePreview {
         int version=switch(args.length==0?"current":args[0]) {
             case "legacy" -> 111;
             case "snowfields" -> 112;
-            case "current" -> 113;
-            default -> throw new IllegalArgumentException("expected legacy, snowfields or current");
+            case "buttresses" -> 113;
+            case "current" -> 114;
+            default -> throw new IllegalArgumentException("expected legacy, snowfields, buttresses or current");
         };
         var view=new AlpinePreview(version,0);
         var t=view.s.relief().massif().traverse;
@@ -298,7 +305,7 @@ public final class AlpinePreview {
         view.render("grass"+suffix,820,-361.4,614,-945,-80,11,87);
         view.render("flank"+suffix,-450,-402.7,993,-1010,118,18,110);
         view.render("far"+suffix,1780,-66,993,-945,0,1,87);
-        if(version==113) {
+        if(version>=113) {
             view.render("forest",378,1320,957,-190,1680,-26,66);
             view.render("forest-west",74,-1290,858,-300,-1600,-18,75);
             view.render("forest-high",115,1680,1092,-270,1620,-42,72);
@@ -330,7 +337,16 @@ public final class AlpinePreview {
         var fourth=new AlpinePreview(version,3);
         fourth.render("canyon"+suffix,-118,-115,785,-710,-128,14,93);
         fourth.render("upstream"+suffix,-166,-136,740,-790,-128,21,99);
-        if(version==113) {
+        if(version>=113) {
+            // 487361 实机样区，用固定的世界机位从林带上方向雪槽看。
+            int eyeX=61796,eyeZ=5771;
+            var site=fourth.s;
+            double k=fourth.k;
+            fourth.render("grove"+suffix,site.along(eyeX,eyeZ)/k,site.across(eyeX,eyeZ)/k,714,
+                    site.along(eyeX-115,eyeZ-2)/k,site.across(eyeX-115,eyeZ-2)/k,-34,101);
+            fourth.render("shoulder"+suffix,-118,1928,806,-293,1540,-26,73);
+            fourth.render("cascade"+suffix,-367,-36,1146,-1013,-114,-26,81);
+            fourth.render("source"+suffix,-744,-46,1467,-1066,-41,-50,83);
             var arch=fourth.s.relief().massif().landmarks(fourth.s).arch();
             if(arch!=null) {
                 double a=arch.a()+147/fourth.k;

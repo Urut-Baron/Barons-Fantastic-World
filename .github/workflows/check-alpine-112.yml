@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  client:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -19,64 +19,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - name: Check live client BiomeColors on a preset seed
-        env:
-          LIBGL_ALWAYS_SOFTWARE: 1
-          ALSOFT_DRIVERS: "null"
+      - name: Verify all terrain checks, paired previews and main jar
         run: |
-          cat >> build.gradle <<'GRADLE'
-
-          sourceSets.main.java.srcDir('src/qa/java')
-          neoForge.runs {
-              uiCheck {
-                  type = "client"
-                  gameDirectory = file("run-qa")
-                  jvmArgument '-Xmx5g'
-                  jvmArgument '-XX:ActiveProcessorCount=4'
-                  programArguments.addAll('--width','1152','--height','648')
-              }
-          }
-          GRADLE
-          mkdir -p run-qa
-          printf 'onboardAccessibility:false\nlang:zh_cn\nguiScale:2\n' > run-qa/options.txt
-          timeout 1330 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 runUiCheck
-          cat run-qa/alpine.txt
+          bash gradlew --no-daemon --max-workers=3 build alpinePreview
+          sha256sum build/libs/*.jar
+          unzip -p build/libs/*.jar META-INF/neoforge.mods.toml | grep alpha.114
+          if jar tf build/libs/*.jar | grep -E 'LegacyGrid|FieldTest|ClientSky|Probe.class|SeedTest'; then exit 1; fi
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: BFW-114-Client
-          path: |
-            run-qa/view*.png
-            run-qa/alpine.txt
-
-      - name: Show public client images
-        run: |
-          cat > Jpg.java <<'END'
-          import javax.imageio.ImageIO;
-          import java.awt.image.BufferedImage;
-          import java.io.File;
-          class Jpg {
-             public static void main(String[] args)throws Exception {
-               for(int i=1;i<=3;i++) {
-                 var src=ImageIO.read(new File("run-qa/view"+i+".png"));
-                 var dst=new BufferedImage(src.getWidth(),src.getHeight(),BufferedImage.TYPE_INT_RGB);
-                 var g=dst.createGraphics();g.drawImage(src,0,0,null);g.dispose();
-                 ImageIO.write(dst,"jpeg",new File("live"+i+".jpg"));
-               }
-             }
-          }
-          END
-          java -Djava.awt.headless=true Jpg.java
-      - name: Public seed samples
-        run: |
-          for f in live*.jpg; do
-            test -s "$f"
-            echo "FILE ${f##*/} $(stat -c %s "$f")"
-            base64 -w 1024 "$f" | sed "s|^|PUBLIC ${f##*/} |"
-          done
-  field:
+          name: BFW-114-JDK21
+          path: build/libs/*.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BFW-114-projections
+          path: build/alpine-preview/
+  compatibility:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,49 +47,43 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - name: Verify the release and probe real ice supports and reference heightmap
+      - uses: actions/checkout@v4
+        with:
+          ref: 1d73da708601f91ed6621be65bae3f6fb0dbae18
+          persist-credentials: false
+          path: original111
+          sparse-checkout: src/main/java
+      - uses: actions/checkout@v4
+        with:
+          ref: b797f645348ea44c14d1a14db13e9a4840e1a056
+          persist-credentials: false
+          path: original112
+          sparse-checkout: src/main/java
+      - uses: actions/checkout@v4
+        with:
+          ref: 97fbe6200bd831c3217ae156a90c62fb3550bd8e
+          persist-credentials: false
+          path: original113
+          sparse-checkout: src/main/java
+      - name: Compare three unmodified revisions
         run: |
-          bash gradlew --no-daemon --max-workers=2 jar
-          sha256sum build/libs/*.jar
           cat >> build.gradle <<'GRADLE'
-          sourceSets.main.java.srcDir('src/field/java')
-          neoForge.runs {
-              fieldCheck {
-                  type = 'gameTestServer'
-                  gameDirectory = file('run-field')
-                  jvmArgument '-Xmx5100m'
-                  jvmArgument '-XX:ActiveProcessorCount=4'
-                  systemProperty 'neoforge.enabledGameTestNamespaces','barons_fantastic_world'
-                  systemProperty 'bridgeOnly','false'
-              }
-          }
-          tasks.register("prepareFieldWorld") {
-              dependsOn createMinecraftArtifacts
+          tasks.register("legacyPaths") {
+              dependsOn classes
               doLast {
-                  def jar = fileTree('build/moddev/artifacts').matching { include '*client-extra*.jar' }.singleFile
-                  copy {
-                      from zipTree(jar)
-                      include 'data/minecraft/worldgen/world_preset/normal.json'
-                      rename 'normal.json','flat.json'
-                      into 'src/main/resources'
-                  }
+                  file("compile.path").text = sourceSets.main.compileClasspath.asPath
+                  file("run.path").text = sourceSets.main.runtimeClasspath.asPath
               }
           }
           GRADLE
-          sed -i 's/"mixins": \[/"mixins": ["SeedTest", /' src/main/resources/bfw.client.mixins.json
-          mkdir -p src/main/resources/data/barons_fantastic_world/structure
-          echo 'H4sICJTWNmsC/2VtcHR5Lm5idAA1yrEOQEAQhOHhLtwR8T5qtVK/ZCUbHLnbytMjopjiy/wVYFD3pDRyTHIEoE0eNsnFBu8J5P88ypM2VuXqYeZgB9oZzS6B50iLdiQRHsW0HfOa3uiR46Ciwp9xA1F19YZyAAAA' | base64 -d > src/main/resources/data/barons_fantastic_world/structure/empty.nbt
-          bash gradlew --no-daemon --max-workers=2 prepareFieldWorld
-          test -s src/main/resources/data/minecraft/worldgen/world_preset/flat.json
-          bash gradlew --no-daemon --max-workers=2 runFieldCheck
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BFW-114-field
-          path: run-field/*.tsv
-      - name: Public seed samples
-        run: |
-          for f in run-field/*.tsv; do
-            test -s "$f"
-            echo "FILE ${f##*/} $(stat -c %s "$f")"
-            base64 -w 1024 "$f" | sed "s|^|PUBLIC ${f##*/} |"
+          bash gradlew --no-daemon --max-workers=3 legacyPaths
+          main=com.baronwu.fantasticworld.LegacyGrid
+          javac -proc:none --release 21 -encoding UTF-8 -cp "$(cat run.path)" -d probe LegacyGrid.java
+          for v in 111 112 113; do
+            find "original$v/src/main/java" -name '*.java' > sources.txt
+            javac -proc:none --release 21 -encoding UTF-8 -cp "$(cat compile.path)" -d "classes$v" @sources.txt LegacyGrid.java
+            java -cp "classes$v:$(cat run.path)" "$main" "$v" "saved-$v.bin"
+            java -cp "probe:$(cat run.path)" "$main" "$v" "read-$v.bin"
+            cmp "saved-$v.bin" "read-$v.bin"
+            echo "MATCH alpha.$v"
           done
