@@ -5,9 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  client:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,11 +19,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - name: Verify alpine changes
+      - name: Check both abutments from inside the loaded region
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+          ALSOFT_DRIVERS: "null"
         run: |
-          bash gradlew --no-daemon --max-workers=3 build alpinePreview
-          sha256sum build/libs/*.jar
+          cat >> build.gradle <<'GRADLE'
+
+          sourceSets.main.java.srcDir('src/qa/java')
+          neoForge.runs {
+              uiCheck {
+                  type = "client"
+                  gameDirectory = file("run-qa")
+                  jvmArgument '-Xmx5g'
+                  jvmArgument '-XX:ActiveProcessorCount=4'
+                  programArguments.addAll('--width','1152','--height','648')
+              }
+          }
+          GRADLE
+          mkdir -p run-qa
+          printf 'onboardAccessibility:false\nlang:zh_cn\nguiScale:2\n' > run-qa/options.txt
+          timeout 1330 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 runUiCheck
+          cat run-qa/alpine.txt
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: BFW-113-JDK21
-          path: build/libs/*.jar
+          name: BFW-113-Arch
+          path: |
+            run-qa/view*.png
+            run-qa/alpine.txt

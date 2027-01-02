@@ -27,32 +27,32 @@ public class ClientSky {
                     new GameRules(),WorldDataConfiguration.DEFAULT);
             mc.options.pauseOnLostFocus=false;
             mc.smartCull=false;
-            mc.options.renderDistance().set(8);
+            mc.options.renderDistance().set(10);
             mc.options.simulationDistance().set(5);
             mc.createWorldOpenFlows().createFreshLevel("alpine112",settings,new WorldOptions(487361L,false,false),
                     WorldPresets::createNormalWorldDimensions,mc.screen);
         }
         if(mc.level==null || mc.player==null || ++ticks<90)return;
         if(ticks>90) {
-            if(!moved || scene>=5)return;
+            if(!moved || scene>=2)return;
             int chunks=0;
-            for(int i=-4;i<=4;i++)for(int j=-4;j<=4;j++)
+            for(int i=-6;i<=6;i++)for(int j=-6;j<=6;j++)
                 if(mc.level.getChunkSource().getChunk((xx>>4)+i,(zz>>4)+j,net.minecraft.world.level.chunk.status.ChunkStatus.FULL,false)!=null)chunks++;
             if(ticks%180==0)System.out.println("READY scene="+scene+" loaded="+chunks+" pos="+mc.player.blockPosition()+" render="+mc.levelRenderer.getSectionStatistics());
-            if(chunks>=81 && ready==1) {
+            if(chunks>=169 && ready==1) {
                 mc.levelRenderer.allChanged();
-                until=System.nanoTime()+35_000_000_000L;
+                until=System.nanoTime()+48_000_000_000L;
             }
             if(ready==110)mc.levelRenderer.needsUpdate();
             if(mc.screen!=null || Math.abs(mc.player.getX()-xx)>3 || Math.abs(mc.player.getZ()-zz)>3
-                    || chunks<81 || ++ready<320 || System.nanoTime()<until)return;
+                    || chunks<169 || ++ready<420 || System.nanoTime()<until)return;
             moved=false;
             try(var shot=net.minecraft.client.Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                 shot.writeToFile(Path.of("view"+(scene+1)+".png"));
             }
             System.out.println("SAVED "+mc.levelRenderer.getSectionStatistics()+" scene="+scene+" loaded="+chunks+" pos="+mc.player.blockPosition());
             ready=0;
-            if(++scene==5)mc.stop();else move(mc,scene);
+            if(++scene==2)mc.stop();else move(mc,scene);
             return;
         }
         var p=AtlasSettings.active.planet();
@@ -97,30 +97,16 @@ public class ClientSky {
         var r=s.divide();
         double k=r.scale();
         double a,b,u,v,eye,pitch;
-        switch(index) {
-            case 0 -> {
-                var bridge=m.landmarks(s).ice();
-                a=bridge.a()+83;b=r.center(s,a,0);u=bridge.a();v=bridge.b();
-                eye=bridge.deck()+4;pitch=8;
-            }
-            case 1 -> {
-                a=-256;b=1813;u=-207;v=1719;
-                eye=r.profile(s,a*k,b*k).floor()+32;pitch=31;
-            }
-            case 2 -> {
-                a=-196;b=1780;u=-310;v=1720;
-                eye=r.profile(s,a*k,b*k).floor()+16;pitch=2;
-            }
-            case 4 -> {
-                var rock=m.landmarks(s).arch();
-                a=rock.a()+98/k;b=r.center(s,a,-m.traverse.side());
-                u=rock.a()+13;v=rock.b();eye=rock.y()-1;pitch=6;
-            }
-            default -> {
-                var bridge=m.landmarks(s).ice();
-                a=bridge.a()+55;b=r.center(s,a,0);u=bridge.a();v=bridge.b();
-                eye=bridge.deck()-15;pitch=-13;
-            }
+        // alpha.113 近看拱脚，完整加载相机周围 13×13 区块再保存。
+        var rock=m.landmarks(s).arch();
+        if(index==0) {
+            a=rock.a()+51/k;b=rock.b();
+            u=rock.a()+13;v=rock.b();eye=rock.y()-6;pitch=1;
+            mc.options.fov().set(91);
+        }else{
+            a=rock.a()+66/k;b=rock.b()-25;
+            u=rock.a()+13;v=rock.b();eye=rock.y()+19;pitch=15;
+            mc.options.fov().set(78);
         }
         int x=s.x(a*k,b*k),z=s.z(a*k,b*k);
         float yaw=(float)Math.toDegrees(Math.atan2(x-s.x(u*k,v*k),s.z(u*k,v*k)-z));
