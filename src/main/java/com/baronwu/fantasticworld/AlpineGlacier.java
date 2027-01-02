@@ -83,13 +83,40 @@ final class AlpineGlacier {
         return frost+reach*(.16-.32*edge+.086*s.noise(a/58,b/33,11211));
     }
 
+    // alpha.114 旧雪堆避开整个峰冠，缩小的山组反而在这里最陡。让背风肩分担落差，
+    // 只填峰头下方的空缺，按径向距离封顶，避免抬升原峰点或堆出平顶。
+    private static double cornice(Site s,AlpineDivide r,double a,double b,double d,double high) {
+        if(high<=415 || a< -1450 || a> -330 || d<=91)return 0;
+        var group=s.relief().massif();
+        double compact=fade(r.rise()/r.scale(),1,1.63);
+        double cap=0;
+        for(int i=0;i<8;i++) {
+            var q=group.peak(i);
+            double u=a-q.a(),v=b-q.b();
+            if(Math.abs(u)>=251 || Math.abs(v)>=251)continue;
+            double length=Math.hypot(u,v);
+            if(length>=251 || length<=5)continue;
+            // 降雪集中在长轴两边的斜面。向外淡出时形成伸向冰斗的雪檐和岩鼻。
+            double rib=v-(q.lean()+.34*Math.signum(q.b()))*u;
+            double flank=1-fade(Math.abs(rib+13*s.noise(a/37,b/62,11435)),9,38+.47*length);
+            double room=Math.max(0,q.height()+16-high-.39*length);
+            double fill=Math.min(room,length*(.21+.33*compact+.18*flank));
+            cap=Math.max(cap,fill*fade(length,5,25)*(1-fade(length,69+46*flank,251)));
+        }
+        if(cap==0)return 0;
+        double margin=Math.min(Math.abs(b-group.traverse.ridge(s,r,a)),Math.abs(b-AlpineShoulder.ridge(s,r,a)));
+        return cap*fade(high,415,602)*fade(d,91,172)*fade(margin*r.scale(),25,95)
+                *fade(-a,330,501)*(1-fade(-a,1250,1450))*r.rise();
+    }
+
     // 雪堆增加实高。仅抬升山内高处，避开两座峰顶、裸岩肋、河床和两条可走的脊顶。
     static double deposit(Site s,AlpineDivide r,double a,double b,double d,double y) {
         if(a>=-161 || a<=-1860 || Math.abs(b)>=2010 || r.rise()<=0)return 0;
         double high=(y-r.head())/r.rise();
         double limit=fade(high,204,382)*(1-fade(high,702,807))*(1-fade(Math.abs(b),1650,2010))
                 *fade(a,-1860,-1490)*(1-fade(a,-478,-161));
-        if(limit==0)return 0;
+        double crown=s.valleyScale().drifts()?cornice(s,r,a,b,d,high):0;
+        if(limit==0)return crown;
         var t=s.relief().massif().traverse;
         if(a> -1190) {
             double near=Math.abs(b-t.ridge(s,r,a));
@@ -98,7 +125,7 @@ final class AlpineGlacier {
         }
         // 侧沟岸外才允许抬升，水槽上方的汇雪区可以跨过河心。
         limit*=1-fade(a,-864,-742)*(1-fade(d,68,133));
-        if(limit<=0)return 0;
+        if(limit<=0)return crown;
         Flow f=flow(s,r,a,b);
         double roll=1+.23*s.noise(a/83,b/56,11113);
         double drift=8*f.lee*f.lee*roll;
@@ -107,7 +134,13 @@ final class AlpineGlacier {
             double bank=SnowShoulder.drift(s,a,b,SnowShoulder.fold(s,a,b));
             drift+=bank*(5+9*cap)+f.ice*(4+4*f.lee);
         }
-        return limit*AlpineShoulder.release(s,a,b)*r.rise()*(drift+14*f.ice+12*f.lip);
+        double release=AlpineShoulder.release(s,a,b);
+        double cover=crown+limit*release*r.rise()*(drift+14*f.ice+12*f.lip);
+        if(s.valleyScale().drifts()) {
+            double apron=AlpineErosion.apron(s,a,b,d,high+cover/r.rise());
+            cover+=Math.min(1,limit*1.35)*release*apron*r.rise();
+        }
+        return cover;
     }
 
     static AlpineSoil surface(Site s,AlpineDivide r,double a,double b,double high,double excess,double slope,
@@ -132,7 +165,17 @@ final class AlpineGlacier {
             double slit=s.noise(a/121,(b+.21*a)/23,11212);
             front|=slope>.38 && f.ice+.24*slit+.19*fade(a,-994,-804)>1.05;
         }
-        if(!front && (slope>Math.min(1.72,hold) || face>=4))return BARE;
+        // 缩小的高峰沿凹槽留住压实雪，迎风岩肋仍露头。四格以上的断壁不挂雪。
+        double ceiling=1.72;
+        if(s.valleyScale().drifts() && high>282 && a<0) {
+            double rib=s.noise((b+.27*a+17*f.lee)/36,a/155,11437);
+            double crag=s.noise((a-.46*b)/39,b/126,11438);
+            double chute=fade(.48*rib+.34*crag+.48*shelter+.38*hollow,-.23,.67);
+            double shoulder=fade(high,282,660)*chute;
+            ceiling+=.46*shoulder;
+            hold+=.62*shoulder;
+        }
+        if(!front && (slope>Math.min(ceiling,hold) || face>=4))return BARE;
         // 薄雪接回原融雪带，缓坡三至八格，背风凹地在其上堆成雪包。厚冰里仍有积雪顶。
         double flat=1-fade(slope,.29,1.17);
         double bank=flat*(4+10*shelter)+3*Math.max(0,hollow);
@@ -149,6 +192,8 @@ final class AlpineGlacier {
             // 保持零度边界的薄雪。冷侧约二十格内，凹槽先填满，凸肋较晚压实。
             double onset=fade(excess,0,31-15*drift);
             cover+=onset*(1-cover)*(.72+.28*drift);
+            // 高处岩槛能压实更多层，临近裸岩阈值时保留原有的薄边。
+            layers+=fade(high,435,683)*(1-fade(slope,1.15,1.69))*(6+6*shelter);
             layers+=(1-fade(slope,.38,1.26))*drift*(7+6*flat+5*cold);
         }
         int depth=(int)Math.clamp(Math.round((layers+ice)*cover),1,50);

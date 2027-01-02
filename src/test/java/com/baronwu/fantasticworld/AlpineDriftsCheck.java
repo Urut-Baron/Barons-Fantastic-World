@@ -93,5 +93,14 @@ public final class AlpineDriftsCheck {
         System.out.printf("drifts raised=%d max=%.2f deep=%d..%d thin=%d%n",changed,max,before,after,thin);
         check(changed>150 && max<24,"relief");
         check(after>before+300 && thin>70,"depth balance");
+        // 紧凑山组在峰顶四周原本几乎没有深雪。保留陡壁与主峰原点。
+        int rock=0,deep=0;
+        for(int z=6678;z<6774;z+=2)for(int x=60890;x<60986;x+=2) {
+            int d=depth(now,s,x,(int)height(s,x,z),z);
+            if(d==0)rock++;
+            if(d>=8)deep++;
+        }
+        System.out.printf("summit deep=%d bare=%d%n",deep,rock);
+        check(deep>100 && rock>100,"summit balance");
     }
 }

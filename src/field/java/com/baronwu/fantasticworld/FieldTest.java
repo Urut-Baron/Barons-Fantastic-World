@@ -166,7 +166,7 @@ public class FieldTest {
         }
         System.out.println("FIELD forest chunks="+chunks.size()+" total="+total+" snow="+snow+" thick="+thick+" logs="+wood+" byBand="+Arrays.toString(trees)+"/"+Arrays.toString(counts));
         System.out.println("FIELD floating "+Arrays.toString(dust));
-        verify(snow>500&&wood>20,"forest");
+        verify(snow>500&&wood>20 && thick>900 && trees[2]>trees[0] && trees[0]>0,"forest");
     }
     void crown()throws Exception {
         int deep=0,white=0,ice=0,max=0,depth=0;
@@ -185,6 +185,7 @@ public class FieldTest {
                 out.println(x+" "+z+" "+h+" "+d);
             }
         }
+        verify(deep>500 && white<9000,"crown");
         System.out.println("FIELD summit "+m+" white="+white+" deep="+deep+" ice="+ice+" depth="+depth+" max="+max);
     }
     int foot(Cell c) {

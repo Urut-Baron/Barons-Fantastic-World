@@ -281,8 +281,9 @@ public final class AlpinePreview {
         }
         rock();
         bridge();
-        if(name.startsWith("forest"))for(int j=3;j<N-3;j++)for(int i=3;i<N-3;i++)
-            if(grove[i+j*N]>0)forest(i,j,i+j*N);
+        if(name.startsWith("forest") || name.startsWith("grove") || name.startsWith("shoulder"))
+            for(int j=3;j<N-3;j++)for(int i=3;i<N-3;i++)
+                if(grove[i+j*N]>0)forest(i,j,i+j*N);
         System.out.printf("%s x=%.0f y=%.1f z=%.0f pitch=%.1f fov=%.1f pixels350=%d pixels555=%d%n",
                 name,camX,camY,camZ,pitch,fov,shoulder,upper);
         ImageIO.write(img,"jpg",new File(name+".jpg"));

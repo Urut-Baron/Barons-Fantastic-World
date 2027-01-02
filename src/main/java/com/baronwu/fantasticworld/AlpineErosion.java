@@ -56,6 +56,22 @@ final class AlpineErosion {
         return prior+main*strength*(shape-prior);
     }
 
+    // alpha.114 风雪在岩槛中段搭出斜坡，把剩余的落差留给两侧岩坎。
+    // 在最后一次高度变形之后计算，避免后续分脊重新拉陡承雪面。
+    static double apron(Site s,double a,double b,double d,double h) {
+        if(h<=155 || h>=810 || d<83 || d>=560 || a<=-1200 || a>=-178)return 0;
+        double w=fade(h,155,296)*(1-fade(h,724,810))*fade(d,83,139)*(1-fade(d,378,560))
+                *fade(a,-1200,-861)*(1-fade(a,-308,-178));
+        double side=Math.tanh((b-s.relief().massif().traverse.middle())/183);
+        double wind=31*s.noise(a/185,b/159,11447)+9*s.noise(a/68,b/77,11448);
+        double tilt=.27*(a+590)-.21*side*b+wind;
+        double bend=s.noise((b+.27*a)/147,a/247,11449);
+        double middle=h-381+tilt+51*bend;
+        double top=h-638-.48*tilt+39*bend;
+        double gap=fade(bend,-.39,.49);
+        return w*((.56+.46*gap)*shelf(middle,157)+(1.04-.46*gap)*shelf(top,124));
+    }
+
     // 长肩沿自然分水线伸出，侧边用同一方向的一条支沟截短。避免把整个山组等距放大。
     static double flank(AlpineMassif.Peak q,int i,double u,double v,double length,double warp) {
         if(length<24 || length>534)return 0;

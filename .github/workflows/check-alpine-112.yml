@@ -5,6 +5,136 @@ on:
 permissions:
   contents: read
 jobs:
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Check live client BiomeColors on a preset seed
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+          ALSOFT_DRIVERS: "null"
+        run: |
+          cat >> build.gradle <<'GRADLE'
+
+          sourceSets.main.java.srcDir('src/qa/java')
+          neoForge.runs {
+              uiCheck {
+                  type = "client"
+                  gameDirectory = file("run-qa")
+                  jvmArgument '-Xmx5g'
+                  jvmArgument '-XX:ActiveProcessorCount=4'
+                  programArguments.addAll('--width','1152','--height','648')
+              }
+          }
+          GRADLE
+          mkdir -p run-qa
+          printf 'onboardAccessibility:false\nlang:zh_cn\nguiScale:2\n' > run-qa/options.txt
+          timeout 1330 xvfb-run -a bash ./gradlew --no-daemon --max-workers=2 runUiCheck
+          cat run-qa/alpine.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BFW-114-Client
+          path: |
+            run-qa/view*.png
+            run-qa/alpine.txt
+
+      - name: Show public client images
+        run: |
+          cat > Jpg.java <<'END'
+          import javax.imageio.ImageIO;
+          import java.awt.image.BufferedImage;
+          import java.io.File;
+          class Jpg {
+             public static void main(String[] args)throws Exception {
+               for(int i=1;i<=6;i++) {
+                 var src=ImageIO.read(new File("run-qa/view"+i+".png"));
+                 var dst=new BufferedImage(src.getWidth(),src.getHeight(),BufferedImage.TYPE_INT_RGB);
+                 var g=dst.createGraphics();g.drawImage(src,0,0,null);g.dispose();
+                 ImageIO.write(dst,"jpeg",new File("live"+i+".jpg"));
+               }
+             }
+          }
+          END
+          java -Djava.awt.headless=true Jpg.java
+      - name: Public seed samples
+        run: |
+          for f in live*.jpg; do
+            test -s "$f"
+            echo "FILE ${f##*/} $(stat -c %s "$f")"
+            base64 -w 1024 "$f" | sed "s|^|PUBLIC ${f##*/} |"
+          done
+  field:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Verify the release and probe real ice supports and reference heightmap
+        run: |
+          bash gradlew --no-daemon --max-workers=2 jar
+          sha256sum build/libs/*.jar
+          cat >> build.gradle <<'GRADLE'
+          sourceSets.main.java.srcDir('src/field/java')
+          neoForge.runs {
+              fieldCheck {
+                  type = 'gameTestServer'
+                  gameDirectory = file('run-field')
+                  jvmArgument '-Xmx5100m'
+                  jvmArgument '-XX:ActiveProcessorCount=4'
+                  systemProperty 'neoforge.enabledGameTestNamespaces','barons_fantastic_world'
+                  systemProperty 'bridgeOnly','false'
+                  systemProperty 'structures','true'
+              }
+          }
+          tasks.register("prepareFieldWorld") {
+              dependsOn createMinecraftArtifacts
+              doLast {
+                  def jar = fileTree('build/moddev/artifacts').matching { include '*client-extra*.jar' }.singleFile
+                  copy {
+                      from zipTree(jar)
+                      include 'data/minecraft/worldgen/world_preset/normal.json'
+                      rename 'normal.json','flat.json'
+                      into 'src/main/resources'
+                  }
+              }
+          }
+          GRADLE
+          sed -i 's/"mixins": \[/"mixins": ["SeedTest", /' src/main/resources/bfw.client.mixins.json
+          mkdir -p src/main/resources/data/barons_fantastic_world/structure
+          echo 'H4sICJTWNmsC/2VtcHR5Lm5idAA1yrEOQEAQhOHhLtwR8T5qtVK/ZCUbHLnbytMjopjiy/wVYFD3pDRyTHIEoE0eNsnFBu8J5P88ypM2VuXqYeZgB9oZzS6B50iLdiQRHsW0HfOa3uiR46Ciwp9xA1F19YZyAAAA' | base64 -d > src/main/resources/data/barons_fantastic_world/structure/empty.nbt
+          bash gradlew --no-daemon --max-workers=2 prepareFieldWorld
+          test -s src/main/resources/data/minecraft/worldgen/world_preset/flat.json
+          bash gradlew --no-daemon --max-workers=2 runFieldCheck
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BFW-114-field
+          path: run-field/*.tsv
+      - name: Public seed samples
+        run: |
+          for f in run-field/*.tsv; do
+            test -s "$f"
+            echo "FILE ${f##*/} $(stat -c %s "$f")"
+            base64 -w 1024 "$f" | sed "s|^|PUBLIC ${f##*/} |"
+          done
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 25

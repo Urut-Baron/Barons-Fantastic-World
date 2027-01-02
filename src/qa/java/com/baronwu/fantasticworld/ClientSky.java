@@ -29,30 +29,30 @@ public class ClientSky {
             mc.smartCull=false;
             mc.options.renderDistance().set(8);
             mc.options.simulationDistance().set(5);
-            mc.createWorldOpenFlows().createFreshLevel("alpine114",settings,new WorldOptions(487361L,false,false),
+            mc.createWorldOpenFlows().createFreshLevel("alpine114",settings,new WorldOptions(487361L,true,false),
                     WorldPresets::createNormalWorldDimensions,mc.screen);
         }
         if(mc.level==null || mc.player==null || ++ticks<90)return;
         if(ticks>90) {
-            if(!moved || scene>=3)return;
+            if(!moved || scene>=6)return;
             int chunks=0;
             for(int i=-4;i<=4;i++)for(int j=-4;j<=4;j++)
                 if(mc.level.getChunkSource().getChunk((xx>>4)+i,(zz>>4)+j,net.minecraft.world.level.chunk.status.ChunkStatus.FULL,false)!=null)chunks++;
             if(ticks%180==0)System.out.println("READY scene="+scene+" loaded="+chunks+" pos="+mc.player.blockPosition()+" render="+mc.levelRenderer.getSectionStatistics());
             if(chunks>=81 && ready==1) {
                 mc.levelRenderer.allChanged();
-                until=System.nanoTime()+31_000_000_000L;
+                until=System.nanoTime()+38_000_000_000L;
             }
             if(ready==110)mc.levelRenderer.needsUpdate();
             if(mc.screen!=null || Math.abs(mc.player.getX()-xx)>3 || Math.abs(mc.player.getZ()-zz)>3
-                    || chunks<81 || ++ready<320 || System.nanoTime()<until)return;
+                    || chunks<81 || ++ready<360 || System.nanoTime()<until)return;
             moved=false;
             try(var shot=net.minecraft.client.Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                 shot.writeToFile(Path.of("view"+(scene+1)+".png"));
             }
             System.out.println("SAVED "+mc.levelRenderer.getSectionStatistics()+" scene="+scene+" loaded="+chunks+" pos="+mc.player.blockPosition());
             ready=0;
-            if(++scene==3)mc.stop();else move(mc,scene);
+            if(++scene==6)mc.stop();else move(mc,scene);
             return;
         }
         var p=AtlasSettings.active.planet();
@@ -99,7 +99,7 @@ public class ClientSky {
         var m=s.relief().massif();
         var r=s.divide();
         double k=r.scale();
-        int[][] cameras={{61796,714,5771,91,34},{61762,706,5753,15,15},{60836,733,5882,-34,34}};
+        int[][] cameras={{61796,714,5771,91,34},{61762,706,5753,15,15},{60836,733,5882,-34,34},{60892,763,6444,-53,-4},{60924,753,6468,-53,-20},{60948,1348,6662,9,28}};
         int[] c=cameras[index];
         int x=c[0],z=c[2],eye=c[1],pitch=c[4];
         float yaw=c[3];
